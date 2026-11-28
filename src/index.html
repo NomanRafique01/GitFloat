@@ -16,6 +16,7 @@
     <link rel="stylesheet" href="../dist/webview/styles/dropdown.css" />
     <link rel="stylesheet" href="../dist/webview/styles/findWidget.css" />
     <link rel="stylesheet" href="../dist/webview/styles/settingsWidget.css" />
+    <link rel="stylesheet" href="./styles/toolbar.css" />
   </head>
   <body>
     <div class="app-shell">
@@ -137,6 +138,24 @@
             </div>
             <div id="scrollShadow"></div>
           </div>
+
+          <footer class="statusbar" id="statusbar" aria-label="Repository status">
+            <div class="statusbar-left">
+              <span class="statusbar-branch" id="status-branch">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <circle cx="6" cy="6" r="2.5" />
+                  <circle cx="6" cy="18" r="2.5" />
+                  <circle cx="18" cy="9" r="2.5" />
+                  <path d="M6 8.5v7M8.5 16c4 0 7-1.5 9.5-4.5" />
+                </svg>
+                <span id="status-branch-name">No repository</span>
+              </span>
+              <span class="statusbar-sync" id="status-sync">Ready</span>
+            </div>
+            <div class="statusbar-right">
+              <span class="statusbar-commits" id="status-commits">Total Commits: 0</span>
+            </div>
+          </footer>
 
           <div id="welcome-overlay" class="welcome-overlay" hidden>
             <section class="welcome-panel" aria-labelledby="welcome-title">

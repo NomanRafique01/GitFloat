@@ -99,10 +99,34 @@
 	document.getElementById('choose-project').addEventListener('click', function () { openProject('choose'); });
 	document.getElementById('open-last').addEventListener('click', function () { openProject('last'); });
 
-	// Once the vendored view has rendered a repo, retire the welcome overlay.
+	// Once the vendored view has rendered a repo, retire the welcome overlay and update statusbar.
+	var statusBranchName = document.getElementById('status-branch-name');
+	var statusSync = document.getElementById('status-sync');
+	var statusCommits = document.getElementById('status-commits');
+
+	function updateStatusBar(msg) {
+		if (!msg) return;
+		if (statusCommits && Array.isArray(msg.commits)) {
+			statusCommits.textContent = 'Total Commits: ' + msg.commits.length + (msg.moreCommitsAvailable ? '+' : '');
+		}
+		if (statusBranchName) {
+			var branchLabel = msg.head || '';
+			if (!branchLabel && msg.branches && msg.branches.length > 0) {
+				branchLabel = msg.branches[0];
+			}
+			if (branchLabel) statusBranchName.textContent = branchLabel;
+		}
+		if (statusSync) {
+			statusSync.textContent = 'Up to date';
+		}
+	}
+
 	window.addEventListener('message', function (event) {
 		var msg = event.data;
-		if (msg && msg.command === 'loadCommits' && hasProject()) setWelcomeVisible(false);
+		if (msg && msg.command === 'loadCommits' && hasProject()) {
+			setWelcomeVisible(false);
+			updateStatusBar(msg);
+		}
 	});
 
 	initTheme();

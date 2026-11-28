@@ -1,0 +1,301 @@
+/* ─── Phase 2: Repository Toolbar, Controls, Dropdowns & Status Footer ─────── */
+
+/* Flex column layout for main-content so #gg-root + .statusbar stack cleanly */
+.main-content {
+  display: flex;
+  flex-direction: column;
+}
+
+#gg-root {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
+}
+
+/* Override vendored fixed positioning on #view so it stays inside #gg-root */
+body #gg-root #view {
+  position: absolute;
+  inset: 0;
+  background-color: var(--color-ground);
+  color: var(--color-ink);
+}
+
+/* ─── Toolbar (#controls) ────────────────────────────────────────────────── */
+#gg-root #controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 16px;
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--color-ink);
+}
+
+#gg-root #controls.fetchSupported {
+  padding-right: 16px;
+}
+
+#gg-root #repoControl,
+#gg-root #branchControl,
+#gg-root #showRemoteBranchesControl {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 5px 10px;
+  min-height: 34px;
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  color: var(--color-ink-muted);
+  font-weight: 500;
+}
+
+#gg-root #controls.singleRepo #repoControl {
+  display: none;
+}
+
+/* Custom Checkbox in Red Accent */
+#gg-root #showRemoteBranchesControl {
+  cursor: pointer;
+  color: var(--color-ink);
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+@media (hover: hover) {
+  #gg-root #showRemoteBranchesControl:hover {
+    border-color: var(--color-border-strong);
+    background: var(--color-surface-hover);
+  }
+}
+
+#gg-root #showRemoteBranchesControl > .customCheckbox {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin-right: 2px;
+  border-radius: 4px;
+  border: 1px solid var(--color-border-strong);
+  background: var(--color-surface);
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+#gg-root #showRemoteBranchesCheckbox:checked + .customCheckbox {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+}
+
+#gg-root #showRemoteBranchesCheckbox:checked + .customCheckbox::after {
+  border-color: var(--color-accent-ink);
+}
+
+/* Dropdowns inside Toolbar */
+#gg-root .dropdown {
+  margin-top: 0;
+  font-size: 0.8125rem;
+}
+
+#gg-root .dropdownCurrentValue {
+  height: 24px;
+  line-height: 22px;
+  padding: 0 22px 0 8px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  color: var(--color-ink);
+  font-weight: 600;
+}
+
+@media (hover: hover) {
+  #gg-root .dropdownCurrentValue:hover {
+    background: var(--color-surface-hover);
+    border-color: var(--color-border-strong);
+  }
+}
+
+#gg-root .dropdownCurrentValue::after {
+  top: 9px;
+  border-color: var(--color-ink-muted) transparent transparent transparent;
+}
+
+#gg-root .dropdown.dropdownOpen .dropdownCurrentValue::after {
+  top: 5px;
+  border-color: transparent transparent var(--color-accent) transparent;
+}
+
+#gg-root .dropdownMenu {
+  background: var(--color-surface);
+  color: var(--color-ink);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  margin-top: 4px;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+}
+
+#gg-root .dropdownOption.selected {
+  background: var(--color-accent-tint);
+  color: var(--color-ink);
+}
+
+#gg-root .dropdownOption:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-ink);
+}
+
+/* Toolbar Action Icon Buttons (Push to right side cleanly) */
+#gg-root #findBtn,
+#gg-root #terminalBtn,
+#gg-root #settingsBtn,
+#gg-root #fetchBtn,
+#gg-root #refreshBtn {
+  position: static;
+  margin-top: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-raised);
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+#gg-root #findBtn {
+  margin-left: auto;
+}
+
+#gg-root #fetchBtn {
+  display: none;
+}
+
+#gg-root #controls.fetchSupported #fetchBtn {
+  display: inline-flex;
+}
+
+@media (hover: hover) {
+  #gg-root #findBtn:hover,
+  #gg-root #terminalBtn:hover,
+  #gg-root #settingsBtn:hover,
+  #gg-root #fetchBtn:hover,
+  #gg-root #refreshBtn:hover {
+    background: var(--color-surface-hover);
+    border-color: var(--color-accent-border);
+  }
+}
+
+#gg-root #findBtn svg,
+#gg-root #terminalBtn svg,
+#gg-root #settingsBtn svg,
+#gg-root #fetchBtn svg,
+#gg-root #refreshBtn svg {
+  position: static;
+  fill: var(--color-ink-muted);
+  stroke: var(--color-ink-muted);
+  opacity: 1;
+}
+
+#gg-root #findBtn:hover svg,
+#gg-root #terminalBtn:hover svg,
+#gg-root #settingsBtn:hover svg,
+#gg-root #fetchBtn:hover svg,
+#gg-root #refreshBtn:hover svg {
+  fill: var(--color-accent);
+  stroke: var(--color-accent);
+}
+
+/* Load More & Rescan Buttons inside #footer */
+#gg-root #loadMoreCommitsBtn,
+#gg-root #rescanForReposBtn {
+  background: var(--color-accent-tint);
+  border: 1px solid var(--color-accent-border);
+  color: var(--color-ink);
+  font-weight: 600;
+  font-size: 0.8125rem;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+@media (hover: hover) {
+  #gg-root #loadMoreCommitsBtn:hover,
+  #gg-root #rescanForReposBtn:hover {
+    background: var(--color-accent);
+    border-color: var(--color-accent);
+    color: var(--color-accent-ink);
+  }
+}
+
+/* ─── Bottom Status Bar (.statusbar) ─────────────────────────────────────── */
+.statusbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  height: 32px;
+  padding: 0 16px;
+  background: var(--color-surface);
+  border-top: 1px solid var(--color-border);
+  color: var(--color-ink-muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+  user-select: none;
+  flex: 0 0 auto;
+}
+
+.statusbar-left,
+.statusbar-right {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.statusbar-branch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-ink);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.statusbar-branch svg {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: var(--color-accent);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.statusbar-sync {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-ink-muted);
+  white-space: nowrap;
+}
+
+.statusbar-sync::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--color-success);
+}
+
+.statusbar-commits {
+  color: var(--color-ink-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
