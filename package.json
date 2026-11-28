@@ -6,11 +6,24 @@
   "main": "electron/main.cjs",
   "scripts": {
     "start": "electron .",
-    "check": "node --check electron/main.cjs && node --check electron/preload.cjs && node --check electron/ipc/handlers.cjs && node --check electron/services/app-state.cjs && node --check electron/services/git-service.cjs && node --check electron/services/project-session.cjs && node --check electron/services/repo-session-store.cjs && node --check electron/services/repo-watcher.cjs && node --check src/js/graph.js && node --check src/js/app.js",
+    "sync:shim": "node tools/sync-shim.cjs",
+    "postinstall": "npm run sync:shim",
+    "build:backend": "npm run sync:shim && tsc -p tsconfig.backend.json",
+    "build:webview": "tsc -p tsconfig.webview.json && node tools/copy-webview.cjs",
+    "build": "npm run build:backend && npm run build:webview",
+    "check": "node --check electron/main.cjs && node --check electron/preload.cjs && node --check electron/ipc/handlers.cjs && node --check electron/services/app-state.cjs && node --check electron/services/git-service.cjs && node --check electron/services/project-session.cjs && node --check electron/services/repo-watcher.cjs",
     "test": "node --test tests/unit/phase4.test.cjs",
     "bench": "node tests/perf-harness.cjs"
   },
   "devDependencies": {
-    "electron": "^39.0.0"
+    "@types/jest": "^29.5.14",
+    "@types/node": "^20.11.0",
+    "electron": "^39.0.0",
+    "jest": "^29.7.0",
+    "ts-jest": "^29.4.15",
+    "typescript": "^5.5.0"
+  },
+  "dependencies": {
+    "iconv-lite": "^0.7.3"
   }
 }

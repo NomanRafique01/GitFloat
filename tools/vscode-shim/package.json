@@ -1,0 +1,8 @@
+{
+	"name": "vscode",
+	"version": "0.0.0",
+	"private": true,
+	"description": "GitFloat build shim: minimal VS Code API surface for verbatim-ported Git Graph backend code.",
+	"main": "index.js",
+	"types": "index.d.ts"
+}

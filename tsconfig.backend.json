@@ -1,0 +1,21 @@
+{
+	"compilerOptions": {
+		"module": "commonjs",
+		"target": "es2019",
+		"lib": [
+			"es2019"
+		],
+		"moduleResolution": "node",
+		"strict": true,
+		"declaration": true,
+		"removeComments": false,
+		"noFallthroughCasesInSwitch": true,
+		"esModuleInterop": false,
+		"skipLibCheck": true,
+		"outDir": "dist/backend",
+		"rootDir": "electron/backend"
+	},
+	"include": [
+		"electron/backend/**/*"
+	]
+}
