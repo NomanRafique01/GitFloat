@@ -1,0 +1,164 @@
+/* ─── Phase 4: Dialogs, Context Menus, Find & Settings Widgets, Responsive Polish ─── */
+
+/* Context Menu */
+.contextMenu {
+  background-color: var(--color-surface);
+  color: var(--color-ink);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  padding: 5px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.42);
+}
+
+.contextMenu li.contextMenuItem {
+  border-radius: var(--radius-sm);
+  padding: 6px 14px;
+  font-size: 0.8125rem;
+}
+
+.contextMenu li.contextMenuItem:hover {
+  background-color: var(--color-accent-tint);
+  color: var(--color-ink);
+}
+
+.contextMenu li.contextMenuDivider {
+  margin: 4px 8px;
+  border-top-color: var(--color-border);
+  opacity: 1;
+}
+
+/* Dialogs */
+.dialog {
+  background-color: var(--color-surface);
+  color: var(--color-ink);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.5);
+}
+
+.dialogContent > table.dialogForm input[type="text"],
+.dialogContent > table.dialogForm textarea,
+.dialogContent > table.dialogForm select {
+  background-color: var(--color-surface-raised);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--color-ink);
+}
+
+.dialogContent > table.dialogForm input[type="text"]:focus,
+.dialogContent > table.dialogForm textarea:focus,
+.dialogContent > table.dialogForm select:focus {
+  border-color: var(--color-accent);
+  outline: none;
+}
+
+.dialogContent .dialogFormCheckbox > label > input[type="checkbox"]:checked ~ .customCheckbox,
+.dialogContent .dialogFormRadio > label > input[type="radio"]:checked ~ .customRadio {
+  border-color: var(--color-accent);
+}
+
+.dialogContent .dialogFormCheckbox > label > input[type="checkbox"]:checked ~ .customCheckbox::after {
+  border-color: var(--color-accent);
+}
+
+.dialogContent .dialogFormRadio > label > input[type="radio"]:checked ~ .customRadio::after {
+  background-color: var(--color-accent);
+}
+
+/* Find Widget (docked cleanly below .topbar) */
+.findWidget {
+  background-color: var(--color-surface);
+  color: var(--color-ink);
+  fill: var(--color-ink-muted);
+  fill-opacity: 1;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
+}
+
+.findWidget.active {
+  top: calc(var(--topbar-height) + 6px);
+}
+
+#findInput {
+  background-color: var(--color-surface-raised);
+  color: var(--color-ink);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+#findInput:focus {
+  border-color: var(--color-accent);
+  outline: none;
+}
+
+.findModifier.active,
+#findOpenCdv.active {
+  outline: 1px solid var(--color-accent-border);
+  background-color: var(--color-accent-tint);
+  color: var(--color-ink);
+  border-radius: 3px;
+}
+
+/* Settings Widget (docked cleanly below .topbar) */
+#settingsWidget {
+  background-color: var(--color-surface);
+  color: var(--color-ink);
+  fill: var(--color-ink-muted);
+  fill-opacity: 1;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+}
+
+#settingsWidget.active {
+  top: calc(var(--topbar-height) + 6px);
+}
+
+#settingsWidget h2,
+.settingsSection h3 {
+  color: var(--color-ink);
+}
+
+.settingsSection::before,
+.settingsSection > table tr.lineAbove td::before,
+.settingsSection > table tr.lineBelow td::after,
+.settingsSection .settingsSectionButtons.lineAbove::before {
+  background-color: var(--color-border);
+  opacity: 1;
+}
+
+/* Shared Rounded Buttons inside Dialogs / Settings */
+.roundedBtn {
+  background-color: var(--color-surface-raised);
+  border: 1px solid var(--color-border-strong);
+  color: var(--color-ink);
+  border-radius: var(--radius-sm);
+}
+
+.roundedBtn:hover {
+  background-color: var(--color-accent-tint);
+  border-color: var(--color-accent-border);
+}
+
+/* Welcome Overlay Minimum Interactive Sizing */
+.welcome-actions .button-large,
+.welcome-actions .button-quiet {
+  min-height: 44px;
+}
+
+/* Ultra-wide & Tablet Responsive Safety */
+@media (max-width: 768px) {
+  .topbar {
+    padding: 0 12px;
+  }
+
+  #gg-root #controls {
+    padding: 8px 12px;
+    gap: 8px;
+  }
+
+  .statusbar {
+    padding: 0 12px;
+  }
+}
