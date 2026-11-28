@@ -5,10 +5,10 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
-const gitService = require('../electron/services/git-service.cjs');
-const { RepoSessionStore } = require('../electron/services/repo-session-store.cjs');
-const { RepoWatcher } = require('../electron/services/repo-watcher.cjs');
-const { AppState } = require('../electron/services/app-state.cjs');
+const gitService = require('../../electron/services/git-service.cjs');
+const { RepoSessionStore } = require('../../electron/services/repo-session-store.cjs');
+const { RepoWatcher } = require('../../electron/services/repo-watcher.cjs');
+const { AppState } = require('../../electron/services/app-state.cjs');
 
 function gitSync(args, cwd) {
   return execFileSync('git', args, { cwd, encoding: 'utf8', windowsHide: true }).trim();

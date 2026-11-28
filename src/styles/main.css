@@ -1,0 +1,38 @@
+@import './tokens.css';
+@import './base.css';
+@import './shell.css';
+@import './welcome.css';
+@import './graph.css';
+@import './details.css';
+@import './dialogs.css';
+
+/* ─── Container queries ──────────────────────────────── */
+@container graphpane (max-width: 680px) {
+  .graph-header-row { grid-template-columns: 64px minmax(0, 1fr) 70px; }
+  .commit-item      { grid-template-columns: auto minmax(0, 1fr) 70px; }
+  .col-date, .col-author, .commit-item-date, .commit-item-author { display: none; }
+}
+
+@container workspace (max-width: 760px) {
+  .welcome-panel { grid-template-columns: 1fr; gap: 36px; }
+}
+
+/* ─── Responsive breakpoints ─────────────────────────── */
+@media (max-width: 1024px) {
+  .graph-split { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; }
+  .split-resizer { display: none; }
+  .details-pane { max-height: 44vh; border-top: 1px solid var(--color-border); }
+}
+
+@media (max-width: 768px) {
+  :root { --rail-width: 54px; }
+  .system-status, #command-palette-btn { display: none; }
+  .graph-split { grid-template-rows: 1fr; position: relative; }
+  .details-pane { display: none; position: absolute; inset: 0; max-height: none; z-index: 10; border-top: 0; }
+  .details-pane.is-open { display: block; }
+  .details-mobile-close { display: inline-flex; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0.01ms !important; }
+}

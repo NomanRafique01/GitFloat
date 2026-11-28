@@ -1,0 +1,37 @@
+/* ─── Welcome / empty-state layout ──────────────────── */
+.welcome-panel {
+  display: grid;
+  grid-template-columns: minmax(260px, 0.9fr) minmax(300px, 1.1fr);
+  gap: clamp(36px, 7vw, 120px);
+  align-items: center;
+  width: min(1100px, 100%);
+}
+.welcome-copy    { max-width: 510px; }
+.eyebrow         { margin: 0 0 14px; color: var(--color-accent); font-size: var(--text-sm); font-weight: 600; }
+.welcome-copy h1 { max-width: 9ch; margin-bottom: 18px; font-size: var(--text-display); font-weight: 690; letter-spacing: -0.045em; line-height: 0.98; }
+.lede            { max-width: 44ch; margin-bottom: 26px; color: var(--color-ink-muted); font-size: var(--text-lg); line-height: 1.45; }
+.welcome-actions { flex-wrap: wrap; gap: 12px; }
+
+/* ─── Topology preview SVG ───────────────────────────── */
+.topology-preview {
+  position: relative;
+  min-width: 0;
+  padding: clamp(18px, 3vw, 38px);
+  background: var(--color-surface);
+}
+.topology-preview svg { display: block; width: 100%; height: auto; max-height: 390px; }
+
+.preview-line                        { fill: none; stroke-width: 2.2; }
+.preview-line-main, .preview-line-blue   { stroke: var(--graph-lane-1); }
+.preview-line-purple                     { stroke: var(--graph-lane-2); }
+.preview-line-green                      { stroke: var(--graph-lane-3); }
+
+.preview-nodes circle                           { fill: var(--color-surface); stroke: var(--color-ink); stroke-width: 1.7; }
+.preview-nodes circle:nth-child(5),
+.preview-nodes circle:nth-child(8)              { stroke: var(--graph-lane-2); }
+.preview-nodes circle:nth-child(6),
+.preview-nodes circle:nth-child(9)              { stroke: var(--graph-lane-1); }
+.preview-nodes circle:nth-child(7),
+.preview-nodes circle:nth-child(10)             { stroke: var(--graph-lane-3); }
+
+.preview-caption { margin-top: 10px; color: var(--color-ink-subtle); font-size: var(--text-sm); }

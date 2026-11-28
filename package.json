@@ -6,8 +6,8 @@
   "main": "electron/main.cjs",
   "scripts": {
     "start": "electron .",
-    "check": "node --check electron/main.cjs && node --check electron/preload.cjs && node --check electron/ipc/handlers.cjs && node --check electron/services/app-state.cjs && node --check electron/services/git-service.cjs && node --check electron/services/project-session.cjs && node --check electron/services/repo-session-store.cjs && node --check electron/services/repo-watcher.cjs && node --check renderer/graph.js && node --check renderer/app.js",
-    "test": "node --test tests/phase4.test.cjs",
+    "check": "node --check electron/main.cjs && node --check electron/preload.cjs && node --check electron/ipc/handlers.cjs && node --check electron/services/app-state.cjs && node --check electron/services/git-service.cjs && node --check electron/services/project-session.cjs && node --check electron/services/repo-session-store.cjs && node --check electron/services/repo-watcher.cjs && node --check src/js/graph.js && node --check src/js/app.js",
+    "test": "node --test tests/unit/phase4.test.cjs",
     "bench": "node tests/perf-harness.cjs"
   },
   "devDependencies": {
