@@ -1,0 +1,14 @@
+{
+	"compilerOptions": {
+		"lib": ["es2019"],
+		"module": "commonjs",
+		"target": "es2019",
+		"strict": true,
+		
+		"esModuleInterop": false,
+		"skipLibCheck": true,
+		"useUnknownInCatchVariables": false,
+		"resolveJsonModule": true,
+		"types": ["jest", "node"]
+	}
+}

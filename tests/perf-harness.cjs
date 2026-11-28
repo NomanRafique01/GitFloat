@@ -1,8 +1,19 @@
+/**
+ * M3: Perf harness re-pointed at electron/backend/dataSource (vendor DataSource)
+ * instead of the removed git-service.cjs.
+ */
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const gitService = require('../electron/services/git-service.cjs');
+
+// Bootstrap the backend dist so DataSource can be required
+const bootstrap = require('../dist/backend/bootstrap');
+bootstrap.initStateStore(os.tmpdir());
+
+const { DataSource } = require('../dist/backend/dataSource');
+const { findGit } = require('../dist/backend/utils');
+const { Logger } = require('../dist/backend/logger');
 
 function gitSync(args, cwd) {
   return execFileSync('git', args, { cwd, encoding: 'utf8', windowsHide: true }).trim();
@@ -24,8 +35,23 @@ async function measure(label, fn) {
   return { label, ms: Number(ms.toFixed(2)), result };
 }
 
+const neverEvent = () => ({ dispose: () => {} });
+
 (async () => {
   const repos = [];
+  let gitExecutable = null;
+  let dataSource = null;
+  const logger = new Logger();
+
+  try {
+    gitExecutable = await findGit(null);
+  } catch (_) {
+    console.error('Git not found — cannot run perf harness.');
+    process.exit(1);
+  }
+
+  dataSource = new DataSource(gitExecutable, neverEvent, neverEvent, logger);
+
   try {
     repos.push({ name: 'empty', dir: makeMatrixRepo('empty', () => {}) });
     repos.push({
@@ -55,16 +81,26 @@ async function measure(label, fn) {
     });
 
     for (const item of repos) {
-      const v = await measure('validate', () => gitService.validateProject(item.dir));
-      const info = await measure('repoInfo', () => gitService.getRepoInfo(v.result));
-      const commits = await measure('commits', () => gitService.getCommits(v.result, { maxCommits: 150 }));
+      // repoRoot as the validate step
+      const validate = await measure('validate', () => dataSource.repoRoot(item.dir));
+      const root = validate.result || item.dir;
+
+      const info = await measure('repoInfo', () =>
+        dataSource.getRepoInfo(root, true, true, [])
+      );
+      const commits = await measure('commits', () =>
+        dataSource.getCommits(root, null, 300, true, true, false, false, 'date', [], [], [])
+      );
       console.log(
-        `${item.name.padEnd(12)} | validate=${v.ms}ms | repoInfo=${info.ms}ms | commits(${commits.result.commits.length})=${commits.ms}ms`
+        `${item.name.padEnd(12)} | validate=${validate.ms}ms | repoInfo=${info.ms}ms | commits(${commits.result.commits.length})=${commits.ms}ms`
       );
     }
+
     const memMb = (process.memoryUsage().rss / (1024 * 1024)).toFixed(1);
     console.log(`RSS memory: ${memMb} MB`);
   } finally {
+    dataSource.dispose();
+    logger.dispose();
     for (const item of repos) {
       fs.rmSync(item.dir, { recursive: true, force: true });
     }
