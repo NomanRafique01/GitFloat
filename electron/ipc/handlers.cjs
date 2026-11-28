@@ -104,6 +104,15 @@ function registerHandlers({ window, session, checkGit, gg }) {
     clipboard.writeText(text);
     return true;
   });
+  ipcMain.on('window:set-theme', (_event, theme) => {
+    if (!window || window.isDestroyed() || typeof window.setTitleBarOverlay !== 'function') return;
+    const isLight = theme === 'light';
+    window.setTitleBarOverlay({
+      color: isLight ? '#ffffff' : '#0e0e12',
+      symbolColor: isLight ? '#111114' : '#f4f4f6',
+      height: 48
+    });
+  });
 }
 
 module.exports = { registerHandlers, sanitizeExternalUrl, openNativeTerminal };

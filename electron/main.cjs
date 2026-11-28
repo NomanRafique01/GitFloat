@@ -1,5 +1,5 @@
 const path = require('node:path');
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow, Menu } = require('electron');
 const { registerHandlers } = require('./ipc/handlers.cjs');
 const { AppState } = require('./services/app-state.cjs');
 const { checkGit, killActiveGitProcesses } = require('./services/git-service.cjs');
@@ -16,8 +16,20 @@ function createWindow(loadPage) {
     height: 860,
     minWidth: 780,
     minHeight: 560,
-    backgroundColor: '#0b0d10',
+    backgroundColor: '#08080a',
     title: 'GitFloat',
+    icon: path.join(__dirname, '..', 'assets', 'icon.png'),
+    titleBarStyle: 'hidden',
+    ...(process.platform !== 'darwin'
+      ? {
+          titleBarOverlay: {
+            color: '#0e0e12',
+            symbolColor: '#f4f4f6',
+            height: 48
+          }
+        }
+      : {}),
+    autoHideMenuBar: true,
     show: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -26,6 +38,7 @@ function createWindow(loadPage) {
       sandbox: true
     }
   });
+  mainWindow.setMenuBarVisibility(false);
 
   loadPage.then(() => {
     if (mainWindow && !mainWindow.isDestroyed()) {
@@ -49,6 +62,7 @@ if (!hasLock) {
   });
 
   app.whenReady().then(async () => {
+    Menu.setApplicationMenu(null);
     app.setAppUserModelId('com.gitfloat.app');
     const appState = new AppState(app.getPath('userData'));
     session = new ProjectSession(appState);

@@ -82,6 +82,9 @@
 			themeToggle.setAttribute('aria-label', 'Switch to ' + label.toLowerCase() + ' theme');
 			if (themeToggleLabel) themeToggleLabel.textContent = label;
 		}
+		if (window.gitfloat && typeof window.gitfloat.setWindowTheme === 'function') {
+			window.gitfloat.setWindowTheme(next);
+		}
 		try {
 			window.localStorage.setItem(THEME_STORAGE_KEY, next);
 		} catch (_) {

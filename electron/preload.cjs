@@ -24,6 +24,7 @@ contextBridge.exposeInMainWorld('gitfloat', {
   openExternalUrl: (url) => ipcRenderer.invoke('shell:open-external', url),
   openTerminal: () => ipcRenderer.invoke('shell:open-terminal'),
   copyText: (text) => ipcRenderer.invoke('clipboard:write', text),
+  setWindowTheme: (theme) => ipcRenderer.send('window:set-theme', theme),
   getGGState: () => ipcRenderer.sendSync('gg:initial-state'),
   sendGGRequest: (msg) => ipcRenderer.invoke('gg:request', msg),
   setWebviewState: (state) => ipcRenderer.invoke('gg:request', { command: '__setState', state }),

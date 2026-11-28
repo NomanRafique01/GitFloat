@@ -40,10 +40,14 @@ a:focus-visible {
   justify-content: space-between;
   gap: 16px;
   height: var(--topbar-height);
-  padding: 0 16px;
+  padding-top: 0;
+  padding-bottom: 0;
+  padding-left: max(14px, env(titlebar-area-x, 14px));
+  padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - 144px)) + 12px);
   background: var(--color-surface);
   border-bottom: 1px solid var(--color-border);
   user-select: none;
+  -webkit-app-region: drag;
   z-index: 20;
 }
 
@@ -65,19 +69,20 @@ a:focus-visible {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: 30px;
+  height: 30px;
   color: var(--color-accent);
+  flex: 0 0 auto;
 }
 
 .brand-mark svg {
-  width: 22px;
-  height: 22px;
+  width: 30px;
+  height: 30px;
   display: block;
 }
 
 .brand-name {
-  font-size: 0.95rem;
+  font-size: 1rem;
   font-weight: 700;
   letter-spacing: -0.02em;
   color: var(--color-ink);
@@ -88,6 +93,7 @@ a:focus-visible {
   display: flex;
   align-items: center;
   gap: 2px;
+  -webkit-app-region: no-drag;
 }
 
 .topbar-menu-item {
@@ -115,6 +121,7 @@ a:focus-visible {
   align-items: center;
   gap: 10px;
   flex: 0 0 auto;
+  -webkit-app-region: no-drag;
 }
 
 .theme-toggle {
