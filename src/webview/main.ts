@@ -48,11 +48,14 @@ class GitGraphView {
 
 	private readonly viewElem: HTMLElement;
 	private readonly controlsElem: HTMLElement;
+	private readonly badgesElem: HTMLElement;
 	private readonly tableElem: HTMLElement;
 	private readonly footerElem: HTMLElement;
 	private readonly showRemoteBranchesElem: HTMLInputElement;
 	private readonly refreshBtnElem: HTMLElement;
 	private readonly scrollShadowElem: HTMLElement;
+	private badgeDetailsElem: HTMLElement | null = null;
+	private selectedBadgeId: number = -1;
 
 	constructor(viewElem: HTMLElement, prevState: WebViewState | null) {
 		this.gitRepos = initialState.repos;
@@ -71,6 +74,7 @@ class GitGraphView {
 		};
 
 		this.controlsElem = document.getElementById('controls')!;
+		this.badgesElem = document.getElementById('commitBadges')!;
 		this.tableElem = document.getElementById('commitTable')!;
 		this.footerElem = document.getElementById('footer')!;
 		this.scrollShadowElem = <HTMLInputElement>document.getElementById('scrollShadow')!;
@@ -452,8 +456,10 @@ class GitGraphView {
 		this.commitLookup = {};
 		this.renderedGitBranchHead = null;
 		this.closeCommitDetails(false);
+		this.closeBadgeDetailsPopover(false);
 		this.saveState();
 		this.graph.loadCommits(this.commits, this.commitHead, this.commitLookup, this.onlyFollowFirstParent);
+		this.badgesElem.innerHTML = '';
 		this.tableElem.innerHTML = '';
 		this.footerElem.innerHTML = '';
 		this.renderGraph();
@@ -736,11 +742,6 @@ class GitGraphView {
 		sendMessage({ command: 'setRepoState', repo: this.currentRepo, state: this.gitRepos[this.currentRepo] });
 	}
 
-	private saveColumnWidths(columnWidths: GG.ColumnWidth[]) {
-		this.gitRepos[this.currentRepo].columnWidths = [columnWidths[0], columnWidths[2], columnWidths[3], columnWidths[4]];
-		this.saveRepoState();
-	}
-
 	private saveExpandedCommitLoading(index: number, commitHash: string, commitElem: HTMLElement, compareWithHash: string | null, compareWithElem: HTMLElement | null) {
 		this.expandedCommit = {
 			index: index,
@@ -788,9 +789,7 @@ class GitGraphView {
 			return;
 		}
 
-		const colHeadersElem = document.getElementById('tableColHeaders');
 		const cdvHeight = this.gitRepos[this.currentRepo].cdvHeight;
-		const headerHeight = colHeadersElem !== null ? colHeadersElem.clientHeight + 1 : 0;
 		const expandedCommit = this.isCdvDocked() ? null : this.expandedCommit;
 		const expandedCommitElem = expandedCommit !== null ? document.getElementById('cdv') : null;
 
@@ -799,18 +798,23 @@ class GitGraphView {
 			? expandedCommitElem.getBoundingClientRect().height
 			: cdvHeight;
 		this.config.graph.grid.y = this.commits.length > 0 && this.tableElem.children.length > 0
-			? (this.tableElem.children[0].clientHeight - headerHeight - (expandedCommit !== null ? cdvHeight : 0)) / this.commits.length
-			: this.config.graph.grid.y;
-		this.config.graph.grid.offsetY = headerHeight + this.config.graph.grid.y / 2;
+			? (this.tableElem.children[0].clientHeight - (expandedCommit !== null ? cdvHeight : 0)) / this.commits.length
+			: 24;
+		this.config.graph.grid.offsetY = this.config.graph.grid.y / 2;
 
+		this.graph.limitMaxWidth(-1);
 		this.graph.render(expandedCommit);
+		this.renderBadges(expandedCommit);
 	}
 
-	private renderTable() {
-		const colVisibility = this.getColumnVisibility();
+	private renderBadges(expandedCommit: ExpandedCommit | null) {
+		if (this.commits.length === 0) {
+			this.badgesElem.innerHTML = '';
+			this.graph.renderBadgeStems([]);
+			return;
+		}
+
 		const currentHash = this.commits.length > 0 && this.commits[0].hash === UNCOMMITTED ? UNCOMMITTED : this.commitHead;
-		const vertexColours = this.graph.getVertexColours();
-		const widthsAtVertices = this.config.referenceLabels.branchLabelsAlignedToGraph ? this.graph.getWidthsAtVertices() : [];
 		const mutedCommits = this.graph.getMutedCommits(currentHash);
 		const textFormatter = new TextFormatter(this.commits, this.gitRepos[this.currentRepo].issueLinkingConfig, {
 			emoji: true,
@@ -818,18 +822,25 @@ class GitGraphView {
 			markdown: this.config.markdown
 		});
 
-		let html = '<tr id="tableColHeaders"><th id="tableHeaderGraphCol" class="tableColHeader" data-col="0">Graph</th><th class="tableColHeader" data-col="1">Description</th>' +
-			(colVisibility.date ? '<th class="tableColHeader dateCol" data-col="2">Date</th>' : '') +
-			(colVisibility.author ? '<th class="tableColHeader authorCol" data-col="3">Author</th>' : '') +
-			(colVisibility.commit ? '<th class="tableColHeader" data-col="4">Commit</th>' : '') +
-			'</tr>';
+		const nodes = this.graph.getCommitNodeLayouts(this.commits, (commit) => {
+			const refCount = commit.heads.length + commit.remotes.length + commit.tags.length + (commit.stash !== null ? 1 : 0);
+			return Math.max(104, Math.min(260, commit.message.length * 7 + refCount * 52 + 26));
+		});
+		const placedBadges = computeBadgeLayout({
+			workspaceWidth: this.graph.getWorkspaceWidth(),
+			centerX: this.graph.getCenterX(),
+			nodes
+		});
+		this.graph.renderBadgeStems(placedBadges);
+		this.badgesElem.style.height = this.graph.getHeight(expandedCommit) + 'px';
 
-		for (let i = 0; i < this.commits.length; i++) {
-			let commit = this.commits[i];
-			let message = '<span class="text">' + textFormatter.format(commit.message) + '</span>';
-			let date = formatShortDate(commit.date);
-			let branchLabels = getBranchLabels(commit.heads, commit.remotes);
-			let refBranches = '', refTags = '', j, k, refName, remoteName, refActive, refHtml, branchCheckedOutAtCommit: string | null = null;
+		let html = '';
+		for (let i = 0; i < placedBadges.length; i++) {
+			const b = placedBadges[i];
+			const commit = this.commits[b.index];
+			const branchLabels = getBranchLabels(commit.heads, commit.remotes);
+			let refBranches = '', refTags = '', j: number, k: number, refName: string, remoteName: string, refActive: boolean, refHtml: string;
+			let branchCheckedOutAtCommit: string | null = null;
 
 			for (j = 0; j < branchLabels.heads.length; j++) {
 				refName = escapeHtml(branchLabels.heads[j].name);
@@ -847,12 +858,10 @@ class GitGraphView {
 				refName = escapeHtml(branchLabels.remotes[j].name);
 				refBranches += '<span class="gitRef remote" data-name="' + refName + '" data-remote="' + (branchLabels.remotes[j].remote !== null ? escapeHtml(branchLabels.remotes[j].remote!) : '') + '">' + SVG_ICONS.branch + '<span class="gitRefName" data-fullref="' + refName + '">' + refName + '</span></span>';
 			}
-
 			for (j = 0; j < commit.tags.length; j++) {
 				refName = escapeHtml(commit.tags[j].name);
 				refTags += '<span class="gitRef tag" data-name="' + refName + '" data-tagtype="' + (commit.tags[j].annotated ? 'annotated' : 'lightweight') + '">' + SVG_ICONS.tag + '<span class="gitRefName" data-fullref="' + refName + '">' + refName + '</span></span>';
 			}
-
 			if (commit.stash !== null) {
 				refName = escapeHtml(commit.stash.selector);
 				refBranches = '<span class="gitRef stash" data-name="' + refName + '">' + SVG_ICONS.stash + '<span class="gitRefName" data-fullref="' + refName + '">' + escapeHtml(commit.stash.selector.substring(5)) + '</span></span>' + refBranches;
@@ -865,16 +874,37 @@ class GitGraphView {
 				) + '."></span>'
 				: '';
 
-			html += '<tr class="commit' + (commit.hash === currentHash ? ' current' : '') + (mutedCommits[i] ? ' mute' : '') + '"' + (commit.hash !== UNCOMMITTED ? '' : ' id="uncommittedChanges"') + ' data-id="' + i + '" data-color="' + vertexColours[i] + '">' +
-				(this.config.referenceLabels.branchLabelsAlignedToGraph ? '<td>' + (refBranches !== '' ? '<span style="margin-left:' + (widthsAtVertices[i] - 4) + 'px"' + refBranches.substring(5) : '') + '</td><td><span class="description">' + commitDot : '<td></td><td><span class="description">' + commitDot + refBranches) + (this.config.referenceLabels.tagLabelsOnRight ? message + refTags : refTags + message) + '</span></td>' +
-				(colVisibility.date ? '<td class="dateCol text" title="' + date.title + '">' + date.formatted + '</td>' : '') +
-				(colVisibility.author ? '<td class="authorCol text" title="' + escapeHtml(commit.author + ' <' + commit.email + '>') + '">' + (this.config.fetchAvatars ? '<span class="avatar" data-email="' + escapeHtml(commit.email) + '">' + (typeof this.avatars[commit.email] === 'string' ? '<img class="avatarImg" src="' + this.avatars[commit.email] + '">' : '') + '</span>' : '') + escapeHtml(commit.author) + '</td>' : '') +
-				(colVisibility.commit ? '<td class="text" title="' + escapeHtml(commit.hash) + '">' + abbrevCommit(commit.hash) + '</td>' : '') +
-				'</tr>';
+			const sideStr = b.side === -1 ? 'left' : 'right';
+			const isSelected = this.selectedBadgeId === b.index || (this.expandedCommit !== null && this.expandedCommit.index === b.index);
+			const messageHtml = '<span class="commitBadgeSubject">' + textFormatter.format(commit.message) + '</span>';
+			const innerHtml = sideStr === 'left'
+				? (this.config.referenceLabels.tagLabelsOnRight ? messageHtml + refTags : refTags + messageHtml) + refBranches + commitDot
+				: commitDot + refBranches + (this.config.referenceLabels.tagLabelsOnRight ? messageHtml + refTags : refTags + messageHtml);
+
+			html += '<button type="button" class="commitBadge' +
+				(commit.hash === currentHash ? ' current' : '') +
+				(mutedCommits[b.index] ? ' mute' : '') +
+				(isSelected ? ' is-selected' : '') +
+				'" data-id="' + b.index + '" data-side="' + sideStr + '" style="left:' + b.x.toFixed(1) + 'px;top:' + b.y.toFixed(1) + 'px;width:' + b.width.toFixed(1) + 'px;height:' + b.height + 'px;--badge-branch-colour:' + b.colour + ';" title="' + escapeHtml(commit.message) + '">' +
+				innerHtml +
+				'</button>';
 		}
+		this.badgesElem.innerHTML = html;
+	}
+
+	private renderTable() {
+		const currentHash = this.commits.length > 0 && this.commits[0].hash === UNCOMMITTED ? UNCOMMITTED : this.commitHead;
+		const vertexColours = this.graph.getVertexColours();
+		const mutedCommits = this.graph.getMutedCommits(currentHash);
+
+		let html = '';
+		for (let i = 0; i < this.commits.length; i++) {
+			const commit = this.commits[i];
+			html += '<tr class="commit' + (commit.hash === currentHash ? ' current' : '') + (mutedCommits[i] ? ' mute' : '') + '"' + (commit.hash !== UNCOMMITTED ? '' : ' id="uncommittedChanges"') + ' data-id="' + i + '" data-color="' + vertexColours[i] + '"><td></td></tr>';
+		}
+		this.tableElem.className = 'graphCentredLayout';
 		this.tableElem.innerHTML = '<table>' + html + '</table>';
 		this.footerElem.innerHTML = this.moreCommitsAvailable ? '<div id="loadMoreCommitsBtn" class="roundedBtn">Load More Commits</div>' : '';
-		this.makeTableResizable();
 		this.findWidget.refresh();
 		this.renderedGitBranchHead = this.gitBranchHead;
 
@@ -923,11 +953,10 @@ class GitGraphView {
 	}
 
 	private renderUncommittedChanges() {
-		const colVisibility = this.getColumnVisibility(), date = formatShortDate(this.commits[0].date);
-		document.getElementById('uncommittedChanges')!.innerHTML = '<td></td><td><b>' + escapeHtml(this.commits[0].message) + '</b></td>' +
-			(colVisibility.date ? '<td class="dateCol text" title="' + date.title + '">' + date.formatted + '</td>' : '') +
-			(colVisibility.author ? '<td class="authorCol text" title="* <>">*</td>' : '') +
-			(colVisibility.commit ? '<td class="text" title="*">*</td>' : '');
+		const uncommittedElem = document.getElementById('uncommittedChanges');
+		if (uncommittedElem !== null) {
+			uncommittedElem.innerHTML = '<td></td>';
+		}
 	}
 
 	private renderFetchButton() {
@@ -1698,173 +1727,6 @@ class GitGraphView {
 
 	/* Table Utils */
 
-	private makeTableResizable() {
-		let colHeadersElem = document.getElementById('tableColHeaders')!, cols = <HTMLCollectionOf<HTMLElement>>document.getElementsByClassName('tableColHeader');
-		let columnWidths: GG.ColumnWidth[], mouseX = -1, col = -1, colIndex = -1;
-
-		const makeTableFixedLayout = () => {
-			cols[0].style.width = columnWidths[0] + 'px';
-			cols[0].style.padding = '';
-			for (let i = 2; i < cols.length; i++) {
-				cols[i].style.width = columnWidths[parseInt(cols[i].dataset.col!)] + 'px';
-			}
-			this.tableElem.className = 'fixedLayout';
-			this.tableElem.style.removeProperty(CSS_PROP_LIMIT_GRAPH_WIDTH);
-			this.graph.limitMaxWidth(columnWidths[0] + COLUMN_LEFT_RIGHT_PADDING);
-		};
-
-		for (let i = 0; i < cols.length; i++) {
-			let col = parseInt(cols[i].dataset.col!);
-			cols[i].innerHTML += (i > 0 ? '<span class="resizeCol left" data-col="' + (col - 1) + '"></span>' : '') + (i < cols.length - 1 ? '<span class="resizeCol right" data-col="' + col + '"></span>' : '');
-		}
-
-		let cWidths = this.gitRepos[this.currentRepo].columnWidths;
-		if (cWidths === null) { // Initialise auto column layout if it is the first time viewing the repo.
-			let defaults = this.config.defaultColumnVisibility;
-			columnWidths = [COLUMN_AUTO, COLUMN_AUTO, defaults.date ? COLUMN_AUTO : COLUMN_HIDDEN, defaults.author ? COLUMN_AUTO : COLUMN_HIDDEN, defaults.commit ? COLUMN_AUTO : COLUMN_HIDDEN];
-			this.saveColumnWidths(columnWidths);
-		} else {
-			columnWidths = [cWidths[0], COLUMN_AUTO, cWidths[1], cWidths[2], cWidths[3]];
-		}
-
-		if (columnWidths[0] !== COLUMN_AUTO) {
-			// Table should have fixed layout
-			makeTableFixedLayout();
-		} else {
-			// Table should have automatic layout
-			this.tableElem.className = 'autoLayout';
-
-			let colWidth = cols[0].offsetWidth, graphWidth = this.graph.getContentWidth();
-			let maxWidth = Math.round(this.viewElem.clientWidth * 0.333);
-			if (Math.max(graphWidth, colWidth) > maxWidth) {
-				this.graph.limitMaxWidth(maxWidth);
-				graphWidth = maxWidth;
-				this.tableElem.className += ' limitGraphWidth';
-				this.tableElem.style.setProperty(CSS_PROP_LIMIT_GRAPH_WIDTH, maxWidth + 'px');
-			} else {
-				this.graph.limitMaxWidth(-1);
-				this.tableElem.style.removeProperty(CSS_PROP_LIMIT_GRAPH_WIDTH);
-			}
-
-			if (colWidth < Math.max(graphWidth, 64)) {
-				cols[0].style.padding = '6px ' + Math.floor((Math.max(graphWidth, 64) - (colWidth - COLUMN_LEFT_RIGHT_PADDING)) / 2) + 'px';
-			}
-		}
-
-		const processResizingColumn: EventListener = (e) => {
-			if (col > -1) {
-				let mouseEvent = <MouseEvent>e;
-				let mouseDeltaX = mouseEvent.clientX - mouseX;
-
-				if (col === 0) {
-					if (columnWidths[0] + mouseDeltaX < COLUMN_MIN_WIDTH) mouseDeltaX = -columnWidths[0] + COLUMN_MIN_WIDTH;
-					if (cols[1].clientWidth - COLUMN_LEFT_RIGHT_PADDING - mouseDeltaX < COLUMN_MIN_WIDTH) mouseDeltaX = cols[1].clientWidth - COLUMN_LEFT_RIGHT_PADDING - COLUMN_MIN_WIDTH;
-					columnWidths[0] += mouseDeltaX;
-					cols[0].style.width = columnWidths[0] + 'px';
-					this.graph.limitMaxWidth(columnWidths[0] + COLUMN_LEFT_RIGHT_PADDING);
-				} else {
-					let colWidth = col !== 1 ? columnWidths[col] : cols[1].clientWidth - COLUMN_LEFT_RIGHT_PADDING;
-					let nextCol = col + 1;
-					while (columnWidths[nextCol] === COLUMN_HIDDEN) nextCol++;
-
-					if (colWidth + mouseDeltaX < COLUMN_MIN_WIDTH) mouseDeltaX = -colWidth + COLUMN_MIN_WIDTH;
-					if (columnWidths[nextCol] - mouseDeltaX < COLUMN_MIN_WIDTH) mouseDeltaX = columnWidths[nextCol] - COLUMN_MIN_WIDTH;
-					if (col !== 1) {
-						columnWidths[col] += mouseDeltaX;
-						cols[colIndex].style.width = columnWidths[col] + 'px';
-					}
-					columnWidths[nextCol] -= mouseDeltaX;
-					cols[colIndex + 1].style.width = columnWidths[nextCol] + 'px';
-				}
-				mouseX = mouseEvent.clientX;
-			}
-		};
-		const stopResizingColumn: EventListener = () => {
-			if (col > -1) {
-				col = -1;
-				colIndex = -1;
-				mouseX = -1;
-				eventOverlay.remove();
-				this.saveColumnWidths(columnWidths);
-			}
-		};
-
-		addListenerToClass('resizeCol', 'mousedown', (e) => {
-			if (e.target === null) return;
-			col = parseInt((<HTMLElement>e.target).dataset.col!);
-			while (columnWidths[col] === COLUMN_HIDDEN) col--;
-			mouseX = (<MouseEvent>e).clientX;
-
-			let isAuto = columnWidths[0] === COLUMN_AUTO;
-			for (let i = 0; i < cols.length; i++) {
-				let curCol = parseInt(cols[i].dataset.col!);
-				if (isAuto && curCol !== 1) columnWidths[curCol] = cols[i].clientWidth - COLUMN_LEFT_RIGHT_PADDING;
-				if (curCol === col) colIndex = i;
-			}
-			if (isAuto) makeTableFixedLayout();
-			eventOverlay.create('colResize', processResizingColumn, stopResizingColumn);
-		});
-
-		colHeadersElem.addEventListener('contextmenu', (e: MouseEvent) => {
-			handledEvent(e);
-
-			const toggleColumnState = (col: number, defaultWidth: number) => {
-				columnWidths[col] = columnWidths[col] !== COLUMN_HIDDEN ? COLUMN_HIDDEN : columnWidths[0] === COLUMN_AUTO ? COLUMN_AUTO : defaultWidth - COLUMN_LEFT_RIGHT_PADDING;
-				this.saveColumnWidths(columnWidths);
-				this.render();
-			};
-
-			const commitOrdering = getCommitOrdering(this.gitRepos[this.currentRepo].commitOrdering);
-			const changeCommitOrdering = (repoCommitOrdering: GG.RepoCommitOrdering) => {
-				this.saveRepoStateValue(this.currentRepo, 'commitOrdering', repoCommitOrdering);
-				this.refresh(true);
-			};
-
-			contextMenu.show([
-				[
-					{
-						title: 'Date',
-						visible: true,
-						checked: columnWidths[2] !== COLUMN_HIDDEN,
-						onClick: () => toggleColumnState(2, 128)
-					},
-					{
-						title: 'Author',
-						visible: true,
-						checked: columnWidths[3] !== COLUMN_HIDDEN,
-						onClick: () => toggleColumnState(3, 128)
-					},
-					{
-						title: 'Commit',
-						visible: true,
-						checked: columnWidths[4] !== COLUMN_HIDDEN,
-						onClick: () => toggleColumnState(4, 80)
-					}
-				],
-				[
-					{
-						title: 'Commit Timestamp Order',
-						visible: true,
-						checked: commitOrdering === GG.CommitOrdering.Date,
-						onClick: () => changeCommitOrdering(GG.RepoCommitOrdering.Date)
-					},
-					{
-						title: 'Author Timestamp Order',
-						visible: true,
-						checked: commitOrdering === GG.CommitOrdering.AuthorDate,
-						onClick: () => changeCommitOrdering(GG.RepoCommitOrdering.AuthorDate)
-					},
-					{
-						title: 'Topological Order',
-						visible: true,
-						checked: commitOrdering === GG.CommitOrdering.Topological,
-						onClick: () => changeCommitOrdering(GG.RepoCommitOrdering.Topological)
-					}
-				]
-			], true, null, e, this.viewElem);
-		});
-	}
-
 	public getColumnVisibility() {
 		let colWidths = this.gitRepos[this.currentRepo].columnWidths;
 		if (colWidths !== null) {
@@ -1873,11 +1735,6 @@ class GitGraphView {
 			let defaults = this.config.defaultColumnVisibility;
 			return { date: defaults.date, author: defaults.author, commit: defaults.commit };
 		}
-	}
-
-	private getNumColumns() {
-		let colVisibility = this.getColumnVisibility();
-		return 2 + (colVisibility.date ? 1 : 0) + (colVisibility.author ? 1 : 0) + (colVisibility.commit ? 1 : 0);
 	}
 
 	/**
@@ -1942,14 +1799,15 @@ class GitGraphView {
 	/* Observers */
 
 	private observeWindowSizeChanges() {
-		let windowWidth = window.outerWidth, windowHeight = window.outerHeight;
+		let resizeRaf: number | null = null;
 		window.addEventListener('resize', () => {
-			if (windowWidth === window.outerWidth && windowHeight === window.outerHeight) {
-				this.renderGraph();
-			} else {
-				windowWidth = window.outerWidth;
-				windowHeight = window.outerHeight;
-			}
+			if (resizeRaf !== null) cancelAnimationFrame(resizeRaf);
+			resizeRaf = requestAnimationFrame(() => {
+				resizeRaf = null;
+				if (typeof this.currentRepo !== 'undefined') {
+					this.renderGraph();
+				}
+			});
 		});
 	}
 
@@ -2199,46 +2057,88 @@ class GitGraphView {
 	}
 
 	private observeTableEvents() {
+		const contentElem = this.tableElem.parentElement!;
 
-		// Register Click Event Handler
-		this.tableElem.addEventListener('click', (e: MouseEvent) => {
+		const resolveCommitElem = (target: Element): HTMLElement | null => {
+			const hit = <HTMLElement | null>target.closest('.commit, .commitBadge');
+			if (hit === null) return null;
+			if (hit.classList.contains('commitBadge')) {
+				const id = parseInt(hit.dataset.id!);
+				return findCommitElemWithId(getCommitElems(), id);
+			}
+			return hit;
+		};
+
+		// Badge Click Handler -> Open / update compact commit-details popover
+		this.badgesElem.addEventListener('click', (e: MouseEvent) => {
 			if (e.target === null) return;
 			const eventTarget = <Element>e.target;
 			if (isUrlElem(eventTarget)) return;
-			let eventElem: HTMLElement | null;
 
-			if ((eventElem = eventTarget.closest('.gitRef')) !== null) {
-				// .gitRef was clicked
+			if (eventTarget.closest('.gitRef') !== null) {
 				e.stopPropagation();
 				if (contextMenu.isOpen()) {
 					contextMenu.close();
 				}
+				return;
+			}
 
-			} else if ((eventElem = eventTarget.closest('.commit')) !== null) {
-				// .commit was clicked
-				if (this.expandedCommit !== null) {
-					const commit = this.getCommitOfElem(eventElem);
-					if (commit === null) return;
+			const badgeElem = <HTMLElement | null>eventTarget.closest('.commitBadge');
+			if (badgeElem === null) return;
 
-					if (this.expandedCommit.commitHash === commit.hash) {
-						this.closeCommitDetails(true);
-					} else if ((<MouseEvent>e).ctrlKey || (<MouseEvent>e).metaKey) {
-						if (this.expandedCommit.compareWithHash === commit.hash) {
-							this.closeCommitComparison(true);
-						} else if (this.expandedCommit.commitElem !== null) {
-							this.loadCommitComparison(this.expandedCommit.commitElem, eventElem);
-						}
+			const id = parseInt(badgeElem.dataset.id!);
+			const commitElem = findCommitElemWithId(getCommitElems(), id);
+			if ((e.ctrlKey || e.metaKey) && this.expandedCommit !== null && this.expandedCommit.commitElem !== null && commitElem !== null) {
+				const commit = this.getCommitOfElem(commitElem);
+				if (commit !== null) {
+					if (this.expandedCommit.compareWithHash === commit.hash) {
+						this.closeCommitComparison(true);
 					} else {
-						this.loadCommitDetails(eventElem);
+						this.loadCommitComparison(this.expandedCommit.commitElem, commitElem);
 					}
-				} else {
-					this.loadCommitDetails(eventElem);
+					return;
+				}
+			}
+
+			if (this.selectedBadgeId === id && this.badgeDetailsElem !== null) {
+				this.closeBadgeDetailsPopover(false);
+			} else {
+				this.openBadgeDetailsPopover(id, badgeElem);
+			}
+		});
+
+		// Outside click & Escape dismissal for commit-details popover
+		document.addEventListener('mousedown', (e: MouseEvent) => {
+			if (this.badgeDetailsElem === null || e.target === null) return;
+			const target = <Element>e.target;
+			if (target.closest('#commitBadgeDetails') === null && target.closest('.commitBadge') === null) {
+				this.closeBadgeDetailsPopover(false);
+			}
+		});
+
+		document.addEventListener('keydown', (e: KeyboardEvent) => {
+			if (e.key === 'Escape' && this.badgeDetailsElem !== null) {
+				handledEvent(e);
+				this.closeBadgeDetailsPopover(true);
+			}
+		});
+
+		// Register Click Event Handler on row tracks (only close context menu on .gitRef; do not open inline diff on empty row click)
+		this.tableElem.addEventListener('click', (e: MouseEvent) => {
+			if (e.target === null) return;
+			const eventTarget = <Element>e.target;
+			if (isUrlElem(eventTarget)) return;
+
+			if (eventTarget.closest('.gitRef') !== null) {
+				e.stopPropagation();
+				if (contextMenu.isOpen()) {
+					contextMenu.close();
 				}
 			}
 		});
 
-		// Register Double Click Event Handler
-		this.tableElem.addEventListener('dblclick', (e: MouseEvent) => {
+		// Register Double Click Event Handler (works for both table rows and badges)
+		contentElem.addEventListener('dblclick', (e: MouseEvent) => {
 			if (e.target === null) return;
 			const eventTarget = <Element>e.target;
 			if (isUrlElem(eventTarget)) return;
@@ -2248,7 +2148,8 @@ class GitGraphView {
 				// .gitRef was double clicked
 				e.stopPropagation();
 				closeDialogAndContextMenu();
-				const commitElem = <HTMLElement>eventElem.closest('.commit')!;
+				const commitElem = resolveCommitElem(eventElem);
+				if (commitElem === null) return;
 				const commit = this.getCommitOfElem(commitElem);
 				if (commit === null) return;
 
@@ -2274,8 +2175,8 @@ class GitGraphView {
 			}
 		});
 
-		// Register ContextMenu Event Handler
-		this.tableElem.addEventListener('contextmenu', (e: Event) => {
+		// Register ContextMenu Event Handler (works for both table rows and badges)
+		contentElem.addEventListener('contextmenu', (e: Event) => {
 			if (e.target === null) return;
 			const eventTarget = <Element>e.target;
 			if (isUrlElem(eventTarget)) return;
@@ -2284,7 +2185,8 @@ class GitGraphView {
 			if ((eventElem = eventTarget.closest('.gitRef')) !== null) {
 				// .gitRef was right clicked
 				handledEvent(e);
-				const commitElem = <HTMLElement>eventElem.closest('.commit')!;
+				const commitElem = resolveCommitElem(eventElem);
+				if (commitElem === null) return;
 				const commit = this.getCommitOfElem(commitElem);
 				if (commit === null) return;
 
@@ -2358,6 +2260,219 @@ class GitGraphView {
 		commitElem.classList.add(CLASS_COMMIT_DETAILS_OPEN);
 		this.renderCommitDetailsView(false);
 		this.requestCommitDetails(commit.hash, false);
+	}
+
+	private openBadgeDetailsPopover(commitIndex: number, anchorElem: HTMLElement) {
+		if (commitIndex < 0 || commitIndex >= this.commits.length) return;
+		const commit = this.commits[commitIndex];
+		if (contextMenu.isOpen()) contextMenu.close();
+
+		this.closeBadgeDetailsPopover(false);
+		this.selectedBadgeId = commitIndex;
+
+		const badges = this.badgesElem.getElementsByClassName('commitBadge');
+		for (let i = 0; i < badges.length; i++) {
+			const b = <HTMLElement>badges[i];
+			alterClass(b, 'is-selected', parseInt(b.dataset.id!) === commitIndex);
+		}
+
+		const vertexColours = this.graph.getVertexColours();
+		const colourIndex = commitIndex < vertexColours.length ? vertexColours[commitIndex] : 0;
+		const branchColour = commit.hash === UNCOMMITTED
+			? '#808080'
+			: this.config.graph.colours[colourIndex % this.config.graph.colours.length];
+
+		const textFormatter = new TextFormatter(this.commits, this.gitRepos[this.currentRepo].issueLinkingConfig, {
+			emoji: true,
+			issueLinking: true,
+			markdown: this.config.markdown
+		});
+
+		const branchLabels = getBranchLabels(commit.heads, commit.remotes);
+		const refPills: string[] = [];
+		branchLabels.heads.forEach((h) => {
+			const rem = h.remotes.map((r) => '<span class="graphTooltipCombinedRef">' + escapeHtml(r) + '</span>').join('');
+			refPills.push('<span class="graphTooltipRef">' + escapeHtml(h.name) + rem + '</span>');
+		});
+		branchLabels.remotes.forEach((r) => {
+			refPills.push('<span class="graphTooltipRef">' + escapeHtml(r.name) + '</span>');
+		});
+		const tagPills = commit.tags.map((t) => '<span class="graphTooltipRef">' + escapeHtml(t.name) + '</span>');
+		const isUncommitted = commit.hash === UNCOMMITTED;
+		const dateInfo = formatShortDate(commit.date);
+		const copyIconSvg = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4 2a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V2zm2-1a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1H6zM2 5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-1H8v1H2V6h1V5H2z"/></svg>';
+		const checkIconSvg = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" focusable="false"><path fill="currentColor" d="M13.78 4.22a.75.75 0 0 1 0 1.06l-7.25 7.25a.75.75 0 0 1-1.06 0L2.22 9.28a.75.75 0 1 1 1.06-1.06L6 10.94l6.72-6.72a.75.75 0 0 1 1.06 0z"/></svg>';
+		const userIconSvg = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm-5 6a5 5 0 0 1 10 0H3z"/></svg>';
+		const clockIconSvg = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1zm0 1.5a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11zM7.25 4v4.25l3 1.75.75-1.25-2.25-1.3V4h-1.5z"/></svg>';
+
+		let cardsHtml = '';
+		if (!isUncommitted) {
+			cardsHtml += '<div class="commitBadgeDetailsCard commitBadgeDetailsHashCard">' +
+				'<span class="commitBadgeDetailsCardLabel">Commit ID</span>' +
+				'<div class="commitBadgeDetailsHashRow">' +
+					'<code class="commitBadgeDetailsHashCode" title="' + escapeHtml(commit.hash) + '">' + escapeHtml(commit.hash) + '</code>' +
+					'<button type="button" id="commitBadgeDetailsCopyHash" class="commitCopyHashBtn" data-hash="' + escapeHtml(commit.hash) + '" aria-label="Copy commit hash" title="Copy commit hash">' +
+						copyIconSvg + '<span>Copy</span>' +
+					'</button>' +
+				'</div>' +
+			'</div>';
+		}
+
+		if (commit.author !== '' || dateInfo.title !== '' || dateInfo.formatted !== '') {
+			cardsHtml += '<div class="commitBadgeDetailsGrid">';
+			if (commit.author !== '') {
+				cardsHtml += '<div class="commitBadgeDetailsCard">' +
+					'<span class="commitBadgeDetailsCardLabel">' + userIconSvg + '<span>Author</span></span>' +
+					'<span class="commitBadgeDetailsCardPrimary">' + escapeHtml(commit.author) + '</span>' +
+					(commit.email !== '' ? '<span class="commitBadgeDetailsCardSecondary">' + escapeHtml(commit.email) + '</span>' : '') +
+				'</div>';
+			}
+			if (dateInfo.title !== '' || dateInfo.formatted !== '') {
+				cardsHtml += '<div class="commitBadgeDetailsCard">' +
+					'<span class="commitBadgeDetailsCardLabel">' + clockIconSvg + '<span>Date</span></span>' +
+					'<span class="commitBadgeDetailsCardPrimary">' + escapeHtml(dateInfo.formatted || dateInfo.title) + '</span>' +
+					(dateInfo.title !== '' && dateInfo.title !== dateInfo.formatted ? '<span class="commitBadgeDetailsCardSecondary">' + escapeHtml(dateInfo.title) + '</span>' : '') +
+				'</div>';
+			}
+			cardsHtml += '</div>';
+		}
+
+		if (refPills.length > 0 || tagPills.length > 0 || commit.stash !== null) {
+			cardsHtml += '<div class="commitBadgeDetailsCard">' +
+				'<span class="commitBadgeDetailsCardLabel">References</span>' +
+				'<div class="commitBadgeDetailsRefs">' +
+					refPills.join(' ') +
+					tagPills.join(' ') +
+					(commit.stash !== null ? '<span class="graphTooltipRef">' + escapeHtml(commit.stash.selector) + '</span>' : '') +
+				'</div>' +
+			'</div>';
+		}
+
+		const popover = document.createElement('div');
+		popover.id = 'commitBadgeDetails';
+		popover.setAttribute('role', 'dialog');
+		popover.setAttribute('aria-label', 'Commit details');
+		popover.setAttribute('tabindex', '-1');
+		popover.style.setProperty('--popover-branch-colour', branchColour);
+		popover.innerHTML =
+			'<div class="commitBadgeDetailsHeader">' +
+				'<span class="commitBadgeDetailsDot" style="background-color:' + branchColour + ';"></span>' +
+				'<div class="commitBadgeDetailsSubject">' + textFormatter.format(commit.message) + '</div>' +
+				'<button type="button" id="commitBadgeDetailsClose" aria-label="Close commit details" title="Close (Esc)">&times;</button>' +
+			'</div>' +
+			'<div class="commitBadgeDetailsMeta">' + cardsHtml + '</div>' +
+			'<div class="commitBadgeDetailsActions">' +
+				'<button type="button" id="commitBadgeDetailsInspect" class="commitBadgeDetailsBtn">View Details</button>' +
+			'</div>';
+
+		document.body.appendChild(popover);
+		this.badgeDetailsElem = popover;
+
+		const anchorRect = anchorElem.getBoundingClientRect();
+		const popRect = popover.getBoundingClientRect();
+		const margin = 8;
+		const side = anchorElem.dataset.side === 'left' ? 'left' : 'right';
+
+		let left = side === 'left'
+			? anchorRect.left - popRect.width - 8
+			: anchorRect.right + 8;
+		if (left < margin || left + popRect.width > window.innerWidth - margin) {
+			left = anchorRect.left;
+		}
+		left = Math.max(margin, Math.min(left, window.innerWidth - popRect.width - margin));
+
+		let top = anchorRect.bottom + 6;
+		if (top + popRect.height > window.innerHeight - margin) {
+			top = anchorRect.top - popRect.height - 6;
+		}
+		top = Math.max(margin, Math.min(top, window.innerHeight - popRect.height - margin));
+
+		popover.style.left = left + 'px';
+		popover.style.top = top + 'px';
+
+		const copyBtn = document.getElementById('commitBadgeDetailsCopyHash');
+		if (copyBtn !== null) {
+			let copyResetTimer: number | null = null;
+			copyBtn.addEventListener('click', () => {
+				const hash = copyBtn.getAttribute('data-hash') || '';
+				this.copyCommitHashToClipboard(hash, copyBtn, copyIconSvg, checkIconSvg, () => copyResetTimer, (t) => { copyResetTimer = t; });
+			});
+		}
+
+		const closeBtn = document.getElementById('commitBadgeDetailsClose');
+		if (closeBtn !== null) {
+			closeBtn.addEventListener('click', () => this.closeBadgeDetailsPopover(true));
+			closeBtn.focus();
+		}
+		const inspectBtn = document.getElementById('commitBadgeDetailsInspect');
+		if (inspectBtn !== null) {
+			inspectBtn.addEventListener('click', () => {
+				const commitElem = findCommitElemWithId(getCommitElems(), commitIndex);
+				this.closeBadgeDetailsPopover(false);
+				if (commitElem !== null) {
+					this.loadCommitDetails(commitElem);
+				}
+			});
+		}
+	}
+
+	private copyCommitHashToClipboard(
+		hash: string,
+		btn: HTMLElement,
+		copySvg: string,
+		checkSvg: string,
+		getTimer: () => number | null,
+		setTimer: (t: number | null) => void
+	) {
+		const markCopied = () => {
+			btn.classList.add('is-copied');
+			btn.innerHTML = checkSvg + '<span>Copied</span>';
+			const prev = getTimer();
+			if (prev !== null) window.clearTimeout(prev);
+			setTimer(window.setTimeout(() => {
+				btn.classList.remove('is-copied');
+				btn.innerHTML = copySvg + '<span>Copy</span>';
+				setTimer(null);
+			}, 1600));
+		};
+
+		const fallbackCopy = () => {
+			const ta = document.createElement('textarea');
+			ta.value = hash;
+			ta.style.position = 'fixed';
+			ta.style.opacity = '0';
+			document.body.appendChild(ta);
+			ta.select();
+			try { document.execCommand('copy'); } catch (_) { /* ignore */ }
+			ta.remove();
+			markCopied();
+		};
+
+		if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+			navigator.clipboard.writeText(hash).then(markCopied).catch(fallbackCopy);
+		} else {
+			fallbackCopy();
+		}
+	}
+
+	private closeBadgeDetailsPopover(restoreFocus: boolean) {
+		const prevId = this.selectedBadgeId;
+		if (this.badgeDetailsElem !== null) {
+			this.badgeDetailsElem.remove();
+			this.badgeDetailsElem = null;
+		}
+		this.selectedBadgeId = -1;
+
+		const badges = this.badgesElem.getElementsByClassName('commitBadge');
+		for (let i = 0; i < badges.length; i++) {
+			const b = <HTMLElement>badges[i];
+			const bId = parseInt(b.dataset.id!);
+			const keepSelected = this.expandedCommit !== null && this.expandedCommit.index === bId;
+			alterClass(b, 'is-selected', keepSelected);
+			if (restoreFocus && bId === prevId) {
+				b.focus();
+			}
+		}
 	}
 
 	public closeCommitDetails(saveAndRender: boolean) {
@@ -2518,7 +2633,6 @@ class GitGraphView {
 		let elem = document.getElementById('cdv'), html = '<div id="cdvContent">', isDocked = this.isCdvDocked();
 		const commitOrder = this.getCommitOrder(expandedCommit.commitHash, expandedCommit.compareWithHash === null ? expandedCommit.commitHash : expandedCommit.compareWithHash);
 		const codeReviewPossible = !expandedCommit.loading && commitOrder.to !== UNCOMMITTED;
-		const externalDiffPossible = !expandedCommit.loading && (expandedCommit.compareWithHash !== null || this.commits[this.commitLookup[expandedCommit.commitHash]].parents.length > 0);
 
 		if (elem === null) {
 			elem = document.createElement(isDocked ? 'div' : 'tr');
@@ -2526,11 +2640,18 @@ class GitGraphView {
 			elem.className = isDocked ? 'docked' : 'inline';
 			this.setCdvHeight(elem, isDocked);
 			if (isDocked) {
-				document.body.appendChild(elem);
+				const ggRoot = document.getElementById('gg-root');
+				(ggRoot !== null ? ggRoot : document.body).appendChild(elem);
 			} else {
 				insertAfter(elem, expandedCommit.commitElem);
 			}
 		}
+		const cdvColours = this.graph.getVertexColours();
+		const cdvColourIdx = expandedCommit.index >= 0 && expandedCommit.index < cdvColours.length ? cdvColours[expandedCommit.index] : 0;
+		const cdvBranchColour = expandedCommit.commitHash === UNCOMMITTED
+			? '#808080'
+			: this.config.graph.colours[cdvColourIdx % this.config.graph.colours.length];
+		elem.style.setProperty('--cdv-branch-colour', cdvBranchColour);
 
 		if (expandedCommit.loading) {
 			html += '<div id="cdvLoading">' + SVG_ICONS.loading + ' Loading ' + (expandedCommit.compareWithHash === null ? expandedCommit.commitHash !== UNCOMMITTED ? 'Commit Details' : 'Uncommitted Changes' : 'Commit Comparison') + ' ...</div>';
@@ -2556,16 +2677,40 @@ class GitGraphView {
 								: escapedParent;
 						}).join(', ')
 						: 'None';
-					html += '<span class="cdvSummaryTop' + (expandedCommit.avatar !== null ? ' withAvatar' : '') + '"><span class="cdvSummaryTopRow"><span class="cdvSummaryKeyValues">'
-						+ '<b>Commit: </b>' + escapeHtml(commitDetails.hash) + '<br>'
-						+ '<b>Parents: </b>' + parents + '<br>'
-						+ '<b>Author: </b>' + escapeHtml(commitDetails.author) + (commitDetails.authorEmail !== '' ? ' &lt;<a class="' + CLASS_EXTERNAL_URL + '" href="mailto:' + escapeHtml(commitDetails.authorEmail) + '" tabindex="-1">' + escapeHtml(commitDetails.authorEmail) + '</a>&gt;' : '') + '<br>'
-						+ (commitDetails.authorDate !== commitDetails.committerDate ? '<b>Author Date: </b>' + formatLongDate(commitDetails.authorDate) + '<br>' : '')
-						+ '<b>Committer: </b>' + escapeHtml(commitDetails.committer) + (commitDetails.committerEmail !== '' ? ' &lt;<a class="' + CLASS_EXTERNAL_URL + '" href="mailto:' + escapeHtml(commitDetails.committerEmail) + '" tabindex="-1">' + escapeHtml(commitDetails.committerEmail) + '</a>&gt;' : '') + (commitDetails.signature !== null ? generateSignatureHtml(commitDetails.signature) : '') + '<br>'
-						+ '<b>' + (commitDetails.authorDate !== commitDetails.committerDate ? 'Committer ' : '') + 'Date: </b>' + formatLongDate(commitDetails.committerDate)
-						+ '</span>'
-						+ (expandedCommit.avatar !== null ? '<span class="cdvSummaryAvatar"><img src="' + expandedCommit.avatar + '"></span>' : '')
-						+ '</span></span><br><br>' + textFormatter.format(commitDetails.body);
+					const copySvg = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4 2a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V2zm2-1a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1H6zM2 5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-1H8v1H2V6h1V5H2z"/></svg>';
+					html += '<div class="cdvSummaryTop' + (expandedCommit.avatar !== null ? ' withAvatar' : '') + '">' +
+						'<div class="cdvSummaryTopRow">' +
+							'<div class="cdvStructuredMeta">' +
+								'<div class="cdvMetaHashCard">' +
+									'<span class="cdvMetaLabel">Commit ID</span>' +
+									'<div class="cdvMetaHashRow">' +
+										'<code class="cdvMetaHashCode">' + escapeHtml(commitDetails.hash) + '</code>' +
+										'<button type="button" id="cdvCopyHashBtn" class="commitCopyHashBtn" data-hash="' + escapeHtml(commitDetails.hash) + '" aria-label="Copy commit hash" title="Copy commit hash">' + copySvg + '<span>Copy</span></button>' +
+									'</div>' +
+								'</div>' +
+								'<div class="cdvMetaGrid">' +
+									'<div class="cdvMetaCard">' +
+										'<span class="cdvMetaLabel">Author</span>' +
+										'<span class="cdvMetaPrimary">' + escapeHtml(commitDetails.author) + '</span>' +
+										(commitDetails.authorEmail !== '' ? '<a class="' + CLASS_EXTERNAL_URL + ' cdvMetaSecondary" href="mailto:' + escapeHtml(commitDetails.authorEmail) + '" tabindex="-1">' + escapeHtml(commitDetails.authorEmail) + '</a>' : '') +
+										'<span class="cdvMetaSecondary">' + formatLongDate(commitDetails.authorDate) + '</span>' +
+									'</div>' +
+									'<div class="cdvMetaCard">' +
+										'<span class="cdvMetaLabel">Committer</span>' +
+										'<span class="cdvMetaPrimary">' + escapeHtml(commitDetails.committer) + (commitDetails.signature !== null ? generateSignatureHtml(commitDetails.signature) : '') + '</span>' +
+										(commitDetails.committerEmail !== '' ? '<a class="' + CLASS_EXTERNAL_URL + ' cdvMetaSecondary" href="mailto:' + escapeHtml(commitDetails.committerEmail) + '" tabindex="-1">' + escapeHtml(commitDetails.committerEmail) + '</a>' : '') +
+										'<span class="cdvMetaSecondary">' + formatLongDate(commitDetails.committerDate) + '</span>' +
+									'</div>' +
+								'</div>' +
+								'<div class="cdvMetaCard">' +
+									'<span class="cdvMetaLabel">Parents</span>' +
+									'<div class="cdvMetaParents">' + parents + '</div>' +
+								'</div>' +
+							'</div>' +
+							(expandedCommit.avatar !== null ? '<span class="cdvSummaryAvatar"><img src="' + expandedCommit.avatar + '"></span>' : '') +
+						'</div>' +
+					'</div>' +
+					'<div class="cdvSummaryBody">' + textFormatter.format(commitDetails.body) + '</div>';
 				} else {
 					html += 'Displaying all uncommitted changes.';
 				}
@@ -2578,10 +2723,9 @@ class GitGraphView {
 		html += '</div><div id="cdvControls"><div id="cdvClose" class="cdvControlBtn" title="Close">' + SVG_ICONS.close + '</div>' +
 			(codeReviewPossible ? '<div id="cdvCodeReview" class="cdvControlBtn">' + SVG_ICONS.review + '</div>' : '') +
 			(!expandedCommit.loading ? '<div id="cdvFileViewTypeTree" class="cdvControlBtn cdvFileViewTypeBtn" title="File Tree View">' + SVG_ICONS.fileTree + '</div><div id="cdvFileViewTypeList" class="cdvControlBtn cdvFileViewTypeBtn" title="File List View">' + SVG_ICONS.fileList + '</div>' : '') +
-			(externalDiffPossible ? '<div id="cdvExternalDiff" class="cdvControlBtn">' + SVG_ICONS.linkExternal + '</div>' : '') +
 			'</div><div class="cdvHeightResize"></div>';
 
-		elem.innerHTML = isDocked ? html : '<td><div class="cdvHeightResize"></div></td><td colspan="' + (this.getNumColumns() - 1) + '">' + html + '</td>';
+		elem.innerHTML = isDocked ? html : '<td><div class="cdvHeightResize"></div>' + html + '</td>';
 		if (!expandedCommit.loading) this.setCdvDivider();
 		if (!isDocked) this.renderGraph();
 
@@ -2614,6 +2758,16 @@ class GitGraphView {
 		}
 
 		this.makeCdvResizable();
+		const cdvCopyBtn = document.getElementById('cdvCopyHashBtn');
+		if (cdvCopyBtn !== null) {
+			let cdvCopyTimer: number | null = null;
+			const copySvg = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4 2a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V2zm2-1a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1H6zM2 5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-1H8v1H2V6h1V5H2z"/></svg>';
+			const checkSvg = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" focusable="false"><path fill="currentColor" d="M13.78 4.22a.75.75 0 0 1 0 1.06l-7.25 7.25a.75.75 0 0 1-1.06 0L2.22 9.28a.75.75 0 1 1 1.06-1.06L6 10.94l6.72-6.72a.75.75 0 0 1 1.06 0z"/></svg>';
+			cdvCopyBtn.addEventListener('click', () => {
+				const hash = cdvCopyBtn.getAttribute('data-hash') || '';
+				this.copyCommitHashToClipboard(hash, cdvCopyBtn, copySvg, checkSvg, () => cdvCopyTimer, (t) => { cdvCopyTimer = t; });
+			});
+		}
 		document.getElementById('cdvClose')!.addEventListener('click', () => {
 			this.closeCommitDetails(true);
 		});
@@ -2621,7 +2775,6 @@ class GitGraphView {
 		if (!expandedCommit.loading) {
 			this.makeCdvFileViewInteractive();
 			this.renderCdvFileViewTypeBtns();
-			this.renderCdvExternalDiffBtn();
 			this.makeCdvDividerDraggable();
 
 			observeElemScroll('cdvSummary', expandedCommit.scrollTop.summary, (scrollTop) => {
@@ -2672,21 +2825,6 @@ class GitGraphView {
 							lastViewedFile: expandedCommit.lastViewedFile
 						});
 					}
-				});
-			}
-
-			if (externalDiffPossible) {
-				document.getElementById('cdvExternalDiff')!.addEventListener('click', () => {
-					const expandedCommit = this.expandedCommit;
-					if (expandedCommit === null || this.gitConfig === null || (this.gitConfig.diffTool === null && this.gitConfig.guiDiffTool === null)) return;
-					const commitOrder = this.getCommitOrder(expandedCommit.commitHash, expandedCommit.compareWithHash === null ? expandedCommit.commitHash : expandedCommit.compareWithHash);
-					runAction({
-						command: 'openExternalDirDiff',
-						repo: this.currentRepo,
-						fromHash: commitOrder.from,
-						toHash: commitOrder.to,
-						isGui: this.gitConfig.guiDiffTool !== null
-					}, 'Opening External Directory Diff');
 				});
 			}
 		}
@@ -2833,7 +2971,7 @@ class GitGraphView {
 	}
 
 	private isCdvDocked() {
-		return this.config.commitDetailsView.location === GG.CommitDetailsViewLocation.DockedToBottom;
+		return true;
 	}
 
 	public isCdvOpen(commitHash: string, compareWithHash: string | null) {

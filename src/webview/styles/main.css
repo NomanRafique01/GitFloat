@@ -247,13 +247,16 @@ code{
 #commitTable.fixedLayout table{
 	table-layout:fixed;
 }
-#commitTable.autoLayout.limitGraphWidth td:first-child, #commitTable.autoLayout.limitGraphWidth th:first-child{
-	max-width:var(--limitGraphWidth);
-	box-sizing:border-box;
-}
-#commitTable.autoLayout td:nth-child(2), #commitTable.autoLayout th:nth-child(2){
+#commitTable.autoLayout td:first-child, #commitTable.autoLayout th:first-child{
 	width:100%;
 	max-width:0;
+}
+#commitTable th:first-child{
+	text-align:left;
+}
+#commitTable.autoLayout.limitGraphWidth td:nth-child(2), #commitTable.autoLayout.limitGraphWidth th:nth-child(2){
+	max-width:var(--limitGraphWidth);
+	box-sizing:border-box;
 }
 #commitTable.autoLayout td.authorCol, #commitTable.autoLayout th.authorCol{
 	max-width:124px;

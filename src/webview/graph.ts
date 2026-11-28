@@ -31,18 +31,25 @@ interface UnavailablePoint {
 }
 
 type VertexOrNull = Vertex | null;
+type BranchSide = -1 | 0 | 1;
 
 
 /* Branch Class */
 
 class Branch {
 	private readonly colour: number;
+	private readonly side: BranchSide;
 	private end: number = 0;
 	private lines: Line[] = [];
 	private numUncommitted: number = 0;
 
-	constructor(colour: number) {
+	constructor(colour: number, side: BranchSide) {
 		this.colour = colour;
+		this.side = side;
+	}
+
+	public getSide(): BranchSide {
+		return this.side;
 	}
 
 	public addLine(p1: Point, p2: Point, isCommitted: boolean, lockedFirst: boolean) {
@@ -72,14 +79,14 @@ class Branch {
 
 	/* Rendering */
 
-	public draw(svg: SVGElement, config: GG.GraphConfig, expandAt: number) {
+	public draw(svg: SVGElement, config: GG.GraphConfig, expandAt: number, centerX: number, gridX: number) {
 		let colour = config.colours[this.colour % config.colours.length], i, x1, y1, x2, y2, lines: PlacedLine[] = [], curPath = '', d = config.grid.y * (config.style === GG.GraphStyle.Angular ? 0.38 : 0.8), line, nextLine;
 
 		// Convert branch lines into pixel coordinates, respecting expanded commit extensions
 		for (i = 0; i < this.lines.length; i++) {
 			line = this.lines[i];
-			x1 = line.p1.x * config.grid.x + config.grid.offsetX; y1 = line.p1.y * config.grid.y + config.grid.offsetY;
-			x2 = line.p2.x * config.grid.x + config.grid.offsetX; y2 = line.p2.y * config.grid.y + config.grid.offsetY;
+			x1 = line.p1.x * gridX + centerX; y1 = line.p1.y * config.grid.y + config.grid.offsetY;
+			x2 = line.p2.x * gridX + centerX; y2 = line.p2.y * config.grid.y + config.grid.offsetY;
 
 			// If a commit is expanded, we need to stretch the graph for the height of the commit details view
 			if (expandAt > -1) {
@@ -173,8 +180,7 @@ class Vertex {
 	private onBranch: Branch | null = null;
 	private isCommitted: boolean = true;
 	private isCurrent: boolean = false;
-	private nextX: number = 0;
-	private connections: UnavailablePoint[] = [];
+	private connections: Map<number, UnavailablePoint> = new Map();
 
 	constructor(id: number, isStash: boolean) {
 		this.id = id;
@@ -254,22 +260,40 @@ class Vertex {
 		return { x: this.x, y: this.id };
 	}
 
-	public getNextPoint(): Point {
-		return { x: this.nextX, y: this.id };
+	public getNextPoint(preferredSide: number = 0): Point {
+		if (preferredSide === 0) {
+			if (!this.connections.has(0)) return { x: 0, y: this.id };
+			for (let dist = 1; ; dist++) {
+				if (!this.connections.has(dist)) return { x: dist, y: this.id };
+				if (!this.connections.has(-dist)) return { x: -dist, y: this.id };
+			}
+		}
+		const step = preferredSide > 0 ? 1 : -1;
+		for (let lane = step; ; lane += step) {
+			if (!this.connections.has(lane)) return { x: lane, y: this.id };
+		}
+	}
+
+	public getMinMaxX(): { min: number; max: number } {
+		let min = this.x, max = this.x;
+		for (const laneX of this.connections.keys()) {
+			if (laneX < min) min = laneX;
+			if (laneX > max) max = laneX;
+		}
+		return { min, max };
 	}
 
 	public getPointConnectingTo(vertex: VertexOrNull, onBranch: Branch) {
-		for (let i = 0; i < this.connections.length; i++) {
-			if (this.connections[i].connectsTo === vertex && this.connections[i].onBranch === onBranch) {
-				return { x: i, y: this.id };
+		for (const [laneX, info] of this.connections.entries()) {
+			if (info.connectsTo === vertex && info.onBranch === onBranch) {
+				return { x: laneX, y: this.id };
 			}
 		}
 		return null;
 	}
 	public registerUnavailablePoint(x: number, connectsToVertex: VertexOrNull, onBranch: Branch) {
-		if (x === this.nextX) {
-			this.nextX = x + 1;
-			this.connections[x] = { connectsTo: connectsToVertex, onBranch: onBranch };
+		if (!this.connections.has(x)) {
+			this.connections.set(x, { connectsTo: connectsToVertex, onBranch: onBranch });
 		}
 	}
 
@@ -295,11 +319,11 @@ class Vertex {
 
 	/* Rendering */
 
-	public draw(svg: SVGElement, config: GG.GraphConfig, expandOffset: boolean, overListener: (event: MouseEvent) => void, outListener: (event: MouseEvent) => void) {
+	public draw(svg: SVGElement, config: GG.GraphConfig, expandOffset: boolean, overListener: (event: MouseEvent) => void, outListener: (event: MouseEvent) => void, centerX: number, gridX: number) {
 		if (this.onBranch === null) return;
 
 		const colour = this.isCommitted ? config.colours[this.onBranch.getColour() % config.colours.length] : '#808080';
-		const cx = (this.x * config.grid.x + config.grid.offsetX).toString();
+		const cx = (this.x * gridX + centerX).toString();
 		const cy = (this.id * config.grid.y + config.grid.offsetY + (expandOffset ? config.grid.expandY : 0)).toString();
 
 		const circle = document.createElementNS(SVG_NAMESPACE, 'circle');
@@ -341,6 +365,10 @@ class Graph {
 	private branches: Branch[] = [];
 	private availableColours: number[] = [];
 	private maxWidth: number = -1;
+	private nextBranchSide: number = 1;
+	private centerX: number = 16;
+	private effectiveGridX: number = 16;
+	private lastExpandedCommit: ExpandedCommit | null = null;
 
 	private commits: ReadonlyArray<GG.GitCommit> = [];
 	private commitHead: string | null = null;
@@ -355,6 +383,8 @@ class Graph {
 	private readonly gradientStop1: SVGStopElement;
 	private readonly gradientStop2: SVGStopElement;
 	private group: SVGGElement | null = null;
+	private stemGroup: SVGGElement | null = null;
+	private lastSvgWidth: number = 0;
 
 	private tooltipId: number = -1;
 	private tooltipElem: HTMLElement | null = null;
@@ -398,6 +428,7 @@ class Graph {
 		this.vertices = [];
 		this.branches = [];
 		this.availableColours = [];
+		this.nextBranchSide = 1;
 		if (commits.length === 0) return;
 
 		const nullVertex = new Vertex(NULL_VERTEX_ID, false);
@@ -440,37 +471,147 @@ class Graph {
 	}
 
 	public render(expandedCommit: ExpandedCommit | null) {
+		this.lastExpandedCommit = expandedCommit;
 		this.expandedCommitIndex = expandedCommit !== null ? expandedCommit.index : -1;
 		let group = document.createElementNS(SVG_NAMESPACE, 'g'), i, contentWidth = this.getContentWidth();
+		const svgWidth = this.computeLayoutMetrics(contentWidth);
 		group.setAttribute('mask', 'url(#GraphMask)');
 
 		for (i = 0; i < this.branches.length; i++) {
-			this.branches[i].draw(group, this.config, this.expandedCommitIndex);
+			this.branches[i].draw(group, this.config, this.expandedCommitIndex, this.centerX, this.effectiveGridX);
 		}
 
 		const overListener = (e: MouseEvent) => this.vertexOver(e), outListener = (e: MouseEvent) => this.vertexOut(e);
 		for (i = 0; i < this.vertices.length; i++) {
-			this.vertices[i].draw(group, this.config, expandedCommit !== null && i > expandedCommit.index, overListener, outListener);
+			this.vertices[i].draw(group, this.config, expandedCommit !== null && i > expandedCommit.index, overListener, outListener, this.centerX, this.effectiveGridX);
 		}
 
+		if (this.stemGroup !== null) {
+			this.svg.removeChild(this.stemGroup);
+			this.stemGroup = null;
+		}
 		if (this.group !== null) this.svg.removeChild(this.group);
 		this.svg.appendChild(group);
 		this.group = group;
-		this.setDimensions(contentWidth, this.getHeight(expandedCommit));
-		this.applyMaxWidth(contentWidth);
+		this.lastSvgWidth = svgWidth;
+		this.setDimensions(svgWidth, this.getHeight(expandedCommit));
+		this.applyMaxWidth(svgWidth);
 		this.closeTooltip();
+	}
+
+	public getCenterX(): number {
+		return this.centerX;
+	}
+
+	public getWorkspaceWidth(): number {
+		return this.lastSvgWidth;
+	}
+
+	public getCommitNodeLayouts(commits: ReadonlyArray<GG.GitCommit>, estimateWidth: (commit: GG.GitCommit, index: number) => number): CommitNodeLayout[] {
+		const layouts: CommitNodeLayout[] = [];
+		const expandIndex = this.expandedCommitIndex;
+		let trunkToggle = 0;
+
+		for (let i = 0; i < this.vertices.length && i < commits.length; i++) {
+			const v = this.vertices[i];
+			const branch = v.getBranch();
+			if (branch === null) continue;
+
+			const point = v.getPoint();
+			const range = v.getMinMaxX();
+			const branchSide = branch.getSide();
+			let side: BadgeSide;
+			if (branchSide !== 0) {
+				side = branchSide;
+			} else {
+				side = (trunkToggle % 2 === 0 ? -1 : 1);
+				trunkToggle++;
+			}
+
+			const colour = v.getIsCommitted()
+				? this.config.colours[v.getColour() % this.config.colours.length]
+				: '#808080';
+			const x = point.x * this.effectiveGridX + this.centerX;
+			const y = i * this.config.grid.y + this.config.grid.offsetY + (expandIndex > -1 && i > expandIndex ? this.config.grid.expandY : 0);
+
+			layouts.push({
+				index: i,
+				x,
+				y,
+				side,
+				colour,
+				minPathX: range.min * this.effectiveGridX + this.centerX - 6,
+				maxPathX: range.max * this.effectiveGridX + this.centerX + 6,
+				estimatedWidth: estimateWidth(commits[i], i),
+				height: 20
+			});
+		}
+		return layouts;
+	}
+
+	public renderBadgeStems(badges: ReadonlyArray<PlacedBadge>) {
+		if (this.stemGroup !== null) {
+			this.svg.removeChild(this.stemGroup);
+			this.stemGroup = null;
+		}
+		if (badges.length === 0) return;
+
+		const stemGroup = document.createElementNS(SVG_NAMESPACE, 'g');
+		stemGroup.setAttribute('class', 'badgeStems');
+		for (let i = 0; i < badges.length; i++) {
+			const b = badges[i];
+			const path = document.createElementNS(SVG_NAMESPACE, 'path');
+			path.setAttribute('class', 'badgeStem');
+			path.setAttribute('d', b.stemPath);
+			path.setAttribute('stroke', b.colour);
+			stemGroup.appendChild(path);
+		}
+		if (this.group !== null) {
+			this.svg.insertBefore(stemGroup, this.group);
+		} else {
+			this.svg.appendChild(stemGroup);
+		}
+		this.stemGroup = stemGroup;
 	}
 
 
 	/* Get */
 
-	public getContentWidth() {
-		let x = 0, i, p;
-		for (i = 0; i < this.vertices.length; i++) {
-			p = this.vertices[i].getNextPoint();
-			if (p.x > x) x = p.x;
+	private getHalfLaneExtent() {
+		let halfLanes = 0;
+		for (let i = 0; i < this.vertices.length; i++) {
+			const range = this.vertices[i].getMinMaxX();
+			if (-range.min > halfLanes) halfLanes = -range.min;
+			if (range.max > halfLanes) halfLanes = range.max;
 		}
-		return 2 * this.config.grid.offsetX + (x - 1) * this.config.grid.x;
+		return halfLanes;
+	}
+
+	private computeLayoutMetrics(contentWidth: number) {
+		const workspaceWidth = this.contentElem.clientWidth > 0
+			? this.contentElem.clientWidth
+			: (this.viewElem.clientWidth > 0 ? this.viewElem.clientWidth : contentWidth);
+		if (this.svg.parentElement !== null) {
+			this.svg.parentElement.style.left = '0px';
+		}
+		let svgWidth = Math.max(contentWidth, workspaceWidth);
+		if (this.maxWidth > -1) svgWidth = Math.min(svgWidth, this.maxWidth);
+		if (svgWidth <= 0) svgWidth = contentWidth;
+
+		const halfLanes = this.getHalfLaneExtent();
+		let gridX = this.config.grid.x;
+		if (halfLanes > 0 && 2 * (halfLanes * gridX + this.config.grid.offsetX) > svgWidth) {
+			const availablePerLane = (svgWidth - 2 * this.config.grid.offsetX) / (2 * halfLanes);
+			gridX = Math.max(8, Math.floor(availablePerLane));
+		}
+
+		this.effectiveGridX = gridX;
+		this.centerX = svgWidth / 2;
+		return svgWidth;
+	}
+
+	public getContentWidth() {
+		return 2 * (this.getHalfLaneExtent() * this.config.grid.x + this.config.grid.offsetX);
 	}
 
 	public getHeight(expandedCommit: ExpandedCommit | null) {
@@ -488,7 +629,8 @@ class Graph {
 	public getWidthsAtVertices() {
 		let widths = [], i;
 		for (i = 0; i < this.vertices.length; i++) {
-			widths[i] = this.config.grid.offsetX + this.vertices[i].getNextPoint().x * this.config.grid.x - 2;
+			const range = this.vertices[i].getMinMaxX();
+			widths[i] = this.centerX + (range.max + 1) * this.effectiveGridX - 2;
 		}
 		return widths;
 	}
@@ -676,7 +818,11 @@ class Graph {
 
 	public limitMaxWidth(maxWidth: number) {
 		this.maxWidth = maxWidth;
-		this.applyMaxWidth(this.getContentWidth());
+		if (this.group !== null && this.vertices.length > 0) {
+			this.render(this.lastExpandedCommit);
+		} else {
+			this.applyMaxWidth(this.getContentWidth());
+		}
 	}
 
 	private setDimensions(contentWidth: number, height: number) {
@@ -702,23 +848,64 @@ class Graph {
 
 	/* Graph Layout Methods */
 
+	private resolveBranchSide(startAt: number, consumeNextSide: boolean): BranchSide {
+		if (this.branches.length === 0) return 0;
+
+		const startVertex = this.vertices[startAt];
+		const startBranch = startVertex.getBranch();
+		if (startBranch !== null && startBranch.getSide() !== 0) {
+			return startBranch.getSide();
+		}
+
+		// Trace along first-parent ancestry to inherit side from any non-trunk parent branch family
+		const visited = new Set<number>([startAt]);
+		let cur: Vertex | null = startVertex.getNextParent();
+		while (cur !== null && cur.id !== NULL_VERTEX_ID && !visited.has(cur.id)) {
+			visited.add(cur.id);
+			const ancestorBranch = cur.getBranch();
+			if (ancestorBranch !== null) {
+				const ancestorSide = ancestorBranch.getSide();
+				if (ancestorSide !== 0) {
+					return ancestorSide;
+				}
+				break;
+			}
+			const parents = cur.getParents();
+			cur = parents.length > 0 ? parents[0] : null;
+		}
+
+		const assigned: BranchSide = this.nextBranchSide >= 0 ? 1 : -1;
+		if (consumeNextSide) {
+			this.nextBranchSide = -this.nextBranchSide;
+		}
+		return assigned;
+	}
+
 	private determinePath(startAt: number) {
 		let i = startAt;
 		let vertex = this.vertices[i], parentVertex = this.vertices[i].getNextParent(), curVertex;
-		let lastPoint = vertex.isNotOnBranch() ? vertex.getNextPoint() : vertex.getPoint(), curPoint;
+		const isFirstBranch = this.branches.length === 0;
+		const isMergeBetweenBranches = parentVertex !== null && parentVertex.id !== NULL_VERTEX_ID && vertex.isMerge() && !vertex.isNotOnBranch() && !parentVertex.isNotOnBranch();
+		const side = this.resolveBranchSide(startAt, !isMergeBetweenBranches);
+		let lastPoint = vertex.isNotOnBranch() ? vertex.getNextPoint(isFirstBranch ? 0 : side) : vertex.getPoint(), curPoint;
 
-		if (parentVertex !== null && parentVertex.id !== NULL_VERTEX_ID && vertex.isMerge() && !vertex.isNotOnBranch() && !parentVertex.isNotOnBranch()) {
+		if (isMergeBetweenBranches && parentVertex !== null) {
 			// Branch is a merge between two vertices already on branches
 			let foundPointToParent = false, parentBranch = parentVertex.getBranch()!;
+			const vertexSide = vertex.getBranch()!.getSide();
+			const parentSide = parentBranch.getSide();
+			const mergeSide: BranchSide = vertexSide !== 0
+				? vertexSide
+				: (parentSide !== 0 ? parentSide : side);
 			for (i = startAt + 1; i < this.vertices.length; i++) {
 				curVertex = this.vertices[i];
 				curPoint = curVertex.getPointConnectingTo(parentVertex, parentBranch); // Check if there is already a point connecting the ith vertex to the required parent
 				if (curPoint !== null) {
 					foundPointToParent = true; // Parent was found
 				} else {
-					curPoint = curVertex.getNextPoint(); // Parent couldn't be found, choose the next available point for the vertex
+					curPoint = curVertex.getNextPoint(mergeSide); // Parent couldn't be found, choose the next available point for the vertex
 				}
-				parentBranch.addLine(lastPoint, curPoint, vertex.getIsCommitted(), !foundPointToParent && curVertex !== parentVertex ? lastPoint.x < curPoint.x : true);
+				parentBranch.addLine(lastPoint, curPoint, vertex.getIsCommitted(), !foundPointToParent && curVertex !== parentVertex ? Math.abs(lastPoint.x) < Math.abs(curPoint.x) : true);
 				curVertex.registerUnavailablePoint(curPoint.x, parentVertex, parentBranch);
 				lastPoint = curPoint;
 
@@ -729,13 +916,13 @@ class Graph {
 			}
 		} else {
 			// Branch is normal
-			let branch = new Branch(this.getAvailableColour(startAt));
+			let branch = new Branch(this.getAvailableColour(startAt), side);
 			vertex.addToBranch(branch, lastPoint.x);
 			vertex.registerUnavailablePoint(lastPoint.x, vertex, branch);
 			for (i = startAt + 1; i < this.vertices.length; i++) {
 				curVertex = this.vertices[i];
-				curPoint = parentVertex === curVertex && !parentVertex.isNotOnBranch() ? curVertex.getPoint() : curVertex.getNextPoint();
-				branch.addLine(lastPoint, curPoint, vertex.getIsCommitted(), lastPoint.x < curPoint.x);
+				curPoint = parentVertex === curVertex && !parentVertex.isNotOnBranch() ? curVertex.getPoint() : curVertex.getNextPoint(side);
+				branch.addLine(lastPoint, curPoint, vertex.getIsCommitted(), Math.abs(lastPoint.x) < Math.abs(curPoint.x));
 				curVertex.registerUnavailablePoint(curPoint.x, parentVertex, branch);
 				lastPoint = curPoint;
 
@@ -849,8 +1036,9 @@ class Graph {
 
 		const point = this.vertices[id].getPoint(), color = 'var(--git-graph-color' + (this.vertices[id].getColour() % this.config.colours.length) + ')';
 		const anchor = document.createElement('div'), pointer = document.createElement('div'), content = document.createElement('div'), shadow = document.createElement('div');
+		const graphLeft = this.svg.parentElement !== null ? this.svg.parentElement.offsetLeft : 0;
 		const pixel: Pixel = {
-			x: point.x * this.config.grid.x + this.config.grid.offsetX,
+			x: graphLeft + point.x * this.effectiveGridX + this.centerX,
 			y: point.y * this.config.grid.y + this.config.grid.offsetY + (this.expandedCommitIndex > -1 && id > this.expandedCommitIndex ? this.config.grid.expandY : 0)
 		};
 
