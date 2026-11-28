@@ -9,6 +9,11 @@ class RepoSessionStore {
     this.moreCommitsAvailable = false;
     this.selectedCommit = null;
     this.selectedCommitDetails = null;
+    this.filters = {
+      branches: [],
+      showRemoteBranches: true,
+      firstParentOnly: false
+    };
     this.requestId = 0;
     this.lastUpdated = null;
   }
@@ -22,9 +27,29 @@ class RepoSessionStore {
     return requestId === this.requestId;
   }
 
+  setFilters(nextFilters = {}) {
+    this.filters = {
+      branches: Array.isArray(nextFilters.branches) ? nextFilters.branches.filter(Boolean) : this.filters.branches,
+      showRemoteBranches: typeof nextFilters.showRemoteBranches === 'boolean' ? nextFilters.showRemoteBranches : this.filters.showRemoteBranches,
+      firstParentOnly: typeof nextFilters.firstParentOnly === 'boolean' ? nextFilters.firstParentOnly : this.filters.firstParentOnly
+    };
+  }
+
   setRepositoryData(repoInfo, commitPage) {
     this.repoInfo = repoInfo;
     this.commits = commitPage.commits;
+    this.moreCommitsAvailable = commitPage.moreAvailable;
+    this.lastUpdated = new Date().toISOString();
+  }
+
+  appendCommits(commitPage) {
+    const existing = new Set(this.commits.map((c) => c.hash));
+    for (const commit of commitPage.commits) {
+      if (!existing.has(commit.hash)) {
+        this.commits.push(commit);
+        existing.add(commit.hash);
+      }
+    }
     this.moreCommitsAvailable = commitPage.moreAvailable;
     this.lastUpdated = new Date().toISOString();
   }
@@ -41,6 +66,7 @@ class RepoSessionStore {
       moreCommitsAvailable: this.moreCommitsAvailable,
       selectedCommit: this.selectedCommit,
       selectedCommitDetails: this.selectedCommitDetails,
+      filters: { ...this.filters },
       lastUpdated: this.lastUpdated
     };
   }

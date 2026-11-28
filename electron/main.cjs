@@ -2,7 +2,7 @@ const path = require('node:path');
 const { app, BrowserWindow } = require('electron');
 const { registerHandlers } = require('./ipc/handlers.cjs');
 const { AppState } = require('./services/app-state.cjs');
-const { checkGit } = require('./services/git-service.cjs');
+const { checkGit, killActiveGitProcesses } = require('./services/git-service.cjs');
 const { ProjectSession } = require('./services/project-session.cjs');
 
 let mainWindow = null;
@@ -61,6 +61,7 @@ if (!hasLock) {
 
   app.on('before-quit', () => {
     if (session) session.close();
+    killActiveGitProcesses();
   });
 
   app.on('window-all-closed', () => {

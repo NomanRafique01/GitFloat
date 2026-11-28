@@ -2,26 +2,71 @@ const { execFile } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 
+const COMMIT_HASH_RE = /^[0-9a-f]{7,64}$/i;
+const RESET_MODES = new Set(['soft', 'mixed', 'hard']);
+const activeChildren = new Set();
+
 function normalizePath(value) {
   return path.normalize(value).replace(/[\\/]$/, '');
 }
 
+function sanitizeErrorText(text) {
+  return String(text || '')
+    .replace(/(https?:\/\/)([^:@/\s]+):([^@/\s]+)@/gi, '$1***:***@')
+    .trim();
+}
+
+function formatGitError(detail) {
+  const clean = sanitizeErrorText(detail);
+  if (/ENOENT|not recognized as an internal or external command/i.test(clean)) {
+    return 'Git is not installed or not available on PATH. Install Git and restart GitFloat.';
+  }
+  if (/Authentication failed|could not read Username|Permission denied \(publickey\)|fatal: repository .* not found/i.test(clean)) {
+    return `Remote authentication or access failed: ${clean}`;
+  }
+  return clean || 'Git command failed';
+}
+
+function killActiveGitProcesses() {
+  for (const child of activeChildren) {
+    try {
+      child.kill();
+    } catch (_) {
+      // Process already exited.
+    }
+  }
+  activeChildren.clear();
+}
+
 function runGit(args, cwd) {
   return new Promise((resolve, reject) => {
-    execFile('git', args, {
+    const child = execFile('git', args, {
       cwd,
       windowsHide: true,
       maxBuffer: 16 * 1024 * 1024,
       encoding: 'utf8'
     }, (error, stdout, stderr) => {
+      activeChildren.delete(child);
       if (error) {
-        const detail = String(stderr || error.message || 'Git command failed').trim();
-        reject(new Error(detail));
+        reject(new Error(formatGitError(stderr || error.message)));
         return;
       }
-      resolve(String(stdout).trim());
+      resolve(String(stdout).trimEnd());
     });
+    activeChildren.add(child);
   });
+}
+
+function assertCommitHash(commitHash) {
+  if (typeof commitHash !== 'string' || !COMMIT_HASH_RE.test(commitHash)) {
+    throw new Error('Choose a valid commit.');
+  }
+}
+
+function assertRefTarget(target) {
+  if (typeof target !== 'string' || target.trim() === '' || target.startsWith('-')) {
+    throw new Error('Choose a valid branch or commit target.');
+  }
 }
 
 function parseRefList(raw) {
@@ -57,10 +102,27 @@ function parseCommits(raw) {
       hash,
       shortHash: hash.slice(0, 8),
       parents: parents ? parents.split(' ').filter(Boolean) : [],
-      authorName,
-      authorEmail,
-      date,
-      subject
+      authorName: authorName || '',
+      authorEmail: authorEmail || '',
+      date: date || '',
+      subject: subject || ''
+    };
+  });
+}
+
+function parseStashes(raw) {
+  if (!raw) return [];
+  return raw.split('\x1e').filter(Boolean).map((record) => {
+    const [hash, parents, selector, authorName, authorEmail, date, subject] = record.split('\x1f');
+    const parentList = parents ? parents.split(' ').filter(Boolean) : [];
+    return {
+      hash,
+      selector: selector || 'stash@{0}',
+      baseHash: parentList[0] || null,
+      authorName: authorName || '',
+      authorEmail: authorEmail || '',
+      date: date || '',
+      subject: subject || ''
     };
   });
 }
@@ -116,10 +178,11 @@ async function validateProject(candidatePath) {
 }
 
 async function getRepoInfo(project) {
-  const [head, refs, status] = await Promise.all([
+  const [head, refs, status, stashRaw] = await Promise.all([
     runGit(['rev-parse', '--verify', 'HEAD'], project.root).catch(() => null),
     runGit(['for-each-ref', '--format=%(refname)%x1f%(objectname)%x1e', 'refs/heads', 'refs/remotes', 'refs/tags'], project.root),
-    runGit(['status', '--porcelain=v1', '--branch'], project.root)
+    runGit(['status', '--porcelain=v1', '--branch'], project.root),
+    runGit(['stash', 'list', '--date=iso-strict', '--format=%H%x1f%P%x1f%gd%x1f%an%x1f%ae%x1f%ad%x1f%s%x1e'], project.root).catch(() => '')
   ]);
   const parsedStatus = parseStatus(status);
   return {
@@ -130,7 +193,8 @@ async function getRepoInfo(project) {
     behind: parsedStatus.behind,
     changedFiles: parsedStatus.changedFiles,
     dirty: parsedStatus.dirty,
-    refs: parseRefList(refs)
+    refs: parseRefList(refs),
+    stashes: parseStashes(stashRaw)
   };
 }
 
@@ -140,16 +204,26 @@ async function getCommits(project, options = {}) {
   const args = [
     'log',
     '--date=iso-strict',
+    '--topo-order',
     `--max-count=${maxCommits + 1}`,
     `--skip=${skip}`,
     '--format=%H%x1f%P%x1f%an%x1f%ae%x1f%ad%x1f%s%x1e'
   ];
-  if (Array.isArray(options.revisions) && options.revisions.length > 0) {
-    args.push('--', ...options.revisions);
+  if (options.firstParentOnly) args.push('--first-parent');
+
+  if (Array.isArray(options.branches) && options.branches.length > 0) {
+    args.push(...options.branches.filter((b) => typeof b === 'string' && b && !b.startsWith('-')));
+  } else if (options.showRemoteBranches === false) {
+    args.push('--branches', '--tags', 'HEAD');
   } else {
     args.push('--all');
   }
-  const commits = parseCommits(await runGit(args, project.root));
+
+  const raw = await runGit(args, project.root).catch((error) => {
+    if (/does not have any commits yet/i.test(error.message)) return '';
+    throw error;
+  });
+  const commits = parseCommits(raw);
   return {
     commits: commits.slice(0, maxCommits),
     moreAvailable: commits.length > maxCommits,
@@ -159,32 +233,102 @@ async function getCommits(project, options = {}) {
 }
 
 async function getCommitDetails(project, commitHash) {
-  if (typeof commitHash !== 'string' || !/^[0-9a-f]{7,64}$/i.test(commitHash)) {
-    throw new Error('Choose a valid commit.');
-  }
+  assertCommitHash(commitHash);
   const [commitRecord, changes] = await Promise.all([
-    runGit(['show', '-s', '--date=iso-strict', '--format=%H%x1f%P%x1f%an%x1f%ae%x1f%ad%x1f%s', commitHash], project.root),
-    runGit(['diff-tree', '--no-commit-id', '--name-status', '-r', '-z', '--find-renames', commitHash], project.root)
+    runGit(['show', '-s', '--date=iso-strict', '--format=%H%x1f%P%x1f%an%x1f%ae%x1f%ad%x1f%s%x1f%b', commitHash], project.root),
+    runGit(['diff-tree', '--no-commit-id', '--name-status', '-r', '-z', '--find-renames', '--root', commitHash], project.root)
   ]);
-  const [hash, parents, authorName, authorEmail, date, subject] = commitRecord.split('\x1f');
+  const [hash, parents, authorName, authorEmail, date, subject, ...bodyParts] = commitRecord.split('\x1f');
   return {
     hash,
     parents: parents ? parents.split(' ').filter(Boolean) : [],
-    authorName,
-    authorEmail,
-    date,
-    subject,
+    authorName: authorName || '',
+    authorEmail: authorEmail || '',
+    date: date || '',
+    subject: subject || '',
+    body: bodyParts.join('\x1f').trim(),
     changes: parseFileChanges(changes)
   };
+}
+
+async function getFileDiff(project, commitHash, filePath, oldPath) {
+  assertCommitHash(commitHash);
+  if (typeof filePath !== 'string' || filePath.trim() === '') {
+    throw new Error('Choose a valid file path.');
+  }
+  const paths = oldPath && typeof oldPath === 'string' ? [oldPath, filePath] : [filePath];
+  return runGit(['show', '--format=', '--patch', '--no-color', '--find-renames', commitHash, '--', ...paths], project.root);
+}
+
+async function fetchRemotes(project, prune = true) {
+  const args = ['fetch', '--all'];
+  if (prune) args.push('--prune');
+  return runGit(args, project.root);
+}
+
+async function checkoutTarget(project, target) {
+  assertRefTarget(target);
+  return runGit(['checkout', target], project.root);
+}
+
+async function createBranch(project, name, startPoint, checkout = false) {
+  assertRefTarget(name);
+  await runGit(['check-ref-format', '--branch', name], project.root);
+  const args = checkout ? ['checkout', '-b', name] : ['branch', name];
+  if (startPoint) {
+    assertRefTarget(startPoint);
+    args.push(startPoint);
+  }
+  return runGit(args, project.root);
+}
+
+async function deleteBranch(project, name, force = false) {
+  assertRefTarget(name);
+  return runGit(['branch', force ? '-D' : '-d', name], project.root);
+}
+
+async function cherryPickCommit(project, commitHash) {
+  assertCommitHash(commitHash);
+  return runGit(['cherry-pick', commitHash], project.root);
+}
+
+async function revertCommit(project, commitHash) {
+  assertCommitHash(commitHash);
+  return runGit(['revert', '--no-edit', commitHash], project.root);
+}
+
+async function resetToCommit(project, commitHash, mode = 'mixed') {
+  assertCommitHash(commitHash);
+  if (!RESET_MODES.has(mode)) throw new Error('Choose a valid reset mode.');
+  return runGit(['reset', `--${mode}`, commitHash], project.root);
 }
 
 async function checkGit() {
   try {
     const version = await runGit(['--version'], process.cwd());
-    return { available: true, version };
+    return { available: true, version: version.trim() };
   } catch (_) {
     return { available: false, version: null };
   }
 }
 
-module.exports = { checkGit, getCommitDetails, getCommits, getRepoInfo, normalizePath, runGit, validateProject };
+module.exports = {
+  checkGit,
+  checkoutTarget,
+  createBranch,
+  cherryPickCommit,
+  deleteBranch,
+  fetchRemotes,
+  formatGitError,
+  getCommitDetails,
+  getCommits,
+  getFileDiff,
+  getRepoInfo,
+  killActiveGitProcesses,
+  normalizePath,
+  resetToCommit,
+  revertCommit,
+  runGit,
+  sanitizeErrorText,
+  validateProject
+};
