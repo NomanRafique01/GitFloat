@@ -115,26 +115,58 @@
   flex-shrink: 0;
 }
 
-#gg-root .commitBadge .gitRef {
-  font-size: 10.5px;
-  line-height: 14px;
-  padding: 0 4px;
+#gg-root .commitBadge .commitHeadDot {
+  background-color: var(--badge-branch-colour, var(--color-accent));
+  border-color: var(--badge-branch-colour, var(--color-accent));
 }
 
-/* Interactive Commit-Details Popover (Crisp Solid Surface, No Blur) */
+#gg-root .commitBadge .gitRef {
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  line-height: 16px;
+  margin: 0;
+  padding: 0;
+  font-size: 10.5px;
+  max-width: 195px;
+  overflow: hidden;
+}
+
+#gg-root .commitBadge .gitRef .gitRefName,
+#gg-root .commitBadge .gitRef .gitRefHeadRemote {
+  display: inline-block;
+  height: 16px;
+  line-height: 16px;
+  padding: 0 5px 0 2px;
+  min-width: 0;
+  max-width: 170px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#gg-root .commitBadge .gitRef > svg {
+  flex-shrink: 0;
+  width: 12px;
+  height: 12px;
+  padding: 2px 3px;
+  background-color: transparent;
+  fill: var(--badge-branch-colour, var(--color-ink));
+  opacity: 0.95;
+}
+
+/* Interactive Commit-Details Popover (Anchored Under Badge, Scrolls With Graph) */
 #commitBadgeDetails {
-  position: fixed;
-  z-index: 60;
-  width: min(410px, calc(100vw - 16px));
-  max-height: calc(100vh - 16px);
-  overflow-y: auto;
+  position: absolute;
+  z-index: 25;
+  width: min(380px, calc(100% - 16px));
   background-color: var(--color-surface);
   color: var(--color-ink);
   border: 1px solid color-mix(in srgb, var(--popover-branch-colour, var(--color-border-strong)) 55%, var(--color-border-strong));
-  border-top: 3px solid var(--popover-branch-colour, var(--color-accent));
-  border-radius: 10px;
-  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.36);
-  padding: 14px 16px;
+  border-top: 2px solid var(--popover-branch-colour, var(--color-accent));
+  border-radius: 8px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.36);
+  padding: 12px 14px;
   box-sizing: border-box;
 }
 
@@ -152,20 +184,27 @@
   left: 0;
   right: 0;
   bottom: 0;
+  height: clamp(280px, 42vh, 380px) !important;
   z-index: 45;
   background-color: var(--color-surface);
-  border-top: 2px solid var(--cdv-branch-colour, var(--color-accent));
-  box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.28);
+  border-top: 1px solid color-mix(in srgb, var(--cdv-branch-colour, var(--color-border-strong)) 55%, var(--color-border));
+  box-shadow: 0 -6px 20px rgba(0, 0, 0, 0.24);
+  padding-bottom: 10px;
+  box-sizing: border-box;
+}
+
+#gg-root #cdv.docked .cdvHeightResize {
+  display: none;
 }
 
 #gg-root #cdv.docked #cdvSummary {
-  padding: 14px 14px 14px 18px;
+  padding: 16px 14px 28px 18px;
   box-sizing: border-box;
   overflow-y: auto;
 }
 
 #gg-root #cdv.docked #cdvFiles {
-  padding: 14px 18px 14px 16px;
+  padding: 16px 18px 28px 16px;
   box-sizing: border-box;
   overflow-y: auto;
 }
@@ -475,22 +514,117 @@
   stroke: var(--color-ground);
 }
 
-/* Graph Tooltip */
+/* Graph Tooltip (Redesigned to Match Commit Badge Theme) */
+#gg-root #graphTooltip {
+  z-index: 30;
+  pointer-events: none;
+}
+
+#gg-root #graphTooltipShadow {
+  display: none;
+}
+
+#gg-root #graphTooltipPointer {
+  height: 1.5px;
+  left: 6px;
+  width: 14px;
+  opacity: 0.75;
+}
+
 #gg-root #graphTooltipContent {
+  left: 20px;
   background-color: var(--color-surface);
   color: var(--color-ink);
-  border-color: var(--color-border-strong);
-  border-radius: var(--radius-sm);
+  border: 1px solid color-mix(in srgb, var(--tooltip-branch-colour, var(--color-border-strong)) 60%, var(--color-border-strong));
+  border-radius: 8px;
+  padding: 9px 11px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.34);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+#gg-root .graphTooltipHeader {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 5px;
+}
+
+#gg-root .graphTooltipDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background-color: var(--tooltip-branch-colour, var(--color-accent));
+  flex-shrink: 0;
+}
+
+#gg-root .graphTooltipHash {
+  font-family: var(--font-mono, monospace);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+#gg-root .graphTooltipHeadBadge {
+  margin-left: auto;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background-color: var(--color-surface-raised);
+  border: 1px solid var(--color-border);
+  color: var(--color-ink-muted);
+}
+
+#gg-root .graphTooltipHeadBadge.is-in-head {
+  color: var(--tooltip-branch-colour, var(--color-accent));
+  border-color: color-mix(in srgb, var(--tooltip-branch-colour, var(--color-accent)) 55%, transparent);
+  background-color: color-mix(in srgb, var(--tooltip-branch-colour, var(--color-accent)) 12%, transparent);
+}
+
+#gg-root .graphTooltipSubject {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-ink);
+  margin-bottom: 4px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 #gg-root .graphTooltipSection {
-  border-top-color: var(--color-border);
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 5px;
+  padding-top: 5px;
+  border-top: 1px solid var(--color-border);
+}
+
+#gg-root .graphTooltipLabel {
+  flex-shrink: 0;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-ink-muted);
+}
+
+#gg-root .graphTooltipRefs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
 }
 
 #gg-root .graphTooltipRef {
   background-color: var(--color-surface-raised);
-  border-color: var(--color-border-strong);
+  border: 1px solid color-mix(in srgb, var(--tooltip-branch-colour, var(--color-border-strong)) 35%, var(--color-border-strong));
   color: var(--color-ink);
+  border-radius: 4px;
+  font-size: 10.5px;
+  padding: 0 5px;
+  line-height: 16px;
 }
 
 /* Commit Table Header & Rows */

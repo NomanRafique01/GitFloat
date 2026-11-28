@@ -824,7 +824,18 @@ class GitGraphView {
 
 		const nodes = this.graph.getCommitNodeLayouts(this.commits, (commit) => {
 			const refCount = commit.heads.length + commit.remotes.length + commit.tags.length + (commit.stash !== null ? 1 : 0);
-			return Math.max(104, Math.min(260, commit.message.length * 7 + refCount * 52 + 26));
+			if (refCount === 0) {
+				return Math.max(64, Math.min(260, Math.round(commit.message.length * 6.8 + 22)));
+			}
+			let refChars = 0;
+			for (let r = 0; r < commit.heads.length; r++) refChars += commit.heads[r].length;
+			for (let r = 0; r < commit.remotes.length; r++) refChars += commit.remotes[r].name.length;
+			for (let r = 0; r < commit.tags.length; r++) refChars += commit.tags[r].name.length;
+			if (commit.stash !== null) refChars += Math.max(0, commit.stash.selector.length - 5);
+
+			const refWidth = Math.min(200, refChars * 6.2 + refCount * 24);
+			const subjectTarget = Math.min(170, Math.max(105, commit.message.length * 6.8));
+			return Math.max(104, Math.min(380, Math.round(refWidth + subjectTarget + 24)));
 		});
 		const placedBadges = computeBadgeLayout({
 			workspaceWidth: this.graph.getWorkspaceWidth(),
@@ -2100,6 +2111,10 @@ class GitGraphView {
 				}
 			}
 
+			if (this.expandedCommit !== null) {
+				this.closeCommitDetails(true);
+			}
+
 			if (this.selectedBadgeId === id && this.badgeDetailsElem !== null) {
 				this.closeBadgeDetailsPopover(false);
 			} else {
@@ -2365,30 +2380,48 @@ class GitGraphView {
 				'<button type="button" id="commitBadgeDetailsInspect" class="commitBadgeDetailsBtn">View Details</button>' +
 			'</div>';
 
-		document.body.appendChild(popover);
+		const contentElem = this.badgesElem.parentElement!;
+		contentElem.appendChild(popover);
 		this.badgeDetailsElem = popover;
 
-		const anchorRect = anchorElem.getBoundingClientRect();
-		const popRect = popover.getBoundingClientRect();
+		const contentWidth = contentElem.clientWidth || this.viewElem.clientWidth;
+		const popWidth = popover.offsetWidth;
+		const badgeLeft = anchorElem.offsetLeft;
+		const badgeTop = anchorElem.offsetTop;
+		const badgeWidth = anchorElem.offsetWidth;
+		const badgeHeight = anchorElem.offsetHeight;
 		const margin = 8;
 		const side = anchorElem.dataset.side === 'left' ? 'left' : 'right';
 
 		let left = side === 'left'
-			? anchorRect.left - popRect.width - 8
-			: anchorRect.right + 8;
-		if (left < margin || left + popRect.width > window.innerWidth - margin) {
-			left = anchorRect.left;
-		}
-		left = Math.max(margin, Math.min(left, window.innerWidth - popRect.width - margin));
+			? (badgeLeft + badgeWidth - popWidth)
+			: badgeLeft;
+		left = Math.max(margin, Math.min(left, contentWidth - popWidth - margin));
 
-		let top = anchorRect.bottom + 6;
-		if (top + popRect.height > window.innerHeight - margin) {
-			top = anchorRect.top - popRect.height - 6;
-		}
-		top = Math.max(margin, Math.min(top, window.innerHeight - popRect.height - margin));
+		const top = badgeTop + badgeHeight + 4;
 
 		popover.style.left = left + 'px';
 		popover.style.top = top + 'px';
+
+		// Smoothly scroll once if the card doesn't fit below the badge inside #view
+		const viewRect = this.viewElem.getBoundingClientRect();
+		const popRect = popover.getBoundingClientRect();
+		const anchorRect = anchorElem.getBoundingClientRect();
+		const scrollMargin = 12;
+		let scrollDelta = 0;
+
+		if (popRect.bottom > viewRect.bottom - scrollMargin) {
+			const needed = popRect.bottom - (viewRect.bottom - scrollMargin);
+			const maxDownWithoutHidingBadge = Math.max(0, anchorRect.top - (viewRect.top + scrollMargin));
+			scrollDelta = Math.min(needed, maxDownWithoutHidingBadge);
+		} else if (anchorRect.top < viewRect.top + scrollMargin) {
+			scrollDelta = anchorRect.top - (viewRect.top + scrollMargin);
+		}
+
+		if (Math.abs(scrollDelta) > 1 && typeof this.viewElem.scrollBy === 'function') {
+			const reduceMotion = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+			this.viewElem.scrollBy({ top: scrollDelta, behavior: reduceMotion ? 'auto' : 'smooth' });
+		}
 
 		const copyBtn = document.getElementById('commitBadgeDetailsCopyHash');
 		if (copyBtn !== null) {
@@ -2402,7 +2435,7 @@ class GitGraphView {
 		const closeBtn = document.getElementById('commitBadgeDetailsClose');
 		if (closeBtn !== null) {
 			closeBtn.addEventListener('click', () => this.closeBadgeDetailsPopover(true));
-			closeBtn.focus();
+			closeBtn.focus({ preventScroll: true });
 		}
 		const inspectBtn = document.getElementById('commitBadgeDetailsInspect');
 		if (inspectBtn !== null) {
@@ -2632,7 +2665,6 @@ class GitGraphView {
 
 		let elem = document.getElementById('cdv'), html = '<div id="cdvContent">', isDocked = this.isCdvDocked();
 		const commitOrder = this.getCommitOrder(expandedCommit.commitHash, expandedCommit.compareWithHash === null ? expandedCommit.commitHash : expandedCommit.compareWithHash);
-		const codeReviewPossible = !expandedCommit.loading && commitOrder.to !== UNCOMMITTED;
 
 		if (elem === null) {
 			elem = document.createElement(isDocked ? 'div' : 'tr');
@@ -2721,9 +2753,8 @@ class GitGraphView {
 			html += '</div><div id="cdvFiles">' + generateFileViewHtml(expandedCommit.fileTree!, expandedCommit.fileChanges!, expandedCommit.lastViewedFile, expandedCommit.contextMenuOpen.fileView, this.getFileViewType(), commitOrder.to === UNCOMMITTED) + '</div><div id="cdvDivider"></div>';
 		}
 		html += '</div><div id="cdvControls"><div id="cdvClose" class="cdvControlBtn" title="Close">' + SVG_ICONS.close + '</div>' +
-			(codeReviewPossible ? '<div id="cdvCodeReview" class="cdvControlBtn">' + SVG_ICONS.review + '</div>' : '') +
 			(!expandedCommit.loading ? '<div id="cdvFileViewTypeTree" class="cdvControlBtn cdvFileViewTypeBtn" title="File Tree View">' + SVG_ICONS.fileTree + '</div><div id="cdvFileViewTypeList" class="cdvControlBtn cdvFileViewTypeBtn" title="File List View">' + SVG_ICONS.fileList + '</div>' : '') +
-			'</div><div class="cdvHeightResize"></div>';
+			'</div>';
 
 		elem.innerHTML = isDocked ? html : '<td><div class="cdvHeightResize"></div>' + html + '</td>';
 		if (!expandedCommit.loading) this.setCdvDivider();
@@ -2757,7 +2788,6 @@ class GitGraphView {
 			}
 		}
 
-		this.makeCdvResizable();
 		const cdvCopyBtn = document.getElementById('cdvCopyHashBtn');
 		if (cdvCopyBtn !== null) {
 			let cdvCopyTimer: number | null = null;
@@ -2802,31 +2832,6 @@ class GitGraphView {
 			document.getElementById('cdvFileViewTypeList')!.addEventListener('click', () => {
 				this.changeFileViewType(GG.FileViewType.List);
 			});
-
-			if (codeReviewPossible) {
-				this.renderCodeReviewBtn();
-				document.getElementById('cdvCodeReview')!.addEventListener('click', (e) => {
-					const expandedCommit = this.expandedCommit;
-					if (expandedCommit === null || e.target === null) return;
-					let sourceElem = <HTMLElement>(<Element>e.target).closest('#cdvCodeReview')!;
-					if (sourceElem.classList.contains(CLASS_ACTIVE)) {
-						sendMessage({ command: 'endCodeReview', repo: this.currentRepo, id: expandedCommit.codeReview!.id });
-						this.endCodeReview();
-					} else {
-						const commitOrder = this.getCommitOrder(expandedCommit.commitHash, expandedCommit.compareWithHash === null ? expandedCommit.commitHash : expandedCommit.compareWithHash);
-						const id = expandedCommit.compareWithHash !== null ? commitOrder.from + '-' + commitOrder.to : expandedCommit.commitHash;
-						sendMessage({
-							command: 'startCodeReview',
-							repo: this.currentRepo,
-							id: id,
-							commitHash: expandedCommit.commitHash,
-							compareWithHash: expandedCommit.compareWithHash,
-							files: getFilesInTree(expandedCommit.fileTree!, expandedCommit.fileChanges!),
-							lastViewedFile: expandedCommit.lastViewedFile
-						});
-					}
-				});
-			}
 		}
 	}
 
@@ -2851,39 +2856,6 @@ class GitGraphView {
 		if (summaryElem !== null) summaryElem.style.width = percent;
 		if (dividerElem !== null) dividerElem.style.left = percent;
 		if (filesElem !== null) filesElem.style.left = percent;
-	}
-
-	private makeCdvResizable() {
-		let prevY = -1;
-
-		const processResizingCdvHeight: EventListener = (e) => {
-			if (prevY < 0) return;
-			let delta = (<MouseEvent>e).pageY - prevY, isDocked = this.isCdvDocked(), windowHeight = window.innerHeight;
-			prevY = (<MouseEvent>e).pageY;
-			let height = this.gitRepos[this.currentRepo].cdvHeight + (isDocked ? -delta : delta);
-			if (height < 100) height = 100;
-			else if (height > 600) height = 600;
-			if (height > windowHeight - 40) height = Math.max(windowHeight - 40, 100);
-
-			if (this.gitRepos[this.currentRepo].cdvHeight !== height) {
-				this.gitRepos[this.currentRepo].cdvHeight = height;
-				let elem = document.getElementById('cdv');
-				if (elem !== null) this.setCdvHeight(elem, isDocked);
-				if (!isDocked) this.renderGraph();
-			}
-		};
-		const stopResizingCdvHeight: EventListener = (e) => {
-			if (prevY < 0) return;
-			processResizingCdvHeight(e);
-			this.saveRepoState();
-			prevY = -1;
-			eventOverlay.remove();
-		};
-
-		addListenerToClass('cdvHeightResize', 'mousedown', (e) => {
-			prevY = (<MouseEvent>e).pageY;
-			eventOverlay.create('rowResize', processResizingCdvHeight, stopResizingCdvHeight);
-		});
 	}
 
 	private makeCdvDividerDraggable() {

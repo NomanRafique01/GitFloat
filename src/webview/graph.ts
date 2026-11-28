@@ -1012,10 +1012,14 @@ class Graph {
 			return htmlRefs.join('');
 		};
 
-		let html = '<div class="graphTooltipTitle">Commit ' + abbrevCommit(this.commits[id].hash) + '</div>';
-		if (this.commitHead !== null && typeof this.commitLookup[this.commitHead] === 'number') {
-			html += '<div class="graphTooltipSection">This commit is ' + (childrenIncludesHead ? '' : '<b><i>not</i></b> ') + 'included in <span class="graphTooltipRef">HEAD</span></div>';
-		}
+		const commit = this.commits[id];
+		const hasHead = this.commitHead !== null && typeof this.commitLookup[this.commitHead] === 'number';
+		let html = '<div class="graphTooltipHeader">' +
+			'<span class="graphTooltipDot"></span>' +
+			'<code class="graphTooltipHash">' + abbrevCommit(commit.hash) + '</code>' +
+			(hasHead ? '<span class="graphTooltipHeadBadge' + (childrenIncludesHead ? ' is-in-head' : '') + '">' + (childrenIncludesHead ? 'In HEAD' : 'Not in HEAD') + '</span>' : '') +
+			'</div>' +
+			'<div class="graphTooltipSubject">' + escapeHtml(commit.message) + '</div>';
 		if (heads.length > 0 || remotes.length > 0) {
 			let branchLabels = getBranchLabels(heads, remotes), htmlRefs: string[] = [];
 			branchLabels.heads.forEach((head) => {
@@ -1023,18 +1027,21 @@ class Graph {
 				htmlRefs.push('<span class="graphTooltipRef">' + escapeHtml(head.name) + html + '</span>');
 			});
 			branchLabels.remotes.forEach((remote) => htmlRefs.push('<span class="graphTooltipRef">' + escapeHtml(remote.name) + '</span>'));
-			html += '<div class="graphTooltipSection">Branches: ' + getLimitedRefs(htmlRefs) + '</div>';
+			html += '<div class="graphTooltipSection"><span class="graphTooltipLabel">Branches</span><span class="graphTooltipRefs">' + getLimitedRefs(htmlRefs) + '</span></div>';
 		}
 		if (tags.length > 0) {
 			let htmlRefs = tags.map((tag) => '<span class="graphTooltipRef">' + escapeHtml(tag) + '</span>');
-			html += '<div class="graphTooltipSection">Tags: ' + getLimitedRefs(htmlRefs) + '</div>';
+			html += '<div class="graphTooltipSection"><span class="graphTooltipLabel">Tags</span><span class="graphTooltipRefs">' + getLimitedRefs(htmlRefs) + '</span></div>';
 		}
 		if (stashes.length > 0) {
 			let htmlRefs = stashes.map((stash) => '<span class="graphTooltipRef">' + escapeHtml(stash) + '</span>');
-			html += '<div class="graphTooltipSection">Stashes: ' + getLimitedRefs(htmlRefs) + '</div>';
+			html += '<div class="graphTooltipSection"><span class="graphTooltipLabel">Stashes</span><span class="graphTooltipRefs">' + getLimitedRefs(htmlRefs) + '</span></div>';
 		}
 
-		const point = this.vertices[id].getPoint(), color = 'var(--git-graph-color' + (this.vertices[id].getColour() % this.config.colours.length) + ')';
+		const point = this.vertices[id].getPoint();
+		const color = this.vertices[id].getIsCommitted()
+			? this.config.colours[this.vertices[id].getColour() % this.config.colours.length]
+			: '#808080';
 		const anchor = document.createElement('div'), pointer = document.createElement('div'), content = document.createElement('div'), shadow = document.createElement('div');
 		const graphLeft = this.svg.parentElement !== null ? this.svg.parentElement.offsetLeft : 0;
 		const pixel: Pixel = {
@@ -1044,12 +1051,12 @@ class Graph {
 
 		anchor.setAttribute('id', 'graphTooltip');
 		anchor.style.opacity = '0';
+		anchor.style.setProperty('--tooltip-branch-colour', color);
 		pointer.setAttribute('id', 'graphTooltipPointer');
 		pointer.style.backgroundColor = color;
 		content.setAttribute('id', 'graphTooltipContent');
-		content.style.borderColor = color;
 		content.innerHTML = html;
-		content.style.maxWidth = Math.min(this.contentElem.getBoundingClientRect().width - pixel.x - 35, 600) + 'px'; // Tooltip Offset [23px] + Tooltip Border [2 * 2px] + Right Page Margin [8px] = 35px
+		content.style.maxWidth = Math.max(180, Math.min(this.contentElem.getBoundingClientRect().width - pixel.x - 35, 360)) + 'px';
 		shadow.setAttribute('id', 'graphTooltipShadow');
 		anchor.appendChild(shadow);
 		anchor.appendChild(pointer);

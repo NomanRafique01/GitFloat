@@ -76,8 +76,8 @@ function computeBadgeLayout(options: BadgeLayoutOptions): PlacedBadge[] {
 	const stemGap = options.stemGap !== undefined ? options.stemGap : 18;
 	const badgeGapX = options.badgeGapX !== undefined ? options.badgeGapX : 8;
 	const badgeGapY = options.badgeGapY !== undefined ? options.badgeGapY : 3;
-	const minBadgeWidth = options.minBadgeWidth !== undefined ? options.minBadgeWidth : 84;
-	const maxBadgeWidth = options.maxBadgeWidth !== undefined ? options.maxBadgeWidth : 280;
+	const minBadgeWidth = options.minBadgeWidth !== undefined ? options.minBadgeWidth : 64;
+	const maxBadgeWidth = options.maxBadgeWidth !== undefined ? options.maxBadgeWidth : 380;
 	const workspaceWidth = Math.max(240, options.workspaceWidth);
 
 	const placed: PlacedBadge[] = [];
