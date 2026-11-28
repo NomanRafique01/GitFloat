@@ -1,0 +1,9 @@
+node_modules/
+dist/
+out/
+.idea/
+.vscode/
+.agents/
+assets/
+*.log
+vscode-git-graph/

@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark" />
+    <title>GitFloat</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="brand" aria-label="GitFloat home">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" focusable="false">
+              <path d="M7 5v14M7 8h6a4 4 0 0 1 4 4v7M7 16h5" />
+              <circle cx="7" cy="5" r="2" />
+              <circle cx="7" cy="19" r="2" />
+              <circle cx="17" cy="19" r="2" />
+            </svg>
+          </span>
+          <span class="brand-name">GitFloat</span>
+        </div>
+        <div class="topbar-actions">
+          <span id="git-status" class="system-status">Checking Git</span>
+          <button id="open-project" class="button button-primary" type="button">Open project</button>
+        </div>
+      </header>
+
+      <div class="workspace">
+        <aside class="rail" aria-label="Project navigation">
+          <div class="rail-item rail-item-active" aria-label="Project workspace">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v14H5zM8 9h8M8 13h5" /></svg>
+            <span>Project</span>
+          </div>
+          <div class="rail-divider"></div>
+          <div id="tracking-indicator" class="rail-item rail-item-muted" aria-label="Tracking status">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span>Idle</span>
+          </div>
+        </aside>
+
+        <main class="main-content">
+          <div class="content-frame">
+            <section id="empty-state" class="welcome-panel" aria-labelledby="welcome-title">
+              <div class="welcome-copy">
+                <p class="eyebrow">Git history, kept close</p>
+                <h1 id="welcome-title">Track one project.</h1>
+                <p class="lede">Choose a folder and GitFloat will stay focused on its branches, commits, and changes.</p>
+                <div class="welcome-actions">
+                  <button id="choose-project" class="button button-primary button-large" type="button">Choose project folder</button>
+                  <button id="open-last" class="button button-quiet" type="button" hidden>Open recent project</button>
+                </div>
+                <p id="empty-message" class="inline-message" role="status">No project selected.</p>
+              </div>
+              <div class="topology-preview" aria-label="A preview of the project graph">
+                <svg viewBox="0 0 440 340" role="img" aria-labelledby="preview-title preview-desc">
+                  <title id="preview-title">Branch topology preview</title>
+                  <desc id="preview-desc">Three branches diverge and merge across a quiet graph field.</desc>
+                  <path class="preview-line preview-line-main" d="M86 42V298" />
+                  <path class="preview-line preview-line-blue" d="M86 102C164 102 172 182 244 182S302 238 358 238" />
+                  <path class="preview-line preview-line-purple" d="M86 142C140 142 162 72 224 72S292 136 358 136" />
+                  <path class="preview-line preview-line-green" d="M86 210C136 210 156 270 218 270S288 206 358 206" />
+                  <g class="preview-nodes">
+                    <circle cx="86" cy="42" r="7" /><circle cx="86" cy="102" r="7" /><circle cx="86" cy="142" r="7" /><circle cx="86" cy="210" r="7" />
+                    <circle cx="224" cy="72" r="7" /><circle cx="244" cy="182" r="7" /><circle cx="218" cy="270" r="7" />
+                    <circle cx="358" cy="136" r="7" /><circle cx="358" cy="206" r="7" /><circle cx="358" cy="238" r="7" />
+                  </g>
+                </svg>
+                <div class="preview-caption">Your graph will live here</div>
+              </div>
+            </section>
+
+            <section id="project-state" class="project-panel" aria-labelledby="project-title" hidden>
+              <div class="project-heading">
+                <div>
+                  <p class="eyebrow">Project connected</p>
+                  <h1 id="project-title">Preparing your graph.</h1>
+                </div>
+                <span id="project-state-badge" class="state-badge"><span class="status-dot"></span>Tracking</span>
+              </div>
+              <div class="project-path-block">
+                <span class="field-label">Project folder</span>
+                <button id="project-path" class="project-path" type="button" title="Open project folder"></button>
+              </div>
+              <div class="repo-summary" aria-label="Repository summary">
+                <div class="summary-item"><span class="field-label">Branch</span><strong id="repo-branch">Waiting</strong></div>
+                <div class="summary-item"><span class="field-label">Changed files</span><strong id="repo-changes">0</strong></div>
+                <div class="summary-item"><span class="field-label">Visible commits</span><strong id="repo-commit-count">0</strong></div>
+                <div class="summary-item"><span class="field-label">Latest commit</span><strong id="repo-head">Waiting</strong></div>
+              </div>
+              <div class="recent-commits">
+                <div class="section-heading"><h2>Recent history</h2><span id="repo-updated">Waiting for Git</span></div>
+                <ol id="commit-list" class="commit-list" aria-label="Recent commits"></ol>
+              </div>
+              <div class="project-next-step">
+                <span class="graph-signal" aria-hidden="true"><i></i><i></i><i></i></span>
+                <div>
+                  <h2>Git metadata is being watched.</h2>
+                  <p>The graph workspace will appear here as the Git service is connected.</p>
+                </div>
+                <button id="refresh-project" class="button button-quiet" type="button">Refresh</button>
+              </div>
+              <p id="project-message" class="inline-message" role="status"></p>
+            </section>
+          </div>
+        </main>
+      </div>
+    </div>
+    <script src="./app.js"></script>
+  </body>
+</html>
