@@ -12,9 +12,71 @@
 	var themeToggle = document.getElementById('theme-toggle');
 	var themeToggleLabel = document.getElementById('theme-toggle-label');
 
+	var VSCODE_THEME_OVERRIDES = {
+		dark: {
+			'--vscode-editor-background': '#08080a',
+			'--vscode-editor-foreground': '#f4f4f6',
+			'--vscode-editorWidget-background': '#0e0e12',
+			'--vscode-editorSuggestWidget-foreground': '#a1a1aa',
+			'--vscode-focusBorder': '#e5141f',
+			'--vscode-input-background': '#15151b',
+			'--vscode-input-foreground': '#f4f4f6',
+			'--vscode-input-placeholderForeground': '#6e6e78',
+			'--vscode-inputOption-activeBackground': 'rgba(229, 20, 31, 0.2)',
+			'--vscode-inputOption-activeBorder': '#e5141f',
+			'--vscode-menu-background': '#0e0e12',
+			'--vscode-menu-border': '#23232b',
+			'--vscode-menu-foreground': '#f4f4f6',
+			'--vscode-menu-selectionBackground': 'rgba(229, 20, 31, 0.22)',
+			'--vscode-menu-selectionForeground': '#ffffff',
+			'--vscode-menu-separatorBackground': '#23232b',
+			'--vscode-selection-background': 'rgba(229, 20, 31, 0.25)',
+			'--vscode-textLink-foreground': '#ff2a36',
+			'--vscode-textLink-activeForeground': '#ff4d57',
+			'--vscode-gitDecoration-addedResourceForeground': '#22c55e',
+			'--vscode-gitDecoration-deletedResourceForeground': '#ef4444',
+			'--vscode-gitDecoration-modifiedResourceForeground': '#f59e0b'
+		},
+		light: {
+			'--vscode-editor-background': '#f7f7f8',
+			'--vscode-editor-foreground': '#111114',
+			'--vscode-editorWidget-background': '#ffffff',
+			'--vscode-editorSuggestWidget-foreground': '#52525b',
+			'--vscode-focusBorder': '#d1111b',
+			'--vscode-input-background': '#ffffff',
+			'--vscode-input-foreground': '#111114',
+			'--vscode-input-placeholderForeground': '#71717a',
+			'--vscode-inputOption-activeBackground': 'rgba(209, 17, 27, 0.14)',
+			'--vscode-inputOption-activeBorder': '#d1111b',
+			'--vscode-menu-background': '#ffffff',
+			'--vscode-menu-border': '#e2e2e7',
+			'--vscode-menu-foreground': '#111114',
+			'--vscode-menu-selectionBackground': 'rgba(209, 17, 27, 0.12)',
+			'--vscode-menu-selectionForeground': '#111114',
+			'--vscode-menu-separatorBackground': '#e2e2e7',
+			'--vscode-selection-background': 'rgba(209, 17, 27, 0.16)',
+			'--vscode-textLink-foreground': '#d1111b',
+			'--vscode-textLink-activeForeground': '#b00e17',
+			'--vscode-gitDecoration-addedResourceForeground': '#16a34a',
+			'--vscode-gitDecoration-deletedResourceForeground': '#dc2626',
+			'--vscode-gitDecoration-modifiedResourceForeground': '#d97706'
+		}
+	};
+
 	function applyTheme(theme) {
 		var next = theme === 'light' ? 'light' : 'dark';
-		document.documentElement.setAttribute('data-theme', next);
+		var root = document.documentElement;
+		root.setAttribute('data-theme', next);
+		root.classList.remove('vscode-dark', 'vscode-light');
+		root.classList.add(next === 'light' ? 'vscode-light' : 'vscode-dark');
+
+		var vars = VSCODE_THEME_OVERRIDES[next];
+		for (var key in vars) {
+			if (Object.prototype.hasOwnProperty.call(vars, key)) {
+				root.style.setProperty(key, vars[key]);
+			}
+		}
+
 		if (themeToggle) {
 			var label = next === 'dark' ? 'Light' : 'Dark';
 			themeToggle.setAttribute('aria-label', 'Switch to ' + label.toLowerCase() + ' theme');

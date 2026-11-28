@@ -1,0 +1,151 @@
+/* ─── Phase 3: Commit Graph, Commit Table, Ref Pills & Details Panel ─────── */
+
+/* Commit Graph SVG blending with Dual Theme */
+#gg-root #commitGraph circle.current {
+  fill: var(--color-ground);
+}
+
+#gg-root #commitGraph circle:not(.current) {
+  stroke: var(--color-ground);
+}
+
+#gg-root #commitGraph path.shadow {
+  stroke: var(--color-ground);
+}
+
+/* Graph Tooltip */
+#gg-root #graphTooltipContent {
+  background-color: var(--color-surface);
+  color: var(--color-ink);
+  border-color: var(--color-border-strong);
+  border-radius: var(--radius-sm);
+}
+
+#gg-root .graphTooltipSection {
+  border-top-color: var(--color-border);
+}
+
+#gg-root .graphTooltipRef {
+  background-color: var(--color-surface-raised);
+  border-color: var(--color-border-strong);
+  color: var(--color-ink);
+}
+
+/* Commit Table Header & Rows */
+#gg-root #commitTable th {
+  background-color: var(--color-surface);
+  color: var(--color-ink-muted);
+  border-bottom: 1px solid var(--color-border);
+  font-weight: 600;
+  font-size: 0.75rem;
+  letter-spacing: 0.01em;
+}
+
+#gg-root .resizeCol.left {
+  border-left-color: var(--color-border);
+}
+
+#gg-root #commitTable td {
+  color: var(--color-ink);
+}
+
+#gg-root #commitTable td.dateCol,
+#gg-root #commitTable td.commitCol {
+  color: var(--color-ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+#gg-root #commitTable td.authorCol {
+  color: var(--color-ink-muted);
+}
+
+#gg-root #commitTable tr.commit {
+  transition: background-color 100ms ease;
+}
+
+#gg-root #commitTable tr.commit:hover,
+#gg-root #commitTable tr.commit.contextMenuActive,
+#gg-root #commitTable tr.commit.findCurrentCommit:hover,
+#gg-root #commitTable tr.commit.graphVertexActive,
+#gg-root #commitTable tr.commit.dialogActive {
+  background-color: var(--color-surface-hover);
+}
+
+#gg-root #commitTable tr.commit.commitDetailsOpen {
+  background-color: var(--color-accent-tint);
+}
+
+#gg-root #commitTable tr.commit.commitDetailsOpen:hover,
+#gg-root #commitTable tr.commit.commitDetailsOpen.contextMenuActive,
+#gg-root #commitTable tr.commit.commitDetailsOpen.dialogActive,
+#gg-root #commitTable tr.commit.commitDetailsOpen.graphVertexActive {
+  background-color: var(--color-accent-tint);
+}
+
+#gg-root #commitTable tr.commit.findCurrentCommit {
+  outline-color: var(--color-accent);
+}
+
+/* Branch & Tag Ref Pills */
+#gg-root .gitRef {
+  background-color: var(--color-surface-raised);
+  border: 1px solid var(--color-border-strong);
+  border-radius: 999px;
+  color: var(--color-ink);
+}
+
+#gg-root .gitRef.active {
+  border-color: var(--color-accent-border);
+  background-color: var(--color-accent-tint);
+}
+
+#gg-root .gitRef > svg {
+  fill: var(--color-ground);
+}
+
+#gg-root .gitRefHeadRemote {
+  border-left-color: var(--color-border-strong);
+  color: var(--color-ink-muted);
+}
+
+#gg-root .gitRef .gitRefName:hover,
+#gg-root .gitRef .gitRefHeadRemote:hover {
+  background-color: var(--color-surface-hover);
+}
+
+/* Commit Details View (#cdv) */
+#gg-root #cdv.inline td,
+#gg-root #cdv.docked {
+  background-color: var(--color-surface);
+  border-top: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-ink);
+}
+
+#gg-root .cdvControlBtn {
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+}
+
+#gg-root .cdvControlBtn.active {
+  background-color: var(--color-accent-tint);
+  border-color: var(--color-accent-border);
+}
+
+#gg-root .cdvControlBtn.active:hover {
+  background-color: var(--color-accent-tint);
+}
+
+#gg-root .cdvFileViewTypeBtn {
+  background-color: var(--color-surface-raised);
+}
+
+#gg-root .cdvControlBtn svg {
+  fill: var(--color-ink-muted);
+  fill-opacity: 1;
+}
+
+#gg-root .cdvControlBtn:hover svg,
+#gg-root .cdvControlBtn.active svg {
+  fill: var(--color-accent);
+}
