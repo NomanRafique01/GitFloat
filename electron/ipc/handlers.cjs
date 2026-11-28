@@ -32,7 +32,7 @@ function openNativeTerminal(cwd) {
   return true;
 }
 
-function registerHandlers({ window, session, checkGit }) {
+function registerHandlers({ window, session, checkGit, gg }) {
   ipcMain.handle('app:get-state', () => session.snapshot());
   ipcMain.handle('app:get-git-status', () => checkGit());
   ipcMain.handle('project:choose', async () => {
@@ -41,12 +41,23 @@ function registerHandlers({ window, session, checkGit }) {
       properties: ['openDirectory', 'createDirectory'],
       buttonLabel: 'Track project'
     });
-    if (result.canceled || result.filePaths.length === 0) return session.snapshot();
-    return session.open(result.filePaths[0]);
+    if (result.canceled || result.filePaths.length === 0) return {};
+    const root = await gg.openProject(result.filePaths[0]);
+    if (root === null) {
+      dialog.showMessageBox(window, {
+        type: 'error',
+        title: 'GitFloat',
+        message: 'The selected folder is not a Git repository.',
+        buttons: ['OK']
+      });
+      return {};
+    }
+    return { root };
   });
-  ipcMain.handle('project:open-last', () => {
-    if (!session.appState.lastProjectPath) return session.snapshot();
-    return session.open(session.appState.lastProjectPath);
+  ipcMain.handle('project:open-last', async () => {
+    if (!session.appState.lastProjectPath) return {};
+    const root = await gg.openProject(session.appState.lastProjectPath);
+    return root === null ? {} : { root };
   });
   ipcMain.handle('project:refresh', () => session.refresh('manual'));
   ipcMain.handle('git:get-commits', () => (session.project ? session.store.snapshot() : { commits: [], moreCommitsAvailable: false }));
@@ -95,4 +106,4 @@ function registerHandlers({ window, session, checkGit }) {
   });
 }
 
-module.exports = { registerHandlers, sanitizeExternalUrl };
+module.exports = { registerHandlers, sanitizeExternalUrl, openNativeTerminal };
