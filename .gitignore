@@ -4,6 +4,5 @@ out/
 .idea/
 .vscode/
 .agents/
-assets/
 *.log
-vscode-git-graph/
+vendor_lib/
