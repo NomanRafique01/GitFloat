@@ -148,7 +148,7 @@ Before implementation, reject any screen treatment that could be swapped into a 
 
 ## 3. Four-phase implementation plan
 
-## Phase 1 — Electron foundation and project session
+## ~~Phase 1 — Electron foundation and project session~~ [Done]
 
 ### Goal
 
@@ -188,7 +188,7 @@ Create a secure desktop shell that launches quickly, lets the user choose exactl
 - Renderer cannot access Node APIs directly.
 - A packaged development build starts with no console security warnings.
 
-## Phase 2 — Git engine, watcher, and refresh pipeline
+## ~~Phase 2 — Git engine, watcher, and refresh pipeline~~ [Done]
 
 ### Goal
 
@@ -239,7 +239,7 @@ These are release gates, not promises to hide bad behavior:
 - Git mutations refresh the graph once and leave no dangling watcher/process.
 - A repository with a large history remains responsive because history is paginated and stale requests are ignored.
 
-## Phase 3 — Graph parity and desktop interaction design
+## ~~Phase 3 — Graph parity and desktop interaction design~~ [Done]
 
 ### Goal
 
@@ -287,7 +287,7 @@ Reach behavior parity with the VS Code Git Graph while giving the app a delibera
 - Every interactive action has a loading, success, error, and disabled state where applicable.
 - No default visual patterns from the anti-slop review remain in the product chrome.
 
-## Phase 4 — Performance, hardening, packaging, and release
+## ~~Phase 4 — Performance, hardening, packaging, and release~~ [Done]
 
 ### Goal
 

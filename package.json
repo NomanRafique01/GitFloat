@@ -2,11 +2,13 @@
   "name": "gitfloat",
   "version": "0.1.0",
   "private": true,
-  "description": "A focused desktop Git graph workspace.",
+  "description": "A focused desktop commit history workspace.",
   "main": "electron/main.cjs",
   "scripts": {
     "start": "electron .",
-    "check": "node --check electron/main.cjs && node --check electron/preload.cjs && node --check electron/ipc/handlers.cjs && node --check electron/services/app-state.cjs && node --check electron/services/git-service.cjs && node --check electron/services/project-session.cjs && node --check electron/services/repo-session-store.cjs && node --check electron/services/repo-watcher.cjs && node --check renderer/app.js"
+    "check": "node --check electron/main.cjs && node --check electron/preload.cjs && node --check electron/ipc/handlers.cjs && node --check electron/services/app-state.cjs && node --check electron/services/git-service.cjs && node --check electron/services/project-session.cjs && node --check electron/services/repo-session-store.cjs && node --check electron/services/repo-watcher.cjs && node --check renderer/graph.js && node --check renderer/app.js",
+    "test": "node --test tests/phase4.test.cjs",
+    "bench": "node tests/perf-harness.cjs"
   },
   "devDependencies": {
     "electron": "^39.0.0"
