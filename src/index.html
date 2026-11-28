@@ -5,224 +5,84 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="dark" />
     <title>GitFloat</title>
-    <link rel="stylesheet" href="./styles/main.css" />
+
+    <link rel="stylesheet" href="./styles/tokens.css" />
+    <link rel="stylesheet" href="./styles/chrome.css" />
+
+    <!-- Vendored Git Graph webview styles (main.css first, then the rest) -->
+    <link rel="stylesheet" href="../dist/webview/styles/main.css" />
+    <link rel="stylesheet" href="../dist/webview/styles/contextMenu.css" />
+    <link rel="stylesheet" href="../dist/webview/styles/dialog.css" />
+    <link rel="stylesheet" href="../dist/webview/styles/dropdown.css" />
+    <link rel="stylesheet" href="../dist/webview/styles/findWidget.css" />
+    <link rel="stylesheet" href="../dist/webview/styles/settingsWidget.css" />
   </head>
   <body>
-    <div class="app-shell">
-      <header class="topbar">
-        <div class="brand" aria-label="GitFloat home">
-          <span class="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 24 24" focusable="false">
-              <path d="M7 5v14M7 8h6a4 4 0 0 1 4 4v7M7 16h5" />
-              <circle cx="7" cy="5" r="2" />
-              <circle cx="7" cy="19" r="2" />
-              <circle cx="17" cy="19" r="2" />
-            </svg>
-          </span>
-          <span class="brand-name">GitFloat</span>
-          <div id="topbar-project-info" class="topbar-project-info" hidden>
-            <span class="topbar-sep" aria-hidden="true">/</span>
-            <button id="topbar-project-path" class="topbar-path-btn" type="button" title="Open project folder"></button>
-            <span id="topbar-branch-pill" class="topbar-meta-chip"></span>
-            <span id="topbar-dirty-chip" class="topbar-meta-chip" hidden></span>
-          </div>
-        </div>
-        <div class="topbar-actions">
-          <span id="git-status" class="system-status">Checking Git</span>
-          <button id="command-palette-btn" class="button button-quiet button-sm" type="button" title="Command palette (Ctrl+K)">Commands</button>
-          <button id="open-project" class="button button-primary button-sm" type="button">Open project</button>
-        </div>
-      </header>
-
-      <div class="workspace">
-        <aside class="rail" aria-label="Project navigation">
-          <button id="rail-graph-btn" class="rail-item rail-item-active" type="button" aria-label="History workspace">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14M6 9h6a3 3 0 0 1 3 3v7" /><circle cx="6" cy="5" r="2" /><circle cx="6" cy="19" r="2" /><circle cx="15" cy="19" r="2" /></svg>
-            <span>History</span>
-          </button>
-          <button id="rail-terminal-btn" class="rail-item" type="button" aria-label="Open terminal" title="Open terminal in project folder">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v12H4zM8 10l3 2.5L8 15M12 15h4" /></svg>
-            <span>Terminal</span>
-          </button>
-          <button id="rail-folder-btn" class="rail-item" type="button" aria-label="Open folder" title="Open project folder">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h6l2 2h10v9H3z" /></svg>
-            <span>Folder</span>
-          </button>
-          <div class="rail-divider"></div>
-          <div id="tracking-indicator" class="rail-item rail-item-muted" aria-label="Tracking status">
-            <span class="status-dot" aria-hidden="true"></span>
-            <span>Idle</span>
-          </div>
-        </aside>
-
-        <main class="main-content">
-          <div id="empty-frame" class="content-frame">
-            <section id="empty-state" class="welcome-panel" aria-labelledby="welcome-title">
-              <div class="welcome-copy">
-                <p class="eyebrow">Git history, kept close</p>
-                <h1 id="welcome-title">Track one project.</h1>
-                <p class="lede">Choose a folder and GitFloat will stay focused on its branches, commits, and changes.</p>
-                <div class="welcome-actions">
-                  <button id="choose-project" class="button button-primary button-large" type="button">Choose project folder</button>
-                  <button id="open-last" class="button button-quiet" type="button" hidden>Open recent project</button>
-                </div>
-                <p id="empty-message" class="inline-message" role="status">No project selected.</p>
-              </div>
-              <div class="topology-preview" aria-label="A preview of the project graph">
-                <svg viewBox="0 0 440 340" role="img" aria-labelledby="preview-title preview-desc">
-                  <title id="preview-title">Branch topology preview</title>
-                  <desc id="preview-desc">Three branches diverge and merge across a quiet graph field.</desc>
-                  <path class="preview-line preview-line-main" d="M86 42V298" />
-                  <path class="preview-line preview-line-blue" d="M86 102C164 102 172 182 244 182S302 238 358 238" />
-                  <path class="preview-line preview-line-purple" d="M86 142C140 142 162 72 224 72S292 136 358 136" />
-                  <path class="preview-line preview-line-green" d="M86 210C136 210 156 270 218 270S288 206 358 206" />
-                  <g class="preview-nodes">
-                    <circle cx="86" cy="42" r="7" /><circle cx="86" cy="102" r="7" /><circle cx="86" cy="142" r="7" /><circle cx="86" cy="210" r="7" />
-                    <circle cx="224" cy="72" r="7" /><circle cx="244" cy="182" r="7" /><circle cx="218" cy="270" r="7" />
-                    <circle cx="358" cy="136" r="7" /><circle cx="358" cy="206" r="7" /><circle cx="358" cy="238" r="7" />
-                  </g>
-                </svg>
-                <div class="preview-caption">Your graph will live here</div>
-              </div>
-            </section>
-          </div>
-
-          <section id="project-state" class="graph-workspace" aria-label="Repository history workspace" hidden>
-            <div class="graph-toolbar" role="toolbar" aria-label="Graph controls">
-              <div class="toolbar-group">
-                <label class="toolbar-field" for="branch-filter">
-                  <span class="sr-only">Filter by branch</span>
-                  <select id="branch-filter" class="select-control" aria-label="Branch filter">
-                    <option value="">All branches</option>
-                  </select>
-                </label>
-                <label class="toggle-control">
-                  <input id="show-remotes-toggle" type="checkbox" checked />
-                  <span>Remotes</span>
-                </label>
-                <label class="toggle-control">
-                  <input id="first-parent-toggle" type="checkbox" />
-                  <span>First parent</span>
-                </label>
-              </div>
-              <div class="toolbar-group toolbar-actions">
-                <span id="project-message" class="toolbar-status" role="status"></span>
-                <button id="find-toggle-btn" class="button button-quiet button-sm" type="button" title="Find commits (/)">Find</button>
-                <button id="fetch-btn" class="button button-quiet button-sm" type="button" title="Fetch all remotes and prune">Fetch</button>
-                <button id="refresh-project" class="button button-quiet button-sm" type="button" title="Refresh (Ctrl+R)">Refresh</button>
-              </div>
-            </div>
-
-            <div id="find-bar" class="find-bar" hidden>
-              <label for="find-input" class="sr-only">Search commits</label>
-              <input id="find-input" class="input-control" type="search" placeholder="Search subject, author, or commit hash…" autocomplete="off" />
-              <span id="find-count" class="find-count" aria-live="polite">0 matches</span>
-              <button id="find-prev-btn" class="button button-quiet button-sm" type="button" aria-label="Previous match">Prev</button>
-              <button id="find-next-btn" class="button button-quiet button-sm" type="button" aria-label="Next match">Next</button>
-              <button id="find-close-btn" class="button button-quiet button-sm" type="button" aria-label="Close find">Close</button>
-            </div>
-
-            <div id="graph-split" class="graph-split">
-              <div id="graph-pane" class="graph-pane" tabindex="0" aria-label="Commit history graph">
-                <div class="graph-header-row" aria-hidden="true">
-                  <span class="col-graph">Graph</span>
-                  <span class="col-desc">Description</span>
-                  <span class="col-date">Date</span>
-                  <span class="col-author">Author</span>
-                  <span class="col-hash">Commit</span>
-                </div>
-                <div id="graph-canvas-wrap" class="graph-canvas-wrap">
-                  <div id="graph-svg-layer" class="graph-svg-layer"></div>
-                  <ol id="commit-rows" class="commit-rows" role="listbox" aria-label="Commits"></ol>
-                </div>
-                <div id="graph-empty-filter" class="graph-empty-filter" hidden>
-                  No commits match the current branch filter.
-                </div>
-                <div id="load-more-wrap" class="load-more-wrap" hidden>
-                  <button id="load-more-btn" class="button button-quiet button-sm" type="button">Load more commits</button>
-                </div>
-              </div>
-
-              <div id="split-resizer" class="split-resizer" role="separator" aria-orientation="vertical" aria-label="Resize commit details panel" tabindex="0"></div>
-
-              <aside id="details-pane" class="details-pane" aria-label="Commit details">
-                <div id="details-empty" class="details-empty">
-                  <p class="details-empty-title">Select a commit</p>
-                  <p class="details-empty-copy">Click any row or press <kbd>j</kbd> / <kbd>k</kbd> and <kbd>Enter</kbd> to inspect files, parents, and diffs.</p>
-                </div>
-                <div id="details-content" class="details-content" hidden>
-                  <div class="details-header">
-                    <div class="details-hash-row">
-                      <code id="detail-hash" class="detail-hash"></code>
-                      <button id="detail-copy-hash" class="button button-quiet button-xs" type="button">Copy hash</button>
-                      <button id="detail-close-btn" class="button button-quiet button-xs details-mobile-close" type="button">Close</button>
-                    </div>
-                    <h2 id="detail-subject" class="detail-subject"></h2>
-                    <pre id="detail-body" class="detail-body" hidden></pre>
-                    <div class="detail-meta-grid">
-                      <div><span class="field-label">Author</span><span id="detail-author" class="detail-meta-val"></span></div>
-                      <div><span class="field-label">Date</span><span id="detail-date" class="detail-meta-val"></span></div>
-                    </div>
-                    <div id="detail-parents-wrap" class="detail-parents-wrap" hidden>
-                      <span class="field-label">Parents</span>
-                      <div id="detail-parents" class="detail-parents"></div>
-                    </div>
-                    <div class="detail-actions">
-                      <button id="detail-branch-btn" class="button button-quiet button-xs" type="button">Create branch</button>
-                      <button id="detail-checkout-btn" class="button button-quiet button-xs" type="button">Checkout</button>
-                      <button id="detail-cherry-pick-btn" class="button button-quiet button-xs" type="button">Cherry-pick</button>
-                      <button id="detail-revert-btn" class="button button-quiet button-xs" type="button">Revert</button>
-                      <button id="detail-reset-btn" class="button button-danger-quiet button-xs" type="button">Reset…</button>
-                    </div>
-                  </div>
-
-                  <div class="details-files-section">
-                    <div class="section-heading">
-                      <h3>Changed files</h3>
-                      <span id="detail-file-count">0 files</span>
-                    </div>
-                    <ul id="detail-files" class="detail-files"></ul>
-                  </div>
-
-                  <div id="diff-viewer-wrap" class="diff-viewer-wrap" hidden>
-                    <div class="section-heading">
-                      <h3 id="diff-file-title" class="diff-file-title">Diff</h3>
-                      <button id="diff-close-btn" class="button button-quiet button-xs" type="button">Hide</button>
-                    </div>
-                    <pre id="diff-content" class="diff-content"></pre>
-                  </div>
-                </div>
-              </aside>
-            </div>
-          </section>
-        </main>
+    <header class="topbar">
+      <div class="brand" aria-label="GitFloat home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" focusable="false">
+            <path d="M7 5v14M7 8h6a4 4 0 0 1 4 4v7M7 16h5" />
+            <circle cx="7" cy="5" r="2" />
+            <circle cx="7" cy="19" r="2" />
+            <circle cx="17" cy="19" r="2" />
+          </svg>
+        </span>
+        <span class="brand-name">GitFloat</span>
       </div>
+      <div class="topbar-actions">
+        <span id="git-status" class="system-status">Checking Git</span>
+        <button id="open-project" class="button button-primary button-sm" type="button">Open project</button>
+      </div>
+    </header>
+
+    <div id="gg-root">
+      <div id="view" tabindex="-1">
+        <div id="controls">
+          <span id="repoControl"><span class="unselectable">Repo: </span><div id="repoDropdown" class="dropdown"></div></span>
+          <span id="branchControl"><span class="unselectable">Branches: </span><div id="branchDropdown" class="dropdown"></div></span>
+          <label id="showRemoteBranchesControl"><input type="checkbox" id="showRemoteBranchesCheckbox" tabindex="-1"><span class="customCheckbox"></span>Show Remote Branches</label>
+          <div id="findBtn" title="Find"></div>
+          <div id="terminalBtn" title="Open a Terminal for this Repository"></div>
+          <div id="settingsBtn" title="Repository Settings"></div>
+          <div id="fetchBtn"></div>
+          <div id="refreshBtn"></div>
+        </div>
+        <div id="content">
+          <div id="commitGraph"></div>
+          <div id="commitTable"></div>
+        </div>
+        <div id="footer"></div>
+      </div>
+      <div id="scrollShadow"></div>
     </div>
 
-    <div id="context-menu" class="context-menu" role="menu" hidden></div>
-
-    <div id="dialog-backdrop" class="dialog-backdrop" hidden>
-      <div id="action-dialog" class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
-        <h2 id="dialog-title" class="dialog-title"></h2>
-        <p id="dialog-desc" class="dialog-desc"></p>
-        <div id="dialog-body" class="dialog-body"></div>
-        <p id="dialog-error" class="inline-message error" hidden></p>
-        <div class="dialog-actions">
-          <button id="dialog-cancel" class="button button-quiet button-sm" type="button">Cancel</button>
-          <button id="dialog-confirm" class="button button-primary button-sm" type="button">Confirm</button>
+    <div id="welcome-overlay" class="welcome-overlay" hidden>
+      <section class="welcome-panel" aria-labelledby="welcome-title">
+        <div class="welcome-copy">
+          <p class="eyebrow">Git history, kept close</p>
+          <h1 id="welcome-title">Track one project.</h1>
+          <p class="lede">Choose a folder and GitFloat will show its full commit graph, branches, and changes — just like Git Graph.</p>
+          <div class="welcome-actions">
+            <button id="choose-project" class="button button-primary button-large" type="button">Choose project folder</button>
+            <button id="open-last" class="button button-quiet" type="button" hidden>Open recent project</button>
+          </div>
+          <p id="empty-message" class="inline-message" role="status">No project selected.</p>
         </div>
-      </div>
+      </section>
     </div>
 
-    <div id="palette-backdrop" class="dialog-backdrop" hidden>
-      <div class="modal-dialog palette-dialog" role="dialog" aria-modal="true" aria-label="Command palette">
-        <label for="palette-input" class="sr-only">Type a command</label>
-        <input id="palette-input" class="input-control" type="text" placeholder="Type a command…" autocomplete="off" />
-        <ul id="palette-list" class="palette-list" role="listbox"></ul>
-      </div>
-    </div>
-
-    <script src="./js/graph.js"></script>
-    <script src="./js/app.js"></script>
+    <!-- Bootstrap shim must run first; then vendored webview code in package-web.js order -->
+    <script src="../dist/webview/bootstrap.js"></script>
+    <script src="../dist/webview/utils.js"></script>
+    <script src="../dist/webview/contextMenu.js"></script>
+    <script src="../dist/webview/dialog.js"></script>
+    <script src="../dist/webview/dropdown.js"></script>
+    <script src="../dist/webview/findWidget.js"></script>
+    <script src="../dist/webview/graph.js"></script>
+    <script src="../dist/webview/settingsWidget.js"></script>
+    <script src="../dist/webview/textFormatter.js"></script>
+    <script src="../dist/webview/main.js"></script>
+    <script src="../dist/webview/shell.js"></script>
   </body>
 </html>
