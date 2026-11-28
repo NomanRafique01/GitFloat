@@ -204,7 +204,7 @@ export async function findGit(lastKnownPath: string | null): Promise<GitExecutab
 
 export function getGitExecutable(path: string) {
 	return new Promise<GitExecutable>((resolve, reject) => {
-		resolveSpawnOutput(cp.spawn(path, ['--version'])).then((values) => {
+		resolveSpawnOutput(cp.spawn(path, ['--version'], { windowsHide: true })).then((values) => {
 			if (values[0].code === 0) {
 				resolve({ path: path, version: values[1].toString().trim().replace(/^git version /, '') });
 			} else {

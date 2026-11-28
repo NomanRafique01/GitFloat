@@ -15,16 +15,20 @@ class RepoWatcher {
     this.project = project;
 
     const targets = [
-      project.gitDirectory,
       path.join(project.gitDirectory, 'HEAD'),
       path.join(project.gitDirectory, 'index'),
       path.join(project.gitDirectory, 'config'),
-      path.join(project.gitDirectory, 'packed-refs')
+      path.join(project.gitDirectory, 'packed-refs'),
+      path.join(project.gitDirectory, 'refs', 'heads'),
+      path.join(project.gitDirectory, 'refs', 'remotes'),
+      path.join(project.gitDirectory, 'refs', 'tags')
     ];
     for (const target of targets) {
       try {
-        const watcher = fs.watch(target, { persistent: false, recursive: target === project.gitDirectory }, (eventType, filename) => {
-          this.scheduleChange({ eventType, filename: filename ? String(filename) : null });
+        const watcher = fs.watch(target, { persistent: false }, (eventType, filename) => {
+          const name = filename ? String(filename) : null;
+          if (name && name.endsWith('.lock')) return;
+          this.scheduleChange({ eventType, filename: name });
         });
         this.watchers.push(watcher);
       } catch (_) {
@@ -51,7 +55,7 @@ class RepoWatcher {
     this.refreshTimer = setTimeout(() => {
       this.refreshTimer = null;
       if (this.project && Date.now() >= this.mutedUntil) this.onChange({ projectPath: this.project.root, ...detail });
-    }, 750);
+    }, 1000);
   }
 }
 

@@ -34,12 +34,14 @@ const GPG_STATUS_CODE_PARSING_DETAILS: Readonly<{ [statusCode: string]: GpgStatu
 	'REVKEYSIG': { status: GitSignatureStatus.GoodButMadeByRevokedKey, uid: true }
 };
 
+const REMOTE_GIT_COMMANDS = new Set(['fetch', 'pull', 'push', 'clone', 'ls-remote', 'submodule']);
+
 /**
  * Interfaces Git Graph with the Git executable to provide all Git integrations.
  */
 export class DataSource extends Disposable {
 	private readonly logger: Logger;
-	private readonly askpassEnv: AskpassEnvironment;
+	private readonly askpassManager: AskpassManager;
 	private gitExecutable!: GitExecutable | null;
 	private gitExecutableSupportsGpgInfo!: boolean;
 	private gitFormatCommitDetails!: string;
@@ -58,7 +60,7 @@ export class DataSource extends Disposable {
 		this.setGitExecutable(gitExecutable);
 
 		const askpassManager = new AskpassManager();
-		this.askpassEnv = askpassManager.getEnv();
+		this.askpassManager = askpassManager;
 
 		this.registerDisposables(
 			onDidChangeConfiguration((event) => {
@@ -1821,9 +1823,11 @@ export class DataSource extends Disposable {
 				return reject(UNABLE_TO_FIND_GIT_MSG);
 			}
 
+			const needsAskpass = REMOTE_GIT_COMMANDS.has(args[0]) || (args[0] === 'remote' && args[1] === 'update');
 			resolveSpawnOutput(cp.spawn(this.gitExecutable.path, args, {
 				cwd: repo,
-				env: Object.assign({}, process.env, this.askpassEnv)
+				windowsHide: true,
+				env: needsAskpass ? Object.assign({}, process.env, this.askpassManager.getEnv()) : process.env
 			})).then((values) => {
 				const status = values[0], stdout = values[1], stderr = values[2];
 				if (status.code === 0 || ignoreExitCode) {

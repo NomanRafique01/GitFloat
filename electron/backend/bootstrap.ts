@@ -145,6 +145,7 @@ export function buildViewConfig(): GitGraphViewConfig {
 let cachedState: PersistedState | null = null;
 let stateFile = '';
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
+let lastPersistedJson = '';
 
 export function initStateStore(userDataDir: string) {
 	stateFile = path.join(userDataDir, 'gg-state.json');
@@ -170,7 +171,10 @@ export function initStateStore(userDataDir: string) {
 function persistNow() {
 	if (stateFile === '' || cachedState === null) return;
 	try {
-		fs.writeFileSync(stateFile, JSON.stringify(cachedState));
+		const nextJson = JSON.stringify(cachedState);
+		if (nextJson === lastPersistedJson) return;
+		fs.writeFileSync(stateFile, nextJson);
+		lastPersistedJson = nextJson;
 	} catch (_) { /* best effort */ }
 }
 
@@ -179,7 +183,7 @@ function persistDebounced() {
 	saveTimer = setTimeout(() => {
 		saveTimer = null;
 		persistNow();
-	}, 250);
+	}, 1000);
 }
 
 export function flushState() {

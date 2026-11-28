@@ -15,6 +15,7 @@ const neverEvent = () => ({ dispose: () => {} });
 function registerGGIpc({ getWindow, userDataDir, appState }) {
   let projectRoot = null; // validated repository root (null = none / not a repo)
   let dataSource = null;
+  let gitStatus = { available: false, version: null, error: null };
 
   // M3: repo-watcher that fires {command:'refresh'} into the vendored webview
   const repoWatcher = new RepoWatcher(() => {
@@ -116,9 +117,12 @@ function registerGGIpc({ getWindow, userDataDir, appState }) {
       gitExecutable = null;
     }
     if (gitExecutable !== null) {
+      gitStatus = { available: true, version: gitExecutable.version, error: null };
       bootstrap.setGitExecutablePath(gitExecutable.path);
       attachDataSource(gitExecutable);
       await openProject(appState.lastProjectPath);
+    } else {
+      gitStatus = { available: false, version: null, error: 'Git is not installed or not available on PATH.' };
     }
   })();
 
@@ -148,6 +152,7 @@ function registerGGIpc({ getWindow, userDataDir, appState }) {
     controller,
     ready,
     getProjectRoot: () => projectRoot,
+    getGitStatus: () => gitStatus,
     openProject,
     stop: () => repoWatcher.stop()
   };

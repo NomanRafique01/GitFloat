@@ -36,25 +36,18 @@ export interface AskpassRequest {
 
 export class AskpassManager extends Disposable {
 	private ipcHandlePath: string;
-	private server: http.Server;
+	private server: http.Server | null = null;
+	private started = false;
 	private enabled = true;
 
 	constructor() {
 		super();
 		this.ipcHandlePath = getIPCHandlePath(getNonce());
-		this.server = http.createServer((req, res) => this.onRequest(req, res));
-		try {
-			this.server.listen(this.ipcHandlePath);
-			this.server.on('error', () => { });
-		} catch (err) {
-			this.enabled = false;
-		}
-		fs.chmod(path.join(__dirname, 'askpass.sh'), '755', () => { });
-		fs.chmod(path.join(__dirname, 'askpass-empty.sh'), '755', () => { });
 
 		this.registerDisposable(
 			// Close the Askpass Server
 			toDisposable(() => {
+				if (!this.server) return;
 				try {
 					this.server.close();
 					if (process.platform !== 'win32') {
@@ -63,6 +56,22 @@ export class AskpassManager extends Disposable {
 				} catch (e) { }
 			})
 		);
+	}
+
+	private ensureStarted(): void {
+		if (this.started) return;
+		this.started = true;
+		this.server = http.createServer((req, res) => this.onRequest(req, res));
+		try {
+			this.server.listen(this.ipcHandlePath);
+			this.server.on('error', () => { });
+		} catch (err) {
+			this.enabled = false;
+		}
+		if (process.platform !== 'win32') {
+			fs.chmod(path.join(__dirname, 'askpass.sh'), '755', () => { });
+			fs.chmod(path.join(__dirname, 'askpass-empty.sh'), '755', () => { });
+		}
 	}
 
 	private onRequest(req: http.IncomingMessage, res: http.ServerResponse): void {
@@ -86,6 +95,7 @@ export class AskpassManager extends Disposable {
 	}
 
 	public getEnv(): AskpassEnvironment {
+		this.ensureStarted();
 		return this.enabled
 			? {
 				ELECTRON_RUN_AS_NODE: '1',

@@ -34,7 +34,13 @@ function openNativeTerminal(cwd) {
 
 function registerHandlers({ window, session, checkGit, gg }) {
   ipcMain.handle('app:get-state', () => session.snapshot());
-  ipcMain.handle('app:get-git-status', () => checkGit());
+  ipcMain.handle('app:get-git-status', async () => {
+    if (gg && gg.ready && typeof gg.getGitStatus === 'function') {
+      await gg.ready;
+      return gg.getGitStatus();
+    }
+    return checkGit();
+  });
   ipcMain.handle('project:choose', async () => {
     const result = await dialog.showOpenDialog(window, {
       title: 'Choose a Git project',
