@@ -273,18 +273,18 @@ class Config {
 			colours: Array.isArray(colours) && colours.length > 0
 				? colours.filter((v) => v.match(/^\s*(#[0-9a-fA-F]{6}|#[0-9a-fA-F]{8}|rgb[a]?\s*\(\d{1,3},\s*\d{1,3},\s*\d{1,3}\))\s*$/) !== null)
 				: [
-					'#D7263D', // 0 - Main Crimson Red
-					'#B85C83', // 1 - Dusty Rose
-					'#319B83', // 2 - Deep Jade
-					'#C18A42', // 3 - Antique Amber
-					'#8965B5', // 4 - Royal Violet
-					'#5286B5', // 5 - Steel Blue
-					'#BB624F', // 6 - Burnt Terracotta
-					'#77994D', // 7 - Olive Green
-					'#A45E9B', // 8 - Muted Plum
-					'#41999B', // 9 - Deep Turquoise
-					'#A78343', // 10 - Bronze Gold
-					'#747FC0', // 11 - Indigo
+					'#E51D36', // 0 - Main Ruby Red
+					'#D04479', // 1 - Berry
+					'#159B68', // 2 - Jade
+					'#D58A27', // 3 - Tangerine
+					'#9454D0', // 4 - Purple
+					'#397FD0', // 5 - Cobalt
+					'#C4513E', // 6 - Rust
+					'#83A936', // 7 - Chartreuse
+					'#BA438E', // 8 - Magenta
+					'#159C9C', // 9 - Teal
+					'#C4A02B', // 10 - Mustard
+					'#697EDB', // 11 - Blue Iris
 				],
 			style: this.getRenamedExtensionSetting<string>('graph.style', 'graphStyle', 'rounded') === 'angular'
 				? GraphStyle.Angular
