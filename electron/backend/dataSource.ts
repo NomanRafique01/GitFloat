@@ -167,9 +167,10 @@ export class DataSource extends Disposable {
 		const config = getConfig();
 		return Promise.all([
 			this.getLog(repo, branches, maxCommits + 1, showTags && config.showCommitsOnlyReferencedByTags, showRemoteBranches, includeCommitsMentionedByReflogs, onlyFollowFirstParent, commitOrdering, remotes, hideRemotes, stashes),
-			this.getRefs(repo, showRemoteBranches, config.showRemoteHeads, hideRemotes).then((refData: GitRefData) => refData, (errorMessage: string) => errorMessage)
+			this.getRefs(repo, showRemoteBranches, config.showRemoteHeads, hideRemotes).then((refData: GitRefData) => refData, (errorMessage: string) => errorMessage),
+			this.getCommitCount(repo, branches, showTags && config.showCommitsOnlyReferencedByTags, showRemoteBranches, includeCommitsMentionedByReflogs, onlyFollowFirstParent, remotes, hideRemotes, stashes).catch(() => 0)
 		]).then(async (results) => {
-			let commits: GitCommitRecord[] = results[0], refData: GitRefData | string = results[1], i;
+			let commits: GitCommitRecord[] = results[0], refData: GitRefData | string = results[1], totalCommits: number = results[2], i;
 			let moreCommitsAvailable = commits.length === maxCommits + 1;
 			if (moreCommitsAvailable) commits.pop();
 
@@ -267,10 +268,11 @@ export class DataSource extends Disposable {
 				head: refData.head,
 				tags: unique(refData.tags.map((tag) => tag.name)),
 				moreCommitsAvailable: moreCommitsAvailable,
+				totalCommits: Math.max(totalCommits, commits.length),
 				error: null
 			};
 		}).catch((errorMessage) => {
-			return { commits: [], head: null, tags: [], moreCommitsAvailable: false, error: errorMessage };
+			return { commits: [], head: null, tags: [], moreCommitsAvailable: false, totalCommits: 0, error: errorMessage };
 		});
 	}
 
@@ -1498,8 +1500,8 @@ export class DataSource extends Disposable {
 	 * @param stashes An array of all stashes in the repository.
 	 * @returns An array of commits.
 	 */
-	private getLog(repo: string, branches: ReadonlyArray<string> | null, num: number, includeTags: boolean, includeRemotes: boolean, includeCommitsMentionedByReflogs: boolean, onlyFollowFirstParent: boolean, order: CommitOrdering, remotes: ReadonlyArray<string>, hideRemotes: ReadonlyArray<string>, stashes: ReadonlyArray<GitStash>) {
-		const args = ['-c', 'log.showSignature=false', 'log', '--max-count=' + num, '--format=' + this.gitFormatLog, '--' + order + '-order'];
+	private buildLogScopeArgs(branches: ReadonlyArray<string> | null, includeTags: boolean, includeRemotes: boolean, includeCommitsMentionedByReflogs: boolean, onlyFollowFirstParent: boolean, remotes: ReadonlyArray<string>, hideRemotes: ReadonlyArray<string>, stashes: ReadonlyArray<GitStash>): string[] {
+		const args: string[] = [];
 		if (onlyFollowFirstParent) {
 			args.push('--first-parent');
 		}
@@ -1529,6 +1531,19 @@ export class DataSource extends Disposable {
 			args.push('HEAD');
 		}
 		args.push('--');
+		return args;
+	}
+
+	private getCommitCount(repo: string, branches: ReadonlyArray<string> | null, includeTags: boolean, includeRemotes: boolean, includeCommitsMentionedByReflogs: boolean, onlyFollowFirstParent: boolean, remotes: ReadonlyArray<string>, hideRemotes: ReadonlyArray<string>, stashes: ReadonlyArray<GitStash>): Promise<number> {
+		const args = ['rev-list', '--count', ...this.buildLogScopeArgs(branches, includeTags, includeRemotes, includeCommitsMentionedByReflogs, onlyFollowFirstParent, remotes, hideRemotes, stashes)];
+		return this.spawnGit(args, repo, (stdout) => {
+			const parsed = parseInt(stdout.trim(), 10);
+			return Number.isFinite(parsed) ? parsed : 0;
+		});
+	}
+
+	private getLog(repo: string, branches: ReadonlyArray<string> | null, num: number, includeTags: boolean, includeRemotes: boolean, includeCommitsMentionedByReflogs: boolean, onlyFollowFirstParent: boolean, order: CommitOrdering, remotes: ReadonlyArray<string>, hideRemotes: ReadonlyArray<string>, stashes: ReadonlyArray<GitStash>) {
+		const args = ['-c', 'log.showSignature=false', 'log', '--max-count=' + num, '--format=' + this.gitFormatLog, '--' + order + '-order', ...this.buildLogScopeArgs(branches, includeTags, includeRemotes, includeCommitsMentionedByReflogs, onlyFollowFirstParent, remotes, hideRemotes, stashes)];
 
 		return this.spawnGit(args, repo, (stdout) => {
 			let lines = stdout.split(EOL_REGEX);
@@ -1972,6 +1987,7 @@ interface GitCommitData {
 	head: string | null;
 	tags: string[];
 	moreCommitsAvailable: boolean;
+	totalCommits: number;
 	error: ErrorInfo;
 }
 

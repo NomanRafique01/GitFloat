@@ -87,6 +87,7 @@ type DialogTarget = {
 class Dialog {
 	private elem: HTMLElement | null = null;
 	private target: DialogTarget | null = null;
+	private outsideClickHandler: ((e: MouseEvent) => void) | null = null;
 	private actioned: (() => void) | null = null;
 	private type: DialogType | null = null;
 	private customSelects: { [inputIndex: string]: CustomSelect } = {};
@@ -336,22 +337,91 @@ class Dialog {
 
 		this.type = type;
 		this.target = target;
-		eventOverlay.create('dialogBacking', null, null);
+
+		let badgeElem: HTMLElement | null = null;
+		if (target !== null && target.type !== TargetType.Repo) {
+			badgeElem = <HTMLElement | null>target.elem.closest('.commitBadge');
+			if (badgeElem === null) {
+				const targetIndex = 'index' in target && typeof target.index === 'number'
+					? target.index
+					: (target.elem.dataset.id ? parseInt(target.elem.dataset.id, 10) : NaN);
+				if (Number.isFinite(targetIndex)) {
+					badgeElem = document.querySelector('#commitBadges .commitBadge[data-id="' + targetIndex + '"]');
+				}
+			}
+		}
+
+		const contentElem = document.getElementById('content');
+		const isAnchoredToBadge = badgeElem !== null && contentElem !== null;
+		if (!isAnchoredToBadge) {
+			eventOverlay.create('dialogBacking', null, null);
+		}
 
 		const dialog = document.createElement('div'), dialogContent = document.createElement('div');
-		dialog.className = 'dialog';
+		dialog.className = isAnchoredToBadge ? 'dialog dialog--anchored' : 'dialog';
 		dialogContent.className = 'dialogContent';
 		dialogContent.innerHTML = html + '<br>' + (actionName !== null ? '<div id="dialogAction" class="roundedBtn">' + actionName + '</div>' : '') + '<div id="dialogSecondaryAction" class="roundedBtn">' + secondaryActionName + '</div>';
 		dialog.appendChild(dialogContent);
 		this.elem = dialog;
-		document.body.appendChild(dialog);
 
-		let docHeight = document.body.clientHeight, dialogHeight = dialog.clientHeight + 2;
-		if (type !== DialogType.Form && dialogHeight > 0.8 * docHeight) {
-			dialogContent.style.height = Math.round(0.8 * docHeight - 22) + 'px';
-			dialogHeight = Math.round(0.8 * docHeight);
+		if (isAnchoredToBadge && badgeElem !== null && contentElem !== null) {
+			const branchColour = badgeElem.style.getPropertyValue('--badge-branch-colour').trim();
+			if (branchColour !== '') {
+				dialog.style.setProperty('--dialog-branch-colour', branchColour);
+			}
+			contentElem.appendChild(dialog);
+
+			const contentWidth = contentElem.clientWidth || document.body.clientWidth;
+			const dialogWidth = dialog.offsetWidth;
+			const dialogHeight = dialog.offsetHeight;
+			const badgeLeft = badgeElem.offsetLeft;
+			const badgeTop = badgeElem.offsetTop;
+			const badgeWidth = badgeElem.offsetWidth;
+			const margin = 8;
+			const side = badgeElem.dataset.side === 'left' ? 'left' : 'right';
+
+			let left = side === 'left'
+				? (badgeLeft + badgeWidth - dialogWidth)
+				: badgeLeft;
+			left = Math.max(margin, Math.min(left, contentWidth - dialogWidth - margin));
+
+			const top = Math.max(margin, badgeTop - dialogHeight - 6);
+			dialog.style.left = left + 'px';
+			dialog.style.top = top + 'px';
+
+			const viewElem = document.getElementById('view');
+			if (viewElem !== null) {
+				const viewRect = viewElem.getBoundingClientRect();
+				const dlgRect = dialog.getBoundingClientRect();
+				if (dlgRect.top < viewRect.top + 8) {
+					const delta = dlgRect.top - (viewRect.top + 8);
+					const reduceMotion = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+					viewElem.scrollBy({ top: delta, behavior: reduceMotion ? 'auto' : 'smooth' });
+				}
+			}
+
+			this.outsideClickHandler = (e: MouseEvent) => {
+				if (this.elem === null || e.target === null) return;
+				const t = <Element>e.target;
+				if (t.closest('.dialog') === null && t.closest('.gitRef') === null) {
+					this.close();
+				}
+			};
+			setTimeout(() => {
+				if (this.outsideClickHandler !== null) {
+					document.addEventListener('mousedown', this.outsideClickHandler);
+				}
+			}, 0);
+		} else {
+			document.body.appendChild(dialog);
+			let docHeight = document.body.clientHeight, dialogHeight = dialog.clientHeight + 2;
+			if (type !== DialogType.Form && dialogHeight > 0.8 * docHeight) {
+				dialogContent.style.height = Math.round(0.8 * docHeight - 22) + 'px';
+				dialogHeight = Math.round(0.8 * docHeight);
+			}
+			dialog.style.top = Math.max(Math.round((docHeight - dialogHeight) / 2), 10) + 'px';
 		}
-		dialog.style.top = Math.max(Math.round((docHeight - dialogHeight) / 2), 10) + 'px';
+
 		if (actionName !== null && actioned !== null) {
 			document.getElementById('dialogAction')!.addEventListener('click', actioned);
 			this.actioned = actioned;
@@ -368,6 +438,10 @@ class Dialog {
 	 */
 	public close() {
 		eventOverlay.remove();
+		if (this.outsideClickHandler !== null) {
+			document.removeEventListener('mousedown', this.outsideClickHandler);
+			this.outsideClickHandler = null;
+		}
 		if (this.elem !== null) {
 			this.elem.remove();
 			this.elem = null;

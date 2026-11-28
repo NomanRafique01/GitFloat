@@ -488,6 +488,71 @@
   border-color: var(--popover-branch-colour, var(--color-accent));
 }
 
+/* Global Modern Theme-Matched Scrollbars */
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-track {
+  background: var(--color-ground);
+}
+
+*::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--color-accent) 42%, var(--color-border-strong));
+  border-radius: 999px;
+  border: 2px solid var(--color-ground);
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--color-accent) 75%, var(--color-border-strong));
+}
+
+*::-webkit-scrollbar-thumb:active {
+  background: var(--color-accent);
+}
+
+*::-webkit-scrollbar-corner {
+  background: var(--color-ground);
+}
+
+/* Anchored Tag/Branch Action Dialog (Appears Above Badge, Scrolls With Graph, Matches Branch Colour) */
+.dialog.dialog--anchored {
+  position: absolute;
+  left: auto;
+  transform: none;
+  z-index: 35;
+  width: min(370px, calc(100% - 16px));
+  background-color: var(--color-surface);
+  color: var(--color-ink);
+  border: 1px solid color-mix(in srgb, var(--dialog-branch-colour, var(--color-border-strong)) 55%, var(--color-border-strong));
+  border-top: 2px solid var(--dialog-branch-colour, var(--color-accent));
+  border-radius: 8px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.36);
+}
+
+.dialog .dialogContent {
+  max-width: 100%;
+  width: 100%;
+  overflow-x: hidden;
+  box-sizing: border-box;
+  padding: 12px 14px;
+}
+
+.dialog .dialogContent > table.dialogForm {
+  width: 100%;
+  table-layout: fixed;
+}
+
+.dialog.dialog--anchored #dialogAction {
+  border-color: color-mix(in srgb, var(--dialog-branch-colour, var(--color-accent)) 70%, var(--color-border-strong));
+  background-color: color-mix(in srgb, var(--dialog-branch-colour, var(--color-accent)) 18%, var(--color-surface-raised));
+}
+
+.dialog.dialog--anchored #dialogAction:hover {
+  background-color: color-mix(in srgb, var(--dialog-branch-colour, var(--color-accent)) 28%, var(--color-surface-raised));
+}
+
 @media (prefers-reduced-motion: no-preference) {
   #gg-root .commitBadge {
     transition: background-color 100ms ease, border-color 100ms ease;

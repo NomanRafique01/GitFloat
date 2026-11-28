@@ -171,8 +171,12 @@
 
 	function updateStatusBar(msg) {
 		if (!msg) return;
-		if (statusCommits && Array.isArray(msg.commits)) {
-			statusCommits.textContent = 'Total Commits: ' + msg.commits.length + (msg.moreCommitsAvailable ? '+' : '');
+		if (statusCommits) {
+			if (typeof msg.totalCommits === 'number') {
+				statusCommits.textContent = 'Total Commits: ' + msg.totalCommits;
+			} else if (Array.isArray(msg.commits)) {
+				statusCommits.textContent = 'Total Commits: ' + msg.commits.length;
+			}
 		}
 		if (statusBranchName) {
 			var branchLabel = msg.head || '';
