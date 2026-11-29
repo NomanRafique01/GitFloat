@@ -319,7 +319,7 @@ class Dialog {
 	 * @param action A short name that identifies the action that is running.
 	 */
 	public showActionRunning(action: string) {
-		this.show(DialogType.ActionRunning, '<span class="actionRunning">' + SVG_ICONS.loading + action + ' ...</span>', null, 'Dismiss', null, null, null);
+		this.show(DialogType.ActionRunning, '<span class="actionRunning gg-loading-frame gg-loading-frame--compact">' + SVG_ICONS.loading + '<span>' + action + '...</span></span>', null, 'Dismiss', null, null, null);
 	}
 
 	/**

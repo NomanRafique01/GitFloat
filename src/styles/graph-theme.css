@@ -760,8 +760,28 @@
   background-color: var(--color-accent-tint);
 }
 
+/* Icons: use the branch colour so they are always clearly visible */
 #gg-root .gitRef > svg {
-  fill: var(--color-ground);
+  fill: var(--badge-branch-colour, var(--color-ink));
+  opacity: 0.85;
+}
+
+/* Tag icon — amber */
+#gg-root .gitRef.tag > svg {
+  fill: #f59e0b;
+  opacity: 1;
+}
+[data-theme="light"] #gg-root .gitRef.tag > svg {
+  fill: #b45309;
+}
+
+/* Stash icon — violet */
+#gg-root .gitRef.stash > svg {
+  fill: #a78bfa;
+  opacity: 1;
+}
+[data-theme="light"] #gg-root .gitRef.stash > svg {
+  fill: #6d28d9;
 }
 
 #gg-root .gitRefHeadRemote {
@@ -809,4 +829,142 @@
 #gg-root .cdvControlBtn:hover svg,
 #gg-root .cdvControlBtn.active svg {
   fill: var(--color-accent);
+}
+
+
+/* Modern Theme-Matched Circular Loading Spinner */
+svg.gg-spinner {
+  display: block;
+  fill: none !important;
+  stroke: none;
+  flex-shrink: 0;
+  overflow: visible;
+  animation: loadingIconAnimation 0.85s linear infinite;
+}
+
+svg.gg-spinner .gg-spinner-track {
+  fill: none;
+  stroke: var(--color-ink-muted);
+  stroke-opacity: 0.22;
+  stroke-width: 2.25;
+}
+
+svg.gg-spinner .gg-spinner-arc {
+  fill: none;
+  stroke: var(--color-accent);
+  stroke-opacity: 1;
+  stroke-width: 2.25;
+  stroke-linecap: round;
+  animation: gg-spinner-dash 1.35s ease-in-out infinite;
+}
+
+/* Unified Loading Frame */
+.gg-loading-frame {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: 0.005em;
+  color: var(--color-ink-muted);
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* Main Commit Workspace Centered Loading Frame */
+#gg-root #view:has(#commitTable > #loadingHeader) {
+  display: flex;
+  flex-direction: column;
+}
+
+#gg-root #view:has(#commitTable > #loadingHeader) #content {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+#gg-root #view:has(#commitTable > #loadingHeader) #commitTable {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: 24px;
+  box-sizing: border-box;
+}
+
+#gg-root #commitTable > #loadingHeader.gg-loading-frame {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  min-height: 0;
+  padding: 18px 28px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.32);
+  font-size: 1rem;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  color: var(--color-ink);
+}
+
+#gg-root #commitTable > #loadingHeader.gg-loading-frame svg.gg-spinner {
+  width: 26px !important;
+  height: 26px !important;
+}
+
+#gg-root #footer > #loadingHeader.gg-loading-frame--compact,
+.gg-loading-frame--compact {
+  min-height: 0;
+  padding: 14px 16px;
+  gap: 8px;
+  font-size: 0.8125rem;
+}
+
+#settingsLoading .gg-loading-frame--compact,
+.dialog .actionRunning.gg-loading-frame--compact {
+  display: inline-flex;
+  padding: 0;
+  color: var(--color-ink);
+}
+
+.gg-loading-frame svg.gg-spinner {
+  width: 18px !important;
+  height: 18px !important;
+}
+
+.gg-loading-frame--compact svg.gg-spinner {
+  width: 16px !important;
+  height: 16px !important;
+}
+
+@keyframes gg-spinner-dash {
+  0% {
+    stroke-dasharray: 8 48;
+    stroke-dashoffset: 0;
+  }
+  50% {
+    stroke-dasharray: 34 48;
+    stroke-dashoffset: -12;
+  }
+  100% {
+    stroke-dasharray: 8 48;
+    stroke-dashoffset: -47;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  svg.gg-spinner {
+    animation-duration: 2s;
+  }
+  svg.gg-spinner .gg-spinner-arc {
+    animation: none;
+    stroke-dasharray: 30 48;
+  }
 }

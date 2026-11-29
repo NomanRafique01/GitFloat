@@ -173,16 +173,15 @@ body.vscode-high-contrast .dialog{
 
 .dialog .actionRunning{
 	margin:0 16px;
-	line-height:24px;
+	line-height:20px;
 }
 
 .dialog .actionRunning svg{
-	display:inline-block;
-	width:15px !important;
-	height:20px !important;
-	margin-top:2px;
-	vertical-align:top;
-	animation:loadingIconAnimation 2s linear infinite;
+	display:block;
+	width:16px !important;
+	height:16px !important;
+	flex-shrink:0;
+	animation:loadingIconAnimation 0.85s linear infinite;
 }
 
 .dialogContextMenu{

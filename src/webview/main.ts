@@ -647,7 +647,7 @@ class GitGraphView {
 
 		this.renderRefreshButton();
 		if (this.commits.length === 0) {
-			this.tableElem.innerHTML = '<h2 id="loadingHeader">' + SVG_ICONS.loading + 'Loading ...</h2>';
+			this.tableElem.innerHTML = '<div id="loadingHeader" class="gg-loading-frame">' + SVG_ICONS.loading + '<span>Loading...</span></div>';
 		}
 
 		if (skipRepoInfo) {
@@ -1800,7 +1800,7 @@ class GitGraphView {
 	}
 
 	private loadMoreCommits() {
-		this.footerElem.innerHTML = '<h2 id="loadingHeader">' + SVG_ICONS.loading + 'Loading ...</h2>';
+		this.footerElem.innerHTML = '<div id="loadingHeader" class="gg-loading-frame gg-loading-frame--compact">' + SVG_ICONS.loading + '<span>Loading...</span></div>';
 		this.maxCommits += this.config.loadMoreCommits;
 		this.saveState();
 		this.requestLoadRepoInfoAndCommits(false, true);
@@ -2686,7 +2686,7 @@ class GitGraphView {
 		elem.style.setProperty('--cdv-branch-colour', cdvBranchColour);
 
 		if (expandedCommit.loading) {
-			html += '<div id="cdvLoading">' + SVG_ICONS.loading + ' Loading ' + (expandedCommit.compareWithHash === null ? expandedCommit.commitHash !== UNCOMMITTED ? 'Commit Details' : 'Uncommitted Changes' : 'Commit Comparison') + ' ...</div>';
+			html += '<div id="cdvLoading" class="gg-loading-frame gg-loading-frame--compact">' + SVG_ICONS.loading + '<span>Loading ' + (expandedCommit.compareWithHash === null ? expandedCommit.commitHash !== UNCOMMITTED ? 'Commit Details' : 'Uncommitted Changes' : 'Commit Comparison') + '...</span></div>';
 		} else {
 			html += '<div id="cdvSummary">';
 			if (expandedCommit.compareWithHash === null) {
@@ -2753,7 +2753,6 @@ class GitGraphView {
 			html += '</div><div id="cdvFiles">' + generateFileViewHtml(expandedCommit.fileTree!, expandedCommit.fileChanges!, expandedCommit.lastViewedFile, expandedCommit.contextMenuOpen.fileView, this.getFileViewType(), commitOrder.to === UNCOMMITTED) + '</div><div id="cdvDivider"></div>';
 		}
 		html += '</div><div id="cdvControls"><div id="cdvClose" class="cdvControlBtn" title="Close">' + SVG_ICONS.close + '</div>' +
-			(!expandedCommit.loading ? '<div id="cdvFileViewTypeTree" class="cdvControlBtn cdvFileViewTypeBtn" title="File Tree View">' + SVG_ICONS.fileTree + '</div><div id="cdvFileViewTypeList" class="cdvControlBtn cdvFileViewTypeBtn" title="File List View">' + SVG_ICONS.fileList + '</div>' : '') +
 			'</div>';
 
 		elem.innerHTML = isDocked ? html : '<td><div class="cdvHeightResize"></div>' + html + '</td>';
@@ -2804,7 +2803,6 @@ class GitGraphView {
 
 		if (!expandedCommit.loading) {
 			this.makeCdvFileViewInteractive();
-			this.renderCdvFileViewTypeBtns();
 			this.makeCdvDividerDraggable();
 
 			observeElemScroll('cdvSummary', expandedCommit.scrollTop.summary, (scrollTop) => {
@@ -2824,14 +2822,6 @@ class GitGraphView {
 					contextMenu.close();
 				}
 			}, () => this.saveState());
-
-			document.getElementById('cdvFileViewTypeTree')!.addEventListener('click', () => {
-				this.changeFileViewType(GG.FileViewType.Tree);
-			});
-
-			document.getElementById('cdvFileViewTypeList')!.addEventListener('click', () => {
-				this.changeFileViewType(GG.FileViewType.List);
-			});
 		}
 	}
 
@@ -2964,21 +2954,7 @@ class GitGraphView {
 			: this.gitRepos[this.currentRepo].fileViewType;
 	}
 
-	private setFileViewType(type: GG.FileViewType) {
-		this.gitRepos[this.currentRepo].fileViewType = type;
-		this.saveRepoState();
-	}
 
-	private changeFileViewType(type: GG.FileViewType) {
-		const expandedCommit = this.expandedCommit, filesElem = document.getElementById('cdvFiles');
-		if (expandedCommit === null || expandedCommit.fileTree === null || expandedCommit.fileChanges === null || filesElem === null) return;
-		GitGraphView.closeCdvContextMenuIfOpen(expandedCommit);
-		this.setFileViewType(type);
-		const commitOrder = this.getCommitOrder(expandedCommit.commitHash, expandedCommit.compareWithHash === null ? expandedCommit.commitHash : expandedCommit.compareWithHash);
-		filesElem.innerHTML = generateFileViewHtml(expandedCommit.fileTree, expandedCommit.fileChanges, expandedCommit.lastViewedFile, expandedCommit.contextMenuOpen.fileView, type, commitOrder.to === UNCOMMITTED);
-		this.makeCdvFileViewInteractive();
-		this.renderCdvFileViewTypeBtns();
-	}
 
 	private makeCdvFileViewInteractive() {
 		const getFileElemOfEventTarget = (target: EventTarget) => <HTMLElement>(<Element>target).closest('.fileTreeFileRecord');
@@ -3213,15 +3189,6 @@ class GitGraphView {
 		});
 	}
 
-	private renderCdvFileViewTypeBtns() {
-		if (this.expandedCommit === null) return;
-		let treeBtnElem = document.getElementById('cdvFileViewTypeTree'), listBtnElem = document.getElementById('cdvFileViewTypeList');
-		if (treeBtnElem === null || listBtnElem === null) return;
-
-		let listView = this.getFileViewType() === GG.FileViewType.List;
-		alterClass(treeBtnElem, CLASS_ACTIVE, !listView);
-		alterClass(listBtnElem, CLASS_ACTIVE, listView);
-	}
 
 	private renderCdvExternalDiffBtn() {
 		if (this.expandedCommit === null) return;

@@ -490,22 +490,17 @@ code{
 #cdvLoading{
 	left:0;
 	right:0;
-	padding:10px;
+	padding:16px;
 	-webkit-user-select:none;
 	user-select:none;
 	text-align:center;
-	line-height:24px;
 	text-overflow:ellipsis;
 }
 #cdvLoading svg{
-	display:inline-block;
-	width:15px !important;
-	height:20px !important;
-	margin-top:2px;
-	margin-right:8px;
-	vertical-align:top;
-	fill:var(--vscode-editor-foreground);
-	animation:loadingIconAnimation 2s linear infinite;
+	width:16px !important;
+	height:16px !important;
+	flex-shrink:0;
+	animation:loadingIconAnimation 0.85s linear infinite;
 }
 
 .cdvHeightResize{
@@ -756,22 +751,27 @@ body.tagLabelsRightAligned .gitRef.tag{
 /* Loader */
 
 #loadingHeader{
+	display:flex;
+	align-items:center;
+	justify-content:center;
+	gap:10px;
+	margin:0;
+	padding:48px 20px;
 	text-align:center;
-	line-height:32px;
+	font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+	font-size:13.5px;
+	font-weight:500;
+	line-height:20px;
 }
 #loadingHeader svg{
-	display:inline;
-	fill:var(--vscode-editor-foreground);
-	margin-right:10px;
-	vertical-align:top;
-	animation:loadingIconAnimation 2s linear infinite;
+	display:block;
+	width:18px !important;
+	height:18px !important;
+	flex-shrink:0;
+	animation:loadingIconAnimation 0.85s linear infinite;
 }
 @keyframes loadingIconAnimation{
-	0%{ transform:rotate(0deg); opacity:0.7; }
-	25%{ opacity:1; }
-	50%{ opacity:0.7; }
-	75%{ opacity:1; }
-	100%{ transform:rotate(360deg); opacity:0.7; }
+	to{ transform:rotate(360deg); }
 }
 
 
@@ -875,11 +875,16 @@ body.tagLabelsRightAligned .gitRef.tag{
 	height:16px !important;
 }
 #refreshBtn.refreshing svg{
-	left:3.25px;
+	left:2px;
 	top:2px;
-	width:13.5px !important;
-	height:18px !important;
-	animation:loadingIconAnimation 2s linear infinite;
+	width:16px !important;
+	height:16px !important;
+	fill:none;
+	opacity:1;
+	stroke:var(--vscode-editor-foreground);
+	stroke-opacity:1;
+	stroke-width:2.25;
+	animation:loadingIconAnimation 0.85s linear infinite;
 }
 
 #controls.fetchSupported{
