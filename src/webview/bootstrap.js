@@ -59,7 +59,7 @@
 	/* ---- VS Code theme variables, inline on <html> (getVSCodeStyle reads inline styles) ---- */
 	// Values from the VS Code Dark+ theme.
 	var VSCODE_VARS = {
-		'--vscode-font-family': '-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif',
+		'--vscode-font-family': '-apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif',
 		'--vscode-font-size': '13px',
 		'--vscode-editor-font-family': 'Consolas, Courier New, monospace',
 		'--vscode-editor-font-size': '14px',

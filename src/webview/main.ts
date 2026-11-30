@@ -1,3 +1,8 @@
+function isOverlayMode(): boolean {
+	return document.documentElement.dataset.mode === 'overlay' ||
+		new URLSearchParams(window.location.search).get('mode') === 'overlay';
+}
+
 class GitGraphView {
 	private gitRepos: GG.GitRepoSet;
 	private gitBranches: ReadonlyArray<string> = [];
@@ -354,7 +359,7 @@ class GitGraphView {
 		for (i = 0; i < this.commits.length; i++) {
 			commit = this.commits[i];
 			this.commitLookup[commit.hash] = i;
-			if (this.expandedCommit !== null) {
+			if (!isOverlayMode() && this.expandedCommit !== null) {
 				if (this.expandedCommit.commitHash === commit.hash) {
 					expandedCommitVisible = true;
 				} else if (this.expandedCommit.compareWithHash === commit.hash) {
@@ -702,7 +707,7 @@ class GitGraphView {
 
 	public saveState() {
 		let expandedCommit;
-		if (this.expandedCommit !== null) {
+		if (!isOverlayMode() && this.expandedCommit !== null) {
 			expandedCommit = Object.assign({}, this.expandedCommit);
 			expandedCommit.commitElem = null;
 			expandedCommit.compareWithElem = null;
@@ -797,8 +802,9 @@ class GitGraphView {
 		this.config.graph.grid.expandY = expandedCommitElem !== null
 			? expandedCommitElem.getBoundingClientRect().height
 			: cdvHeight;
-		this.config.graph.grid.y = this.commits.length > 0 && this.tableElem.children.length > 0
-			? (this.tableElem.children[0].clientHeight - (expandedCommit !== null ? cdvHeight : 0)) / this.commits.length
+		const tableHeight = this.tableElem.children.length > 0 ? this.tableElem.children[0].clientHeight : 0;
+		this.config.graph.grid.y = this.commits.length > 0 && tableHeight > 0
+			? (tableHeight - (expandedCommit !== null ? cdvHeight : 0)) / this.commits.length
 			: 24;
 		this.config.graph.grid.offsetY = this.config.graph.grid.y / 2;
 
@@ -840,7 +846,8 @@ class GitGraphView {
 		const placedBadges = computeBadgeLayout({
 			workspaceWidth: this.graph.getWorkspaceWidth(),
 			centerX: this.graph.getCenterX(),
-			nodes
+			nodes,
+			lockSide: isOverlayMode()
 		});
 		this.graph.renderBadgeStems(placedBadges);
 		this.badgesElem.style.height = this.graph.getHeight(expandedCommit) + 'px';
@@ -925,7 +932,7 @@ class GitGraphView {
 			});
 		}
 
-		if (this.expandedCommit !== null) {
+		if (!isOverlayMode() && this.expandedCommit !== null) {
 			const expandedCommit = this.expandedCommit, elems = getCommitElems();
 			const commitElem = findCommitElemWithId(elems, this.getCommitId(expandedCommit.commitHash));
 			const compareWithElem = expandedCommit.compareWithHash !== null ? findCommitElemWithId(elems, this.getCommitId(expandedCommit.compareWithHash)) : null;
@@ -2082,6 +2089,7 @@ class GitGraphView {
 
 		// Badge Click Handler -> Open / update compact commit-details popover
 		this.badgesElem.addEventListener('click', (e: MouseEvent) => {
+			if (isOverlayMode() && (document.documentElement.dataset.graphActive === 'false' || document.documentElement.dataset.dragGraph === 'true')) return;
 			if (e.target === null) return;
 			const eventTarget = <Element>e.target;
 			if (isUrlElem(eventTarget)) return;
@@ -2111,7 +2119,7 @@ class GitGraphView {
 				}
 			}
 
-			if (this.expandedCommit !== null) {
+			if (!isOverlayMode() && this.expandedCommit !== null) {
 				this.closeCommitDetails(true);
 			}
 
@@ -2154,7 +2162,7 @@ class GitGraphView {
 
 		// Register Double Click Event Handler (works for both table rows and badges)
 		contentElem.addEventListener('dblclick', (e: MouseEvent) => {
-			if (e.target === null) return;
+			if (isOverlayMode() || e.target === null) return;
 			const eventTarget = <Element>e.target;
 			if (isUrlElem(eventTarget)) return;
 			let eventElem: HTMLElement | null;
@@ -2192,6 +2200,10 @@ class GitGraphView {
 
 		// Register ContextMenu Event Handler (works for both table rows and badges)
 		contentElem.addEventListener('contextmenu', (e: Event) => {
+			if (isOverlayMode()) {
+				handledEvent(e);
+				return;
+			}
 			if (e.target === null) return;
 			const eventTarget = <Element>e.target;
 			if (isUrlElem(eventTarget)) return;
@@ -2600,7 +2612,7 @@ class GitGraphView {
 		const compareWithCommit = this.getCommitOfElem(compareWithElem);
 
 		if (commit !== null && compareWithCommit !== null) {
-			if (this.expandedCommit !== null) {
+			if (!isOverlayMode() && this.expandedCommit !== null) {
 				if (this.expandedCommit.commitHash !== commit.hash) {
 					this.closeCommitDetails(false);
 				} else if (this.expandedCommit.compareWithHash !== compareWithCommit.hash) {

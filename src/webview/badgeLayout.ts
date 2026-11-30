@@ -39,6 +39,7 @@ interface BadgeLayoutOptions {
 	readonly badgeGapY?: number;
 	readonly minBadgeWidth?: number;
 	readonly maxBadgeWidth?: number;
+	readonly lockSide?: boolean;
 }
 
 interface RectBox {
@@ -136,12 +137,14 @@ function computeBadgeLayout(options: BadgeLayoutOptions): PlacedBadge[] {
 		const rightAvail = Math.floor(workspaceWidth - edgeMargin - (bounds.maxX + stemGap));
 
 		// Narrow-viewport fallback only if the assigned side cannot fit even a minimal badge
-		if (side === -1 && leftAvail < minBadgeWidth && rightAvail >= minBadgeWidth) {
-			side = 1;
-			isFallbackSingleSide = true;
-		} else if (side === 1 && rightAvail < minBadgeWidth && leftAvail >= minBadgeWidth) {
-			side = -1;
-			isFallbackSingleSide = true;
+		if (!options.lockSide) {
+			if (side === -1 && leftAvail < minBadgeWidth && rightAvail >= minBadgeWidth) {
+				side = 1;
+				isFallbackSingleSide = true;
+			} else if (side === 1 && rightAvail < minBadgeWidth && leftAvail >= minBadgeWidth) {
+				side = -1;
+				isFallbackSingleSide = true;
+			}
 		}
 
 		const sideAvail = side === -1 ? leftAvail : rightAvail;

@@ -260,9 +260,15 @@ class Vertex {
 		return { x: this.x, y: this.id };
 	}
 
-	public getNextPoint(preferredSide: number = 0): Point {
+	public getNextPoint(preferredSide: number = 0, sideConstraint: -1 | 0 | 1 = 0): Point {
 		if (preferredSide === 0) {
 			if (!this.connections.has(0)) return { x: 0, y: this.id };
+			if (sideConstraint !== 0) {
+				const step = sideConstraint > 0 ? 1 : -1;
+				for (let lane = step; ; lane += step) {
+					if (!this.connections.has(lane)) return { x: lane, y: this.id };
+				}
+			}
 			for (let dist = 1; ; dist++) {
 				if (!this.connections.has(dist)) return { x: dist, y: this.id };
 				if (!this.connections.has(-dist)) return { x: -dist, y: this.id };
@@ -510,6 +516,7 @@ class Graph {
 	public getCommitNodeLayouts(commits: ReadonlyArray<GG.GitCommit>, estimateWidth: (commit: GG.GitCommit, index: number) => number): CommitNodeLayout[] {
 		const layouts: CommitNodeLayout[] = [];
 		const expandIndex = this.expandedCommitIndex;
+		const singleSideRight = this.isSingleSideRight();
 		let trunkToggle = 0;
 
 		for (let i = 0; i < this.vertices.length && i < commits.length; i++) {
@@ -521,7 +528,9 @@ class Graph {
 			const range = v.getMinMaxX();
 			const branchSide = branch.getSide();
 			let side: BadgeSide;
-			if (branchSide !== 0) {
+			if (singleSideRight) {
+				side = 1;
+			} else if (branchSide !== 0) {
 				side = branchSide;
 			} else {
 				side = (trunkToggle % 2 === 0 ? -1 : 1);
@@ -848,8 +857,19 @@ class Graph {
 
 	/* Graph Layout Methods */
 
+	private isSingleSideRight(): boolean {
+		if (typeof document !== 'undefined' && document.documentElement && document.documentElement.dataset && document.documentElement.dataset.mode === 'overlay') {
+			return true;
+		}
+		if (typeof window !== 'undefined' && window.location && typeof window.location.search === 'string') {
+			return new URLSearchParams(window.location.search).get('mode') === 'overlay';
+		}
+		return false;
+	}
+
 	private resolveBranchSide(startAt: number, consumeNextSide: boolean): BranchSide {
 		if (this.branches.length === 0) return 0;
+		if (this.isSingleSideRight()) return 1;
 
 		const startVertex = this.vertices[startAt];
 		const startBranch = startVertex.getBranch();
@@ -884,10 +904,11 @@ class Graph {
 	private determinePath(startAt: number) {
 		let i = startAt;
 		let vertex = this.vertices[i], parentVertex = this.vertices[i].getNextParent(), curVertex;
+		const sideConstraint: -1 | 0 | 1 = this.isSingleSideRight() ? 1 : 0;
 		const isFirstBranch = this.branches.length === 0;
 		const isMergeBetweenBranches = parentVertex !== null && parentVertex.id !== NULL_VERTEX_ID && vertex.isMerge() && !vertex.isNotOnBranch() && !parentVertex.isNotOnBranch();
 		const side = this.resolveBranchSide(startAt, !isMergeBetweenBranches);
-		let lastPoint = vertex.isNotOnBranch() ? vertex.getNextPoint(isFirstBranch ? 0 : side) : vertex.getPoint(), curPoint;
+		let lastPoint = vertex.isNotOnBranch() ? vertex.getNextPoint(isFirstBranch ? 0 : side, sideConstraint) : vertex.getPoint(), curPoint;
 
 		if (isMergeBetweenBranches && parentVertex !== null) {
 			// Branch is a merge between two vertices already on branches
@@ -903,7 +924,7 @@ class Graph {
 				if (curPoint !== null) {
 					foundPointToParent = true; // Parent was found
 				} else {
-					curPoint = curVertex.getNextPoint(mergeSide); // Parent couldn't be found, choose the next available point for the vertex
+					curPoint = curVertex.getNextPoint(mergeSide, sideConstraint); // Parent couldn't be found, choose the next available point for the vertex
 				}
 				parentBranch.addLine(lastPoint, curPoint, vertex.getIsCommitted(), !foundPointToParent && curVertex !== parentVertex ? Math.abs(lastPoint.x) < Math.abs(curPoint.x) : true);
 				curVertex.registerUnavailablePoint(curPoint.x, parentVertex, parentBranch);
@@ -921,7 +942,7 @@ class Graph {
 			vertex.registerUnavailablePoint(lastPoint.x, vertex, branch);
 			for (i = startAt + 1; i < this.vertices.length; i++) {
 				curVertex = this.vertices[i];
-				curPoint = parentVertex === curVertex && !parentVertex.isNotOnBranch() ? curVertex.getPoint() : curVertex.getNextPoint(side);
+				curPoint = parentVertex === curVertex && !parentVertex.isNotOnBranch() ? curVertex.getPoint() : curVertex.getNextPoint(side, sideConstraint);
 				branch.addLine(lastPoint, curPoint, vertex.getIsCommitted(), Math.abs(lastPoint.x) < Math.abs(curPoint.x));
 				curVertex.registerUnavailablePoint(curPoint.x, parentVertex, branch);
 				lastPoint = curPoint;
@@ -963,6 +984,9 @@ class Graph {
 	/* Vertex Info */
 
 	private vertexOver(event: MouseEvent) {
+		if (this.isSingleSideRight() && typeof document !== 'undefined' && document.documentElement && document.documentElement.dataset && document.documentElement.dataset.graphActive === 'false') {
+			return;
+		}
 		if (event.target === null) return;
 		this.closeTooltip();
 

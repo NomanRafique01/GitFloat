@@ -25,6 +25,8 @@ contextBridge.exposeInMainWorld('gitfloat', {
   openTerminal: () => ipcRenderer.invoke('shell:open-terminal'),
   copyText: (text) => ipcRenderer.invoke('clipboard:write', text),
   setWindowTheme: (theme) => ipcRenderer.send('window:set-theme', theme),
+  toggleOverlay: (enabled) => ipcRenderer.invoke('window:toggle-overlay', enabled),
+  setOverlayClickThrough: (ignore) => ipcRenderer.send('overlay:set-ignore-mouse', ignore),
   getGGState: () => ipcRenderer.sendSync('gg:initial-state'),
   sendGGRequest: (msg) => ipcRenderer.invoke('gg:request', msg),
   setWebviewState: (state) => ipcRenderer.invoke('gg:request', { command: '__setState', state }),
