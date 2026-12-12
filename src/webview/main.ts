@@ -864,7 +864,6 @@ class GitGraphView {
 			const commit = this.commits[b.index];
 			const branchLabels = getBranchLabels(commit.heads, commit.remotes);
 			let refBranches = '', refTags = '', j: number, k: number, refName: string, remoteName: string, refActive: boolean, refHtml: string;
-			let branchCheckedOutAtCommit: string | null = null;
 
 			for (j = 0; j < branchLabels.heads.length; j++) {
 				refName = escapeHtml(branchLabels.heads[j].name);
@@ -876,7 +875,6 @@ class GitGraphView {
 				}
 				refHtml += '</span>';
 				refBranches = refActive ? refHtml + refBranches : refBranches + refHtml;
-				if (refActive) branchCheckedOutAtCommit = this.gitBranchHead;
 			}
 			for (j = 0; j < branchLabels.remotes.length; j++) {
 				refName = escapeHtml(branchLabels.remotes[j].name);
@@ -892,10 +890,7 @@ class GitGraphView {
 			}
 
 			const commitDot = commit.hash === this.commitHead
-				? '<span class="commitHeadDot" title="' + (branchCheckedOutAtCommit !== null
-					? 'The branch ' + escapeHtml('"' + branchCheckedOutAtCommit + '"') + ' is currently checked out at this commit'
-					: 'This commit is currently checked out'
-				) + '."></span>'
+				? '<span class="commitHeadDot"></span>'
 				: '';
 
 			const sideStr = b.side === -1 ? 'left' : 'right';
@@ -909,7 +904,7 @@ class GitGraphView {
 				(commit.hash === currentHash ? ' current' : '') +
 				(mutedCommits[b.index] ? ' mute' : '') +
 				(isSelected ? ' is-selected' : '') +
-				'" data-id="' + b.index + '" data-side="' + sideStr + '" style="left:' + b.x.toFixed(1) + 'px;top:' + b.y.toFixed(1) + 'px;width:' + b.width.toFixed(1) + 'px;height:' + b.height + 'px;--badge-branch-colour:' + b.colour + ';" title="' + escapeHtml(commit.message) + '">' +
+				'" data-id="' + b.index + '" data-side="' + sideStr + '" style="left:' + b.x.toFixed(1) + 'px;top:' + b.y.toFixed(1) + 'px;width:' + b.width.toFixed(1) + 'px;height:' + b.height + 'px;--badge-branch-colour:' + b.colour + ';" aria-label="' + escapeHtml(commit.message) + '">' +
 				innerHtml +
 				'</button>';
 		}
