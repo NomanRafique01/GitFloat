@@ -199,18 +199,20 @@
   min-height: 44px;
 }
 
-/* Ultra-wide & Tablet Responsive Safety */
-@media (max-width: 768px) {
+/* Content-fit safety for compact app/workspace containers. */
+@container app (max-width: 48rem) {
   .topbar {
-    padding: 0 12px;
+    padding: 0 var(--space-xs);
   }
+}
 
+@container workspace (max-width: 48rem) {
   #gg-root #controls {
-    padding: 8px 12px;
-    gap: 8px;
+    padding: var(--space-xs) var(--space-sm);
+    gap: var(--space-xs);
   }
 
   .statusbar {
-    padding: 0 12px;
+    padding: 0 var(--space-sm);
   }
 }

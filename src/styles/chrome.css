@@ -26,6 +26,8 @@ a:focus-visible {
 
 /* ─── App Shell Grid ─────────────────────────────────────────────────────── */
 .app-shell {
+  container-type: inline-size;
+  container-name: app;
   display: grid;
   grid-template-rows: var(--topbar-height) minmax(0, 1fr);
   width: 100%;
@@ -272,6 +274,8 @@ a:focus-visible {
 
 /* ─── Workspace Grid (Sidebar + Main Content) ────────────────────────────── */
 .workspace {
+  container-type: inline-size;
+  container-name: workspace;
   display: grid;
   grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
   min-width: 0;
@@ -509,19 +513,19 @@ a:focus-visible {
   font-size: 0.75rem;
 }
 
-/* ─── Responsive Collapse (< 1100px: Icon Rail) ──────────────────────────── */
-@media (max-width: 1100px) {
-  :root {
-    --sidebar-width: 64px;
+/* ─── Content-fit Collapse (labelled rail no longer fits beside the graph) ── */
+@container app (max-width: 60rem) {
+  .workspace {
+    --sidebar-width: 4rem;
   }
 
   .sidebar-nav {
-    padding: 12px 8px;
+    padding: 0.75rem 0.5rem;
     align-items: center;
   }
 
   .sidebar-actions {
-    padding: 8px;
+    padding: 0.5rem;
   }
 
   .sidebar-action {
@@ -537,7 +541,7 @@ a:focus-visible {
 
   .sidebar-nav-item {
     justify-content: center;
-    padding: 10px;
+    padding: 0.625rem;
   }
 
   .sidebar-nav-label,
@@ -548,7 +552,7 @@ a:focus-visible {
 
   .sidebar-meta {
     align-items: center;
-    padding: 10px 6px;
+    padding: 0.625rem 0.375rem;
   }
 
   .system-status {
