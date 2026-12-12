@@ -880,9 +880,12 @@ svg.gg-spinner .gg-spinner-arc {
 }
 
 /* Main Commit Workspace Centered Loading Frame */
-#gg-root #view:has(#commitTable > #loadingHeader) {
+#gg-root #view:has(#commitTable > #loadingHeader) #graph-scroll {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
 }
 
 #gg-root #view:has(#commitTable > #loadingHeader) #content {
@@ -890,6 +893,7 @@ svg.gg-spinner .gg-spinner-arc {
   display: flex;
   flex-direction: column;
   min-height: 0;
+  overflow: hidden;
 }
 
 #gg-root #view:has(#commitTable > #loadingHeader) #commitTable {
@@ -898,7 +902,9 @@ svg.gg-spinner .gg-spinner-arc {
   align-items: center;
   justify-content: center;
   width: 100%;
-  padding: 24px;
+  height: 100%;
+  margin: 0;
+  padding: 0;
   box-sizing: border-box;
 }
 
@@ -917,6 +923,10 @@ svg.gg-spinner .gg-spinner-arc {
   font-weight: 500;
   letter-spacing: -0.005em;
   color: var(--color-ink);
+}
+
+[data-theme="light"] #gg-root #commitTable > #loadingHeader.gg-loading-frame {
+  box-shadow: none;
 }
 
 #gg-root #commitTable > #loadingHeader.gg-loading-frame svg.gg-spinner {
