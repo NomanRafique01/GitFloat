@@ -24,9 +24,25 @@ contextBridge.exposeInMainWorld('gitfloat', {
   openExternalUrl: (url) => ipcRenderer.invoke('shell:open-external', url),
   openTerminal: () => ipcRenderer.invoke('shell:open-terminal'),
   copyText: (text) => ipcRenderer.invoke('clipboard:write', text),
+  minimize: () => ipcRenderer.invoke('window:minimize'),
+  toggleMaximize: () => ipcRenderer.invoke('window:toggle-maximize'),
+  close: () => ipcRenderer.invoke('window:close'),
+  onMaximizedChanged(callback) {
+    if (typeof callback !== 'function') return () => {};
+    const listener = (_event, maximized) => callback(Boolean(maximized));
+    ipcRenderer.on('window:maximized-changed', listener);
+    return () => ipcRenderer.removeListener('window:maximized-changed', listener);
+  },
   setWindowTheme: (theme) => ipcRenderer.send('window:set-theme', theme),
   toggleOverlay: (enabled) => ipcRenderer.invoke('window:toggle-overlay', enabled),
   setOverlayClickThrough: (ignore) => ipcRenderer.send('overlay:set-ignore-mouse', ignore),
+  setOverlayWheelCapture: (enabled) => ipcRenderer.send('overlay:set-wheel-capture', enabled),
+  onOverlayWheel(callback) {
+    if (typeof callback !== 'function') return () => {};
+    const listener = (_event, delta) => callback(delta);
+    ipcRenderer.on('overlay:wheel', listener);
+    return () => ipcRenderer.removeListener('overlay:wheel', listener);
+  },
   getGGState: () => ipcRenderer.sendSync('gg:initial-state'),
   sendGGRequest: (msg) => ipcRenderer.invoke('gg:request', msg),
   setWebviewState: (state) => ipcRenderer.invoke('gg:request', { command: '__setState', state }),

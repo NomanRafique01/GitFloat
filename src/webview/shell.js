@@ -113,6 +113,48 @@
 		}
 	}
 
+	function initWindowControls() {
+		var topbar = document.querySelector('.topbar');
+		var minimizeButton = document.getElementById('window-minimize');
+		var maximizeButton = document.getElementById('window-maximize');
+		var closeButton = document.getElementById('window-close');
+		var maximizeIcon = maximizeButton && maximizeButton.querySelector('.window-maximize-icon');
+		var restoreIcon = maximizeButton && maximizeButton.querySelector('.window-restore-icon');
+
+		if (minimizeButton) {
+			minimizeButton.addEventListener('click', function () {
+				if (window.gitfloat && typeof window.gitfloat.minimize === 'function') window.gitfloat.minimize();
+			});
+		}
+		if (maximizeButton) {
+			maximizeButton.addEventListener('click', function () {
+				if (window.gitfloat && typeof window.gitfloat.toggleMaximize === 'function') window.gitfloat.toggleMaximize();
+			});
+		}
+		if (closeButton) {
+			closeButton.addEventListener('click', function () {
+				if (window.gitfloat && typeof window.gitfloat.close === 'function') window.gitfloat.close();
+			});
+		}
+
+		if (window.gitfloat && typeof window.gitfloat.onMaximizedChanged === 'function') {
+			window.gitfloat.onMaximizedChanged(function (isMaximized) {
+				if (!maximizeButton) return;
+				if (maximizeIcon) maximizeIcon.hidden = isMaximized;
+				if (restoreIcon) restoreIcon.hidden = !isMaximized;
+				maximizeButton.setAttribute('aria-label', isMaximized ? 'Restore' : 'Maximize');
+				maximizeButton.title = isMaximized ? 'Restore' : 'Maximize';
+			});
+		}
+
+		if (topbar) {
+			topbar.addEventListener('dblclick', function (event) {
+				if (event.target.closest && event.target.closest('button, a, input, select, textarea, [role="button"]')) return;
+				if (window.gitfloat && typeof window.gitfloat.toggleMaximize === 'function') window.gitfloat.toggleMaximize();
+			});
+		}
+	}
+
 	function initSidebarNav() {
 		var items = document.querySelectorAll('.sidebar-nav-item');
 		items.forEach(function (item) {
@@ -225,6 +267,7 @@
 		var graphEnabled = true;
 		var dragGraphEnabled = false;
 		var lastIgnored = false;
+		var lastWheelCapture = false;
 		var isDraggingControls = false;
 		var isDraggingGraph = false;
 		var graphHookX = null;
@@ -314,6 +357,14 @@
 			}
 		}
 
+		function setWheelCapture(enabled) {
+			if (lastWheelCapture === enabled) return;
+			lastWheelCapture = enabled;
+			if (window.gitfloat && typeof window.gitfloat.setOverlayWheelCapture === 'function') {
+				window.gitfloat.setOverlayWheelCapture(enabled);
+			}
+		}
+
 		function updateGraphModeUi() {
 			document.documentElement.dataset.graphActive = graphEnabled ? 'true' : 'false';
 			if (passthroughBtn) {
@@ -321,6 +372,7 @@
 				passthroughBtn.classList.toggle('is-active', graphEnabled);
 			}
 			if (graphEnabled) {
+				setWheelCapture(false);
 				setIgnored(false);
 			} else {
 				var closeBtn = document.getElementById('commitBadgeDetailsClose');
@@ -467,7 +519,42 @@
 			graphObserver.observe(commitGraphEl, { childList: true, subtree: true, attributes: true, attributeFilter: ['width'] });
 		}
 
+		var cachedBadgeBoxes = [];
+		var badgeCacheDirty = true;
+
+		function rebuildBadgeCache() {
+			badgeCacheDirty = false;
+			cachedBadgeBoxes = [];
+			var badgesRoot = document.getElementById('commitBadges');
+			if (!badgesRoot) return;
+			var nodes = badgesRoot.getElementsByClassName('commitBadge');
+			for (var i = 0; i < nodes.length; i++) {
+				var el = nodes[i];
+				var left = el.offsetLeft;
+				var top = el.offsetTop;
+				var w = el.offsetWidth;
+				var h = el.offsetHeight;
+				if (w > 0 && h > 0) {
+					cachedBadgeBoxes.push({
+						left: left,
+						top: top,
+						right: left + w,
+						bottom: top + h
+					});
+				}
+			}
+		}
+
+		var commitBadgesEl = document.getElementById('commitBadges');
+		if (commitBadgesEl && typeof MutationObserver === 'function') {
+			var badgesObserver = new MutationObserver(function () {
+				badgeCacheDirty = true;
+			});
+			badgesObserver.observe(commitBadgesEl, { childList: true, subtree: true });
+		}
+
 		window.addEventListener('resize', function () {
+			badgeCacheDirty = true;
 			if (controls && controls.style.left) {
 				var rect = controls.getBoundingClientRect();
 				applyControlsPosition(rect.left, rect.top);
@@ -477,17 +564,80 @@
 			}
 		});
 
+		function isPointInRect(x, y, rect, padX) {
+			var px = padX || 0;
+			return x >= rect.left - px && x <= rect.right + px && y >= rect.top && y <= rect.bottom;
+		}
+
+		function isOverBadge(x, y) {
+			var content = document.getElementById('content');
+			if (!content) return false;
+			if (badgeCacheDirty) rebuildBadgeCache();
+			if (cachedBadgeBoxes.length === 0) return false;
+			var contentRect = content.getBoundingClientRect();
+			var localX = x - contentRect.left;
+			var localY = y - contentRect.top;
+			for (var i = 0; i < cachedBadgeBoxes.length; i++) {
+				var b = cachedBadgeBoxes[i];
+				if (localX >= b.left && localX <= b.right && localY >= b.top && localY <= b.bottom) {
+					return true;
+				}
+			}
+			return false;
+		}
+
+		function isOverGraphOrBadges(x, y) {
+			var view = document.getElementById('graph-scroll');
+			if (!view) return false;
+			var viewRect = view.getBoundingClientRect();
+			if (!isPointInRect(x, y, viewRect, 0)) return false;
+			var graphGroup = document.querySelector('#commitGraph svg > g[mask]');
+			if (graphGroup) {
+				var graphRect = graphGroup.getBoundingClientRect();
+				if (graphRect.width > 0 && graphRect.height > 0 && isPointInRect(x, y, graphRect, 10)) {
+					return true;
+				}
+			}
+			return isOverBadge(x, y);
+		}
+
+		var wheelHitRaf = 0;
+		var pendingMouseX = 0;
+		var pendingMouseY = 0;
+
 		window.addEventListener('mousemove', function (e) {
 			if (graphEnabled || dragGraphEnabled || isDraggingControls || isDraggingGraph) {
+				if (wheelHitRaf) {
+					cancelAnimationFrame(wheelHitRaf);
+					wheelHitRaf = 0;
+				}
+				setWheelCapture(false);
 				setIgnored(false);
 				return;
 			}
 			var target = e.target;
 			var overControls = Boolean(target && target.closest && target.closest('#overlay-controls'));
 			setIgnored(!overControls);
+			if (overControls) {
+				if (wheelHitRaf) {
+					cancelAnimationFrame(wheelHitRaf);
+					wheelHitRaf = 0;
+				}
+				setWheelCapture(false);
+				return;
+			}
+			pendingMouseX = e.clientX;
+			pendingMouseY = e.clientY;
+			if (!wheelHitRaf) {
+				wheelHitRaf = requestAnimationFrame(function () {
+					wheelHitRaf = 0;
+					if (graphEnabled || dragGraphEnabled || isDraggingControls || isDraggingGraph) return;
+					setWheelCapture(isOverGraphOrBadges(pendingMouseX, pendingMouseY));
+				});
+			}
 		});
 
-		var viewEl = document.getElementById('view');
+		var viewEl = document.getElementById('graph-scroll');
 		if (viewEl) {
 			viewEl.addEventListener('scroll', function () {
 				if (viewEl.scrollLeft !== 0) {
@@ -496,7 +646,24 @@
 			}, { passive: true });
 		}
 
+		if (window.gitfloat && typeof window.gitfloat.onOverlayWheel === 'function') {
+			window.gitfloat.onOverlayWheel(function (delta) {
+				if (graphEnabled) return;
+				var view = document.getElementById('graph-scroll');
+				if (!view) return;
+				var dy = -Math.round((delta / 120) * 100);
+				if (dy !== 0) {
+					view.scrollBy(0, dy);
+				}
+			});
+		}
+
 		document.addEventListener('mouseleave', function () {
+			if (wheelHitRaf) {
+				cancelAnimationFrame(wheelHitRaf);
+				wheelHitRaf = 0;
+			}
+			setWheelCapture(false);
 			if (!graphEnabled && !dragGraphEnabled && !isDraggingControls && !isDraggingGraph) {
 				setIgnored(true);
 			}
@@ -510,6 +677,7 @@
 	}
 
 	initTheme();
+	initWindowControls();
 	initSidebarNav();
 	initOverlayControls();
 	setWelcomeVisible(!isOverlayMode && !hasProject());

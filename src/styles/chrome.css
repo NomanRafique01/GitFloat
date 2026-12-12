@@ -38,30 +38,30 @@ a:focus-visible {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px;
   height: var(--topbar-height);
   padding-top: 0;
   padding-bottom: 0;
-  padding-left: max(14px, env(titlebar-area-x, 14px));
-  padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - 144px)) + 12px);
+  padding-left: 12px;
+  padding-right: 0;
   background: var(--color-surface);
   border-bottom: 1px solid var(--color-border);
   user-select: none;
   -webkit-app-region: drag;
-  z-index: 20;
+  z-index: 32;
 }
 
 .topbar-left {
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: 12px;
   min-width: 0;
 }
 
 .brand {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   flex: 0 0 auto;
 }
 
@@ -69,20 +69,23 @@ a:focus-visible {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
+  width: 24px;
+  height: 24px;
   color: var(--color-accent);
   flex: 0 0 auto;
 }
 
-.brand-mark svg {
-  width: 30px;
-  height: 30px;
+.brand-mark svg,
+.brand-mark img {
+  width: 24px;
+  height: 24px;
   display: block;
+  object-fit: contain;
+  user-select: none;
 }
 
 .brand-name {
-  font-size: 1rem;
+  font-size: 0.875rem;
   font-weight: 700;
   letter-spacing: -0.02em;
   color: var(--color-ink);
@@ -92,7 +95,7 @@ a:focus-visible {
 .topbar-menu {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 0;
   -webkit-app-region: no-drag;
 }
 
@@ -102,9 +105,9 @@ a:focus-visible {
   border-radius: var(--radius-sm);
   color: var(--color-ink-muted);
   font: inherit;
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   font-weight: 500;
-  padding: 6px 10px;
+  padding: 4px 8px;
   cursor: pointer;
   transition: background-color 140ms ease, color 140ms ease;
 }
@@ -114,14 +117,57 @@ a:focus-visible {
     background: var(--color-surface-hover);
     color: var(--color-ink);
   }
+
+  [data-theme="light"] .topbar-menu-item:hover {
+    background: transparent;
+  }
 }
 
-.topbar-actions {
+.topbar button,
+.topbar a {
+  -webkit-app-region: no-drag;
+}
+
+.window-controls {
   display: flex;
   align-items: center;
-  gap: 10px;
+  height: 100%;
   flex: 0 0 auto;
   -webkit-app-region: no-drag;
+}
+
+.window-control {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--color-ink-muted);
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+  -webkit-app-region: no-drag;
+}
+
+.window-control:hover {
+  background: transparent;
+  color: var(--color-ink);
+}
+
+.window-control svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.window-control svg[hidden] {
+  display: none;
 }
 
 .theme-toggle {
@@ -316,6 +362,25 @@ a:focus-visible {
   background: var(--color-surface);
 }
 
+.sidebar-actions {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px 8px;
+}
+
+.sidebar-action {
+  width: 100%;
+  min-width: 0;
+  justify-content: flex-start;
+  -webkit-app-region: no-drag;
+}
+
+.sidebar-action span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .sidebar-motif {
   width: 100%;
   height: 56px;
@@ -449,13 +514,24 @@ a:focus-visible {
     --sidebar-width: 64px;
   }
 
-  .topbar-menu {
-    display: none;
-  }
-
   .sidebar-nav {
     padding: 12px 8px;
     align-items: center;
+  }
+
+  .sidebar-actions {
+    padding: 8px;
+  }
+
+  .sidebar-action {
+    justify-content: center;
+    gap: 0;
+    padding-right: 0;
+    padding-left: 0;
+  }
+
+  .sidebar-action span {
+    display: none;
   }
 
   .sidebar-nav-item {

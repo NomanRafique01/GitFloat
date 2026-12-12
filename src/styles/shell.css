@@ -27,17 +27,15 @@
 .brand-mark {
   display: grid;
   place-items: center;
-  width: 26px; height: 26px;
+  width: 30px; height: 30px;
   color: var(--color-accent);
   flex: 0 0 auto;
 }
-.brand-mark svg {
-  width: 22px; height: 22px;
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 1.7;
+.brand-mark img {
+  width: 30px; height: 30px;
+  display: block;
+  object-fit: contain;
+  user-select: none;
 }
 .brand-name { font-size: 1rem; font-weight: 650; letter-spacing: -0.02em; white-space: nowrap; }
 

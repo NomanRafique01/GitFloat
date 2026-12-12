@@ -1,4 +1,5 @@
 const path = require('node:path');
+const { spawn } = require('node:child_process');
 const { app, BrowserWindow, Menu, globalShortcut, ipcMain, screen } = require('electron');
 const { registerHandlers } = require('./ipc/handlers.cjs');
 const { AppState } = require('./services/app-state.cjs');
@@ -12,11 +13,95 @@ let isQuitting = false;
 let isClosingOverlay = false;
 let session = null;
 let ggInstance = null; // lifted so before-quit can call gg.stop()
+let appTheme = 'dark';
 
 // ── Overlay topmost watchdog (keeps float mode above all apps without blinking) ──
 let overlayTopWatchdog = null;
 let overlayBlurTimer = null;
 let overlayDisplayHandler = null;
+let wheelHookProc = null;
+let wheelHookCapture = false;
+let wheelHookBuffer = '';
+
+function setWheelHookCapture(enabled) {
+  const next = Boolean(enabled);
+  if (wheelHookCapture === next) return;
+  wheelHookCapture = next;
+  if (wheelHookProc && !wheelHookProc.killed && wheelHookProc.stdin && wheelHookProc.stdin.writable) {
+    try {
+      wheelHookProc.stdin.write(next ? '1\n' : '0\n');
+    } catch (_) {
+      // ignore pipe write errors
+    }
+  }
+}
+
+function startWheelHook() {
+  if (process.platform !== 'win32' || wheelHookProc) return;
+  const scriptPath = path.join(__dirname, 'services', 'win-wheel-hook.ps1');
+  wheelHookBuffer = '';
+  try {
+    wheelHookProc = spawn(
+      'powershell.exe',
+      ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', scriptPath],
+      {
+        windowsHide: true,
+        stdio: ['pipe', 'pipe', 'ignore']
+      }
+    );
+  } catch (_) {
+    wheelHookProc = null;
+    return;
+  }
+
+  wheelHookProc.stdout.on('data', (chunk) => {
+    wheelHookBuffer += chunk.toString('utf8');
+    let idx;
+    while ((idx = wheelHookBuffer.indexOf('\n')) !== -1) {
+      const line = wheelHookBuffer.slice(0, idx).trim();
+      wheelHookBuffer = wheelHookBuffer.slice(idx + 1);
+      if (line.startsWith('W ')) {
+        const delta = parseInt(line.slice(2), 10);
+        if (!Number.isNaN(delta) && delta !== 0 && overlayWindow && !overlayWindow.isDestroyed()) {
+          overlayWindow.webContents.send('overlay:wheel', delta);
+        }
+      }
+    }
+  });
+
+  wheelHookProc.on('exit', () => {
+    wheelHookProc = null;
+    wheelHookBuffer = '';
+  });
+
+  if (wheelHookCapture && wheelHookProc.stdin && wheelHookProc.stdin.writable) {
+    try {
+      wheelHookProc.stdin.write('1\n');
+    } catch (_) {
+      // ignore
+    }
+  }
+}
+
+function stopWheelHook() {
+  wheelHookCapture = false;
+  if (!wheelHookProc) return;
+  const proc = wheelHookProc;
+  wheelHookProc = null;
+  wheelHookBuffer = '';
+  try {
+    if (proc.stdin && proc.stdin.writable) {
+      proc.stdin.write('Q\n');
+    }
+  } catch (_) {
+    // ignore
+  }
+  try {
+    proc.kill();
+  } catch (_) {
+    // ignore
+  }
+}
 
 function ensureOverlayOnTop(win = overlayWindow) {
   if (!win || win.isDestroyed() || isQuitting || isClosingOverlay) return;
@@ -82,6 +167,15 @@ function stopOverlayTopWatchdog() {
   }
 }
 
+function getAppIconPath() {
+  const iconFile = process.platform === 'win32' ? 'icon.ico' : 'icon.png';
+  return path.join(__dirname, '..', 'assets', iconFile);
+}
+
+function getThemeBackgroundColor(theme) {
+  return theme === 'light' ? '#ffffff' : '#0e0e12';
+}
+
 function getActiveWindow() {
   if (overlayWindow && !overlayWindow.isDestroyed()) return overlayWindow;
   return mainWindow;
@@ -129,7 +223,7 @@ function openOverlayWindow() {
     minimizable: false,
     maximizable: false,
     title: 'GitFloat Overlay',
-    icon: path.join(__dirname, '..', 'assets', 'icon.png'),
+    icon: getAppIconPath(),
     show: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -155,6 +249,7 @@ function openOverlayWindow() {
       mainWindow.hide();
     }
     startOverlayTopWatchdog();
+    startWheelHook();
     try {
       globalShortcut.register('CommandOrControl+Shift+G', () => toggleOverlay(false));
     } catch (_) {
@@ -187,6 +282,7 @@ function openOverlayWindow() {
     overlayWindow = null;
     isClosingOverlay = false;
     stopOverlayTopWatchdog();
+    stopWheelHook();
     unregisterOverlayShortcut();
     if (!isQuitting) {
       restoreMainWindow();
@@ -199,6 +295,7 @@ function openOverlayWindow() {
 function closeOverlayWindow() {
   isClosingOverlay = true;
   stopOverlayTopWatchdog();
+  stopWheelHook();
   unregisterOverlayShortcut();
   if (overlayWindow && !overlayWindow.isDestroyed()) {
     overlayWindow.close();
@@ -222,19 +319,12 @@ function createWindow(loadPage) {
     height: 860,
     minWidth: 780,
     minHeight: 560,
-    backgroundColor: '#08080a',
+    resizable: true,
+    backgroundColor: getThemeBackgroundColor(appTheme),
     title: 'GitFloat',
-    icon: path.join(__dirname, '..', 'assets', 'icon.png'),
-    titleBarStyle: 'hidden',
-    ...(process.platform !== 'darwin'
-      ? {
-          titleBarOverlay: {
-            color: '#0e0e12',
-            symbolColor: '#f4f4f6',
-            height: 48
-          }
-        }
-      : {}),
+    icon: getAppIconPath(),
+    frame: false,
+    hasShadow: false,
     autoHideMenuBar: true,
     show: false,
     webPreferences: {
@@ -246,6 +336,15 @@ function createWindow(loadPage) {
     }
   });
   mainWindow.setMenuBarVisibility(false);
+
+  const sendMaximizedChanged = () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('window:maximized-changed', mainWindow.isMaximized());
+    }
+  };
+  mainWindow.on('maximize', sendMaximizedChanged);
+  mainWindow.on('unmaximize', sendMaximizedChanged);
+  mainWindow.webContents.on('did-finish-load', sendMaximizedChanged);
 
   loadPage.then(() => {
     if (mainWindow && !mainWindow.isDestroyed()) {
@@ -281,6 +380,7 @@ if (!hasLock) {
     Menu.setApplicationMenu(null);
     app.setAppUserModelId('com.gitfloat.app');
     const appState = new AppState(app.getPath('userData'));
+    appTheme = appState.theme;
     session = new ProjectSession(appState);
     const gg = registerGGIpc({
       getWindow: getActiveWindow,
@@ -290,11 +390,37 @@ if (!hasLock) {
     ggInstance = gg;
     createWindow(gg.ready);
     registerHandlers({ window: mainWindow, session, checkGit, gg });
+    ipcMain.handle('window:minimize', () => {
+      if (!mainWindow || mainWindow.isDestroyed()) return false;
+      mainWindow.minimize();
+      return true;
+    });
+    ipcMain.handle('window:toggle-maximize', () => {
+      if (!mainWindow || mainWindow.isDestroyed()) return false;
+      if (mainWindow.isMaximized()) mainWindow.unmaximize();
+      else mainWindow.maximize();
+      return mainWindow.isMaximized();
+    });
+    ipcMain.handle('window:close', () => {
+      if (!mainWindow || mainWindow.isDestroyed()) return false;
+      mainWindow.close();
+      return true;
+    });
+    ipcMain.on('window:set-theme', (_event, theme) => {
+      appTheme = theme === 'light' ? 'light' : 'dark';
+      appState.setTheme(appTheme);
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.setBackgroundColor(getThemeBackgroundColor(appTheme));
+      }
+    });
     ipcMain.handle('window:toggle-overlay', (_event, enabled) => toggleOverlay(enabled));
     ipcMain.on('overlay:set-ignore-mouse', (_event, ignore) => {
       if (overlayWindow && !overlayWindow.isDestroyed()) {
         overlayWindow.setIgnoreMouseEvents(Boolean(ignore), { forward: true });
       }
+    });
+    ipcMain.on('overlay:set-wheel-capture', (_event, enabled) => {
+      setWheelHookCapture(Boolean(enabled));
     });
     session.on('state', (state) => {
       const target = getActiveWindow();
@@ -311,6 +437,7 @@ if (!hasLock) {
   app.on('before-quit', () => {
     isQuitting = true;
     stopOverlayTopWatchdog();
+    stopWheelHook();
     unregisterOverlayShortcut();
     if (overlayWindow && !overlayWindow.isDestroyed()) overlayWindow.destroy();
     if (session) session.close();

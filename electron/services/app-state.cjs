@@ -12,15 +12,27 @@ class AppState {
       const raw = fs.readFileSync(this.filePath, 'utf8');
       const parsed = JSON.parse(raw);
       return {
-        lastProjectPath: typeof parsed.lastProjectPath === 'string' ? parsed.lastProjectPath : null
+        lastProjectPath: typeof parsed.lastProjectPath === 'string' ? parsed.lastProjectPath : null,
+        theme: parsed.theme === 'light' ? 'light' : 'dark'
       };
     } catch (_) {
-      return { lastProjectPath: null };
+      return { lastProjectPath: null, theme: 'dark' };
     }
   }
 
   get lastProjectPath() {
     return this.state.lastProjectPath;
+  }
+
+  get theme() {
+    return this.state.theme;
+  }
+
+  setTheme(theme) {
+    const nextTheme = theme === 'light' ? 'light' : 'dark';
+    if (this.state.theme === nextTheme) return;
+    this.state.theme = nextTheme;
+    this.persist();
   }
 
   setLastProjectPath(projectPath) {
