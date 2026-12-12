@@ -184,6 +184,23 @@ a:focus-visible {
   color: var(--color-ink);
 }
 
+.window-control-close:hover {
+  background: var(--color-accent);
+  color: var(--color-accent-ink);
+  animation: window-close-hover 140ms ease-out both;
+}
+
+@keyframes window-close-hover {
+  from {
+    background: var(--color-surface-hover);
+    color: var(--color-ink);
+  }
+  to {
+    background: var(--color-accent);
+    color: var(--color-accent-ink);
+  }
+}
+
 .window-control svg {
   width: 14px;
   height: 14px;
