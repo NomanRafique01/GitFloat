@@ -12,16 +12,43 @@
   height: auto;
 }
 
-/* Override vendored fixed positioning on #view so it stays inside #gg-root */
+/* Keep the graph viewport below the fixed toolbar and let only its canvas scroll. */
 body #gg-root #view {
   position: absolute;
   inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   background-color: var(--color-ground);
   color: var(--color-ink);
 }
 
+#gg-root #graph-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  position: relative;
+}
+
+#gg-root #scrollShadow.active {
+  position: sticky;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 0;
+  box-shadow: 0 -6px 6px 6px var(--vscode-scrollbar-shadow);
+  z-index: 20;
+  pointer-events: none;
+}
+
+[data-theme="light"] #gg-root #scrollShadow.active {
+  box-shadow: none;
+}
+
 /* ─── Toolbar (#controls) ────────────────────────────────────────────────── */
 #gg-root #controls {
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   flex-wrap: wrap;

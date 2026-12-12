@@ -389,14 +389,14 @@ class Dialog {
 			dialog.style.left = left + 'px';
 			dialog.style.top = top + 'px';
 
-			const viewElem = document.getElementById('view');
-			if (viewElem !== null) {
-				const viewRect = viewElem.getBoundingClientRect();
+			const scrollElem = document.getElementById('graph-scroll');
+			if (scrollElem !== null) {
+				const viewRect = scrollElem.getBoundingClientRect();
 				const dlgRect = dialog.getBoundingClientRect();
 				if (dlgRect.top < viewRect.top + 8) {
 					const delta = dlgRect.top - (viewRect.top + 8);
 					const reduceMotion = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-					viewElem.scrollBy({ top: delta, behavior: reduceMotion ? 'auto' : 'smooth' });
+					scrollElem.scrollBy({ top: delta, behavior: reduceMotion ? 'auto' : 'smooth' });
 				}
 			}
 

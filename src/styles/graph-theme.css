@@ -18,20 +18,20 @@
 }
 
 #gg-root #commitTable.graphCentredLayout td {
-  height: 24px;
-  line-height: 24px;
+  height: 30px;
+  line-height: 30px;
   padding: 0;
 }
 
 #gg-root #commitTable.graphCentredLayout tr.commit {
-  height: 24px;
+  height: 30px;
 }
 
 /* Connector Stems */
 #gg-root #commitGraph path.badgeStem {
   fill: none;
-  stroke-width: 0.85px;
-  stroke-opacity: 0.65;
+  stroke-width: 1px;
+  stroke-opacity: 0.7;
   stroke-linecap: round;
   stroke-linejoin: round;
   pointer-events: none;
@@ -60,8 +60,8 @@
   background-color: var(--color-surface);
   color: var(--color-ink);
   font-family: inherit;
-  font-size: 12px;
-  line-height: 18px;
+  font-size: 12.5px;
+  line-height: 22px;
   cursor: pointer;
   pointer-events: all;
   box-sizing: border-box;
@@ -123,11 +123,11 @@
 #gg-root .commitBadge .gitRef {
   display: inline-flex;
   align-items: center;
-  height: 16px;
-  line-height: 16px;
+  height: 18px;
+  line-height: 18px;
   margin: 0;
   padding: 0;
-  font-size: 10.5px;
+  font-size: 11px;
   max-width: 195px;
   overflow: hidden;
 }
@@ -135,8 +135,8 @@
 #gg-root .commitBadge .gitRef .gitRefName,
 #gg-root .commitBadge .gitRef .gitRefHeadRemote {
   display: inline-block;
-  height: 16px;
-  line-height: 16px;
+  height: 18px;
+  line-height: 18px;
   padding: 0 5px 0 2px;
   min-width: 0;
   max-width: 170px;
@@ -576,7 +576,14 @@
 }
 
 #gg-root #commitGraph path.shadow {
-  stroke: var(--color-ground);
+  display: none;
+}
+
+#gg-root #commitGraph path.line {
+  shape-rendering: crispEdges;
+  stroke-opacity: 1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 /* Graph Tooltip (Redesigned to Match Commit Badge Theme) */
@@ -724,9 +731,7 @@
   transition: background-color 100ms ease;
 }
 
-#gg-root #commitTable tr.commit:hover,
 #gg-root #commitTable tr.commit.contextMenuActive,
-#gg-root #commitTable tr.commit.findCurrentCommit:hover,
 #gg-root #commitTable tr.commit.graphVertexActive,
 #gg-root #commitTable tr.commit.dialogActive {
   background-color: var(--color-surface-hover);

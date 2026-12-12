@@ -1,5 +1,6 @@
 const CLASS_GRAPH_VERTEX_ACTIVE = 'graphVertexActive';
 const NULL_VERTEX_ID = -1;
+const snap = (v: number) => Math.round(v * window.devicePixelRatio) / window.devicePixelRatio;
 
 
 /* Types */
@@ -135,15 +136,15 @@ class Branch {
 			}
 
 			// If the path hasn't been started or the new point belongs to a different path, move to p1
-			if (curPath === '' || (i > 0 && (x1 !== lines[i - 1].p2.x || y1 !== lines[i - 1].p2.y))) curPath += 'M' + x1.toFixed(0) + ',' + y1.toFixed(1);
+			if (curPath === '' || (i > 0 && (x1 !== lines[i - 1].p2.x || y1 !== lines[i - 1].p2.y))) curPath += 'M' + snap(x1).toFixed(3) + ',' + snap(y1).toFixed(3);
 
 			if (x1 === x2) { // If the path is vertical, draw a straight line
-				curPath += 'L' + x2.toFixed(0) + ',' + y2.toFixed(1);
+				curPath += 'L' + snap(x2).toFixed(3) + ',' + snap(y2).toFixed(3);
 			} else { // If the path moves horizontal, draw the appropriate transition
 				if (config.style === GG.GraphStyle.Angular) {
-					curPath += 'L' + (line.lockedFirst ? (x2.toFixed(0) + ',' + (y2 - d).toFixed(1)) : (x1.toFixed(0) + ',' + (y1 + d).toFixed(1))) + 'L' + x2.toFixed(0) + ',' + y2.toFixed(1);
+					curPath += 'L' + (line.lockedFirst ? (snap(x2).toFixed(3) + ',' + snap(y2 - d).toFixed(3)) : (snap(x1).toFixed(3) + ',' + snap(y1 + d).toFixed(3))) + 'L' + snap(x2).toFixed(3) + ',' + snap(y2).toFixed(3);
 				} else {
-					curPath += 'C' + x1.toFixed(0) + ',' + (y1 + d).toFixed(1) + ' ' + x2.toFixed(0) + ',' + (y2 - d).toFixed(1) + ' ' + x2.toFixed(0) + ',' + y2.toFixed(1);
+					curPath += 'C' + snap(x1).toFixed(3) + ',' + snap(y1 + d).toFixed(3) + ' ' + snap(x2).toFixed(3) + ',' + snap(y2 - d).toFixed(3) + ' ' + snap(x2).toFixed(3) + ',' + snap(y2).toFixed(3);
 				}
 			}
 		}
@@ -154,12 +155,12 @@ class Branch {
 	}
 
 	private static drawPath(svg: SVGElement, path: string, isCommitted: boolean, colour: string, uncommittedChanges: GG.GraphUncommittedChangesStyle) {
-		const shadow = svg.appendChild(document.createElementNS(SVG_NAMESPACE, 'path')), line = svg.appendChild(document.createElementNS(SVG_NAMESPACE, 'path'));
-		shadow.setAttribute('class', 'shadow');
-		shadow.setAttribute('d', path);
+		const line = svg.appendChild(document.createElementNS(SVG_NAMESPACE, 'path'));
+		const dpr = window.devicePixelRatio;
 		line.setAttribute('class', 'line');
 		line.setAttribute('d', path);
 		line.setAttribute('stroke', isCommitted ? colour : '#808080');
+		line.setAttribute('stroke-width', (Math.max(1, Math.round(2 * dpr)) / dpr).toString());
 		if (!isCommitted && uncommittedChanges === GG.GraphUncommittedChangesStyle.OpenCircleAtTheCheckedOutCommit) {
 			line.setAttribute('stroke-dasharray', '2px');
 		}
@@ -329,8 +330,8 @@ class Vertex {
 		if (this.onBranch === null) return;
 
 		const colour = this.isCommitted ? config.colours[this.onBranch.getColour() % config.colours.length] : '#808080';
-		const cx = (this.x * gridX + centerX).toString();
-		const cy = (this.id * config.grid.y + config.grid.offsetY + (expandOffset ? config.grid.expandY : 0)).toString();
+		const cx = snap(this.x * gridX + centerX).toFixed(3);
+		const cy = snap(this.id * config.grid.y + config.grid.offsetY + (expandOffset ? config.grid.expandY : 0)).toFixed(3);
 
 		const circle = document.createElementNS(SVG_NAMESPACE, 'circle');
 		circle.dataset.id = this.id.toString();
@@ -382,7 +383,7 @@ class Graph {
 	private onlyFollowFirstParent: boolean = false;
 	private expandedCommitIndex: number = -1;
 
-	private readonly viewElem: HTMLElement;
+	private readonly scrollElem: HTMLElement;
 	private readonly contentElem: HTMLElement;
 	private readonly svg: SVGElement;
 	private readonly maskRect: SVGRectElement;
@@ -397,8 +398,8 @@ class Graph {
 	private tooltipTimeout: NodeJS.Timer | null = null;
 	private tooltipVertex: HTMLElement | null = null;
 
-	constructor(id: string, viewElem: HTMLElement, config: GG.GraphConfig, muteConfig: GG.MuteCommitsConfig) {
-		this.viewElem = viewElem;
+	constructor(id: string, scrollElem: HTMLElement, config: GG.GraphConfig, muteConfig: GG.MuteCommitsConfig) {
+		this.scrollElem = scrollElem;
 		this.config = config;
 		this.muteConfig = muteConfig;
 
@@ -481,7 +482,7 @@ class Graph {
 		this.expandedCommitIndex = expandedCommit !== null ? expandedCommit.index : -1;
 		let group = document.createElementNS(SVG_NAMESPACE, 'g'), i, contentWidth = this.getContentWidth();
 		const svgWidth = this.computeLayoutMetrics(contentWidth);
-		group.setAttribute('mask', 'url(#GraphMask)');
+		if (this.maxWidth > -1) group.setAttribute('mask', 'url(#GraphMask)');
 
 		for (i = 0; i < this.branches.length; i++) {
 			this.branches[i].draw(group, this.config, this.expandedCommitIndex, this.centerX, this.effectiveGridX);
@@ -552,7 +553,7 @@ class Graph {
 				minPathX: range.min * this.effectiveGridX + this.centerX - 6,
 				maxPathX: range.max * this.effectiveGridX + this.centerX + 6,
 				estimatedWidth: estimateWidth(commits[i], i),
-				height: 20
+				height: 26
 			});
 		}
 		return layouts;
@@ -571,7 +572,7 @@ class Graph {
 			const b = badges[i];
 			const path = document.createElementNS(SVG_NAMESPACE, 'path');
 			path.setAttribute('class', 'badgeStem');
-			path.setAttribute('d', b.stemPath);
+			path.setAttribute('d', b.stemPath.replace(/-?\d+(?:\.\d+)?/g, coordinate => snap(Number(coordinate)).toFixed(3)));
 			path.setAttribute('stroke', b.colour);
 			stemGroup.appendChild(path);
 		}
@@ -599,7 +600,7 @@ class Graph {
 	private computeLayoutMetrics(contentWidth: number) {
 		const workspaceWidth = this.contentElem.clientWidth > 0
 			? this.contentElem.clientWidth
-			: (this.viewElem.clientWidth > 0 ? this.viewElem.clientWidth : contentWidth);
+			: (this.scrollElem.clientWidth > 0 ? this.scrollElem.clientWidth : contentWidth);
 		if (this.svg.parentElement !== null) {
 			this.svg.parentElement.style.left = '0px';
 		}
@@ -611,11 +612,11 @@ class Graph {
 		let gridX = this.config.grid.x;
 		if (halfLanes > 0 && 2 * (halfLanes * gridX + this.config.grid.offsetX) > svgWidth) {
 			const availablePerLane = (svgWidth - 2 * this.config.grid.offsetX) / (2 * halfLanes);
-			gridX = Math.max(8, Math.floor(availablePerLane));
+			gridX = Math.max(8, Math.floor(availablePerLane / 2) * 2);
 		}
 
-		this.effectiveGridX = gridX;
-		this.centerX = svgWidth / 2;
+		this.effectiveGridX = snap(gridX);
+		this.centerX = snap(svgWidth / 2);
 		return svgWidth;
 	}
 
@@ -999,8 +1000,8 @@ class Graph {
 		if (id < this.commits.length && this.commits[id].hash !== UNCOMMITTED) { // Only show tooltip for commits (not the uncommitted changes)
 			this.tooltipTimeout = setTimeout(() => {
 				this.tooltipTimeout = null;
-				let vertexScreenY = vertexElem.getBoundingClientRect().top + 4; // Get center of the circle
-				if (vertexScreenY >= 5 && vertexScreenY <= this.viewElem.clientHeight - 5) {
+				let vertexScreenY = vertexElem.getBoundingClientRect().top - this.scrollElem.getBoundingClientRect().top + 4; // Get center of the circle
+				if (vertexScreenY >= 5 && vertexScreenY <= this.scrollElem.clientHeight - 5) {
 					// Vertex is completely visible on the screen (not partially off)
 					this.tooltipVertex = vertexElem;
 					closeDialogAndContextMenu();
@@ -1092,9 +1093,9 @@ class Graph {
 
 		let tooltipRect = content.getBoundingClientRect();
 		let relativeOffset = -tooltipRect.height / 2; // Center the tooltip vertically on the vertex
-		if (vertexScreenY + relativeOffset + tooltipRect.height > this.viewElem.clientHeight - 4) {
+		if (vertexScreenY + relativeOffset + tooltipRect.height > this.scrollElem.clientHeight - 4) {
 			// Not enough height below the vertex to fit the vertex, shift it up.
-			relativeOffset = (this.viewElem.clientHeight - vertexScreenY - 4) - tooltipRect.height;
+			relativeOffset = (this.scrollElem.clientHeight - vertexScreenY - 4) - tooltipRect.height;
 		}
 		if (vertexScreenY + relativeOffset < 4) {
 			// Not enough height above the vertex to fit the tooltip, shift it down.
