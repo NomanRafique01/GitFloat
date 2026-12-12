@@ -38,7 +38,7 @@ function getInitialWindowBounds(minWidth, minHeight) {
   const area = display.workArea;
   const effectiveMinWidth = Math.min(minWidth, area.width);
   const effectiveMinHeight = Math.min(minHeight, area.height);
-  
+
   // Compute size as proportion of work area
   let width = Math.round(area.width * WINDOW_START_WIDTH_RATIO);
   let height = Math.round(area.height * WINDOW_START_HEIGHT_RATIO);
