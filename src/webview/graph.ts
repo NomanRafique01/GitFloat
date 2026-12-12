@@ -514,7 +514,7 @@ class Graph {
 		return this.lastSvgWidth;
 	}
 
-	public getCommitNodeLayouts(commits: ReadonlyArray<GG.GitCommit>, estimateWidth: (commit: GG.GitCommit, index: number) => number): CommitNodeLayout[] {
+	public getCommitNodeLayouts(commits: ReadonlyArray<GG.GitCommit>, estimateWidth: (commit: GG.GitCommit, index: number) => number, badgeHeight: number = 26): CommitNodeLayout[] {
 		const layouts: CommitNodeLayout[] = [];
 		const expandIndex = this.expandedCommitIndex;
 		const singleSideRight = this.isSingleSideRight();
@@ -553,7 +553,7 @@ class Graph {
 				minPathX: range.min * this.effectiveGridX + this.centerX - 6,
 				maxPathX: range.max * this.effectiveGridX + this.centerX + 6,
 				estimatedWidth: estimateWidth(commits[i], i),
-				height: 26
+				height: badgeHeight
 			});
 		}
 		return layouts;

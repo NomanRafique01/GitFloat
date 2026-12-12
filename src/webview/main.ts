@@ -792,6 +792,20 @@ class GitGraphView {
 		this.renderGraph();
 	}
 
+	private readLayoutMetric(token: string, fallback: number): number {
+		const probe = document.createElement('span');
+		probe.style.display = 'block';
+		probe.style.position = 'absolute';
+		probe.style.visibility = 'hidden';
+		probe.style.pointerEvents = 'none';
+		probe.style.width = '0';
+		probe.style.height = 'var(' + token + ')';
+		this.scrollElem.appendChild(probe);
+		const value = parseFloat(getComputedStyle(probe).height);
+		probe.remove();
+		return Number.isFinite(value) && value > 0 ? value : fallback;
+	}
+
 	private renderGraph() {
 		if (typeof this.currentRepo === 'undefined') {
 			// Only render the graph if a repo is loaded (or a repo is currently being loaded)
@@ -801,6 +815,7 @@ class GitGraphView {
 		const cdvHeight = this.gitRepos[this.currentRepo].cdvHeight;
 		const expandedCommit = this.isCdvDocked() ? null : this.expandedCommit;
 		const expandedCommitElem = expandedCommit !== null ? document.getElementById('cdv') : null;
+		const graphRowHeight = this.readLayoutMetric('--graph-row-height', 30);
 
 		// Update the graphs grid dimensions
 		this.config.graph.grid.expandY = expandedCommitElem !== null
@@ -809,16 +824,16 @@ class GitGraphView {
 		const tableHeight = this.tableElem.children.length > 0 ? this.tableElem.children[0].clientHeight : 0;
 		this.config.graph.grid.y = this.commits.length > 0 && tableHeight > 0
 			? (tableHeight - (expandedCommit !== null ? cdvHeight : 0)) / this.commits.length
-			: 30;
+			: graphRowHeight;
 		this.config.graph.grid.offsetY = this.config.graph.grid.y / 2;
 
 		this.graph.limitMaxWidth(-1);
 		this.graph.render(expandedCommit);
-		this.renderBadges(expandedCommit);
+		this.renderBadges(expandedCommit, this.readLayoutMetric('--graph-badge-height', 26));
 		this.refreshBadgeDetailsPopover();
 	}
 
-	private renderBadges(expandedCommit: ExpandedCommit | null) {
+	private renderBadges(expandedCommit: ExpandedCommit | null, badgeHeight: number) {
 		if (this.commits.length === 0) {
 			this.badgesElem.innerHTML = '';
 			this.graph.renderBadgeStems([]);
@@ -833,10 +848,16 @@ class GitGraphView {
 			markdown: this.config.markdown
 		});
 
+		const badgeFontSize = parseFloat(getComputedStyle(this.badgesElem).fontSize) || 12.5;
+		const rootFontSize = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+		const characterWidth = badgeFontSize * 0.56;
+		const workspaceWidth = Math.max(240, this.graph.getWorkspaceWidth());
+		const minBadgeWidth = Math.min(104, Math.max(64, Math.floor(workspaceWidth * 0.18)));
+		const maxBadgeWidth = Math.min(460, Math.max(240, Math.round(workspaceWidth * 0.46)));
 		const nodes = this.graph.getCommitNodeLayouts(this.commits, (commit) => {
 			const refCount = commit.heads.length + commit.remotes.length + commit.tags.length + (commit.stash !== null ? 1 : 0);
 			if (refCount === 0) {
-				return Math.max(64, Math.min(320, Math.round(commit.message.length * 7 + 24)));
+				return Math.max(64, Math.min(320, Math.round(commit.message.length * characterWidth + rootFontSize * 1.5)));
 			}
 			let refChars = 0;
 			for (let r = 0; r < commit.heads.length; r++) refChars += commit.heads[r].length;
@@ -844,15 +865,16 @@ class GitGraphView {
 			for (let r = 0; r < commit.tags.length; r++) refChars += commit.tags[r].name.length;
 			if (commit.stash !== null) refChars += Math.max(0, commit.stash.selector.length - 5);
 
-			const refWidth = Math.min(230, refChars * 6.2 + refCount * 24);
-			const subjectTarget = Math.min(215, Math.max(105, commit.message.length * 7));
-			return Math.max(104, Math.min(460, Math.round(refWidth + subjectTarget + 24)));
-		});
+			const refWidth = Math.min(230, refChars * characterWidth + refCount * rootFontSize * 1.5);
+			const subjectTarget = Math.min(215, Math.max(105, commit.message.length * characterWidth));
+			return Math.max(minBadgeWidth, Math.min(maxBadgeWidth, Math.round(refWidth + subjectTarget + rootFontSize * 1.5)));
+		}, badgeHeight);
 		const placedBadges = computeBadgeLayout({
-			workspaceWidth: this.graph.getWorkspaceWidth(),
+			workspaceWidth,
 			centerX: this.graph.getCenterX(),
 			nodes,
-			maxBadgeWidth: 460,
+			minBadgeWidth,
+			maxBadgeWidth,
 			lockSide: isOverlayMode()
 		});
 		this.graph.renderBadgeStems(placedBadges);

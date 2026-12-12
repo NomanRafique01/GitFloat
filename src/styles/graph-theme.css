@@ -18,13 +18,13 @@
 }
 
 #gg-root #commitTable.graphCentredLayout td {
-  height: 30px;
-  line-height: 30px;
+  height: var(--graph-row-height);
+  line-height: var(--graph-row-height);
   padding: 0;
 }
 
 #gg-root #commitTable.graphCentredLayout tr.commit {
-  height: 30px;
+  height: var(--graph-row-height);
 }
 
 /* Connector Stems */
@@ -61,7 +61,8 @@
   color: var(--color-ink);
   font-family: inherit;
   font-size: 12.5px;
-  line-height: 22px;
+  height: var(--graph-badge-height);
+  line-height: calc(var(--graph-badge-height) - 0.25rem);
   cursor: pointer;
   pointer-events: all;
   box-sizing: border-box;
