@@ -12,5 +12,15 @@ const dest = path.join(__dirname, '..', 'node_modules', 'vscode');
 
 fs.mkdirSync(dest, { recursive: true });
 for (const file of fs.readdirSync(src)) {
-	fs.copyFileSync(path.join(src, file), path.join(dest, file));
+	const sourceFile = path.join(src, file);
+	const destinationFile = path.join(dest, file);
+	if (fs.existsSync(destinationFile)) {
+		const sourceRealPath = fs.realpathSync(sourceFile);
+		const destinationRealPath = fs.realpathSync(destinationFile);
+		const sameFile = process.platform === 'win32'
+			? sourceRealPath.toLowerCase() === destinationRealPath.toLowerCase()
+			: sourceRealPath === destinationRealPath;
+		if (sameFile) continue;
+	}
+	fs.copyFileSync(sourceFile, destinationFile);
 }
