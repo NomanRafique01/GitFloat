@@ -7,8 +7,8 @@ const { checkGit, killActiveGitProcesses } = require('./services/git-service.cjs
 const { ProjectSession } = require('./services/project-session.cjs');
 const { registerGGIpc } = require('./gg-ipc.cjs');
 
-const WINDOW_START_WIDTH_RATIO = 0.90;
-const WINDOW_START_HEIGHT_RATIO = 0.92;
+const WINDOW_START_WIDTH_RATIO = 0.78;
+const WINDOW_START_HEIGHT_RATIO = 0.96;
 
 let mainWindow = null;
 let overlayWindow = null;
@@ -38,8 +38,20 @@ function getInitialWindowBounds(minWidth, minHeight) {
   const area = display.workArea;
   const effectiveMinWidth = Math.min(minWidth, area.width);
   const effectiveMinHeight = Math.min(minHeight, area.height);
-  const width = Math.min(area.width, Math.max(effectiveMinWidth, Math.round(area.width * WINDOW_START_WIDTH_RATIO)));
-  const height = Math.min(area.height, Math.max(effectiveMinHeight, Math.round(area.height * WINDOW_START_HEIGHT_RATIO)));
+  
+  // Compute size as proportion of work area
+  let width = Math.round(area.width * WINDOW_START_WIDTH_RATIO);
+  let height = Math.round(area.height * WINDOW_START_HEIGHT_RATIO);
+
+  // Cap width at height * 1.51 to maintain aspect ratio
+  const maxWidthForHeight = Math.round(height * 1.51);
+  if (width > maxWidthForHeight) {
+    width = maxWidthForHeight;
+  }
+
+  // Ensure we don't go below minimum size or exceed work area
+  width = Math.max(effectiveMinWidth, Math.min(area.width, width));
+  height = Math.max(effectiveMinHeight, Math.min(area.height, height));
 
   return {
     x: area.x + Math.round((area.width - width) / 2),
