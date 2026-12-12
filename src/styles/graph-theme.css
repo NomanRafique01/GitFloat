@@ -159,7 +159,8 @@
 #commitBadgeDetails {
   position: absolute;
   z-index: 25;
-  width: min(380px, calc(100% - 16px));
+  width: var(--popover-max-width);
+  max-width: calc(100% - var(--popover-gutter) - var(--popover-gutter));
   background-color: var(--color-surface);
   color: var(--color-ink);
   border: 1px solid color-mix(in srgb, var(--popover-branch-colour, var(--color-border-strong)) 55%, var(--color-border-strong));
@@ -522,7 +523,8 @@
   left: auto;
   transform: none;
   z-index: 35;
-  width: min(370px, calc(100% - 16px));
+  width: var(--dialog-max-width);
+  max-width: calc(100% - var(--popover-gutter) - var(--popover-gutter));
   background-color: var(--color-surface);
   color: var(--color-ink);
   border: 1px solid color-mix(in srgb, var(--dialog-branch-colour, var(--color-border-strong)) 55%, var(--color-border-strong));
