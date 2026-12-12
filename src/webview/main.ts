@@ -831,7 +831,7 @@ class GitGraphView {
 		const nodes = this.graph.getCommitNodeLayouts(this.commits, (commit) => {
 			const refCount = commit.heads.length + commit.remotes.length + commit.tags.length + (commit.stash !== null ? 1 : 0);
 			if (refCount === 0) {
-				return Math.max(64, Math.min(260, Math.round(commit.message.length * 6.8 + 22)));
+				return Math.max(64, Math.min(320, Math.round(commit.message.length * 7 + 24)));
 			}
 			let refChars = 0;
 			for (let r = 0; r < commit.heads.length; r++) refChars += commit.heads[r].length;
@@ -839,14 +839,15 @@ class GitGraphView {
 			for (let r = 0; r < commit.tags.length; r++) refChars += commit.tags[r].name.length;
 			if (commit.stash !== null) refChars += Math.max(0, commit.stash.selector.length - 5);
 
-			const refWidth = Math.min(200, refChars * 6.2 + refCount * 24);
-			const subjectTarget = Math.min(170, Math.max(105, commit.message.length * 6.8));
-			return Math.max(104, Math.min(380, Math.round(refWidth + subjectTarget + 24)));
+			const refWidth = Math.min(230, refChars * 6.2 + refCount * 24);
+			const subjectTarget = Math.min(215, Math.max(105, commit.message.length * 7));
+			return Math.max(104, Math.min(460, Math.round(refWidth + subjectTarget + 24)));
 		});
 		const placedBadges = computeBadgeLayout({
 			workspaceWidth: this.graph.getWorkspaceWidth(),
 			centerX: this.graph.getCenterX(),
 			nodes,
+			maxBadgeWidth: 460,
 			lockSide: isOverlayMode()
 		});
 		this.graph.renderBadgeStems(placedBadges);
