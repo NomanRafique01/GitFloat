@@ -162,9 +162,22 @@ function ensureOverlayOnTop(win = overlayWindow) {
 }
 
 function getOverlayBounds() {
-  const primary = screen.getPrimaryDisplay();
-  const area = primary.workArea;
-  const bounds = primary.bounds;
+  let display = null;
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    try {
+      const bounds = mainWindow.getBounds();
+      display = screen.getDisplayNearestPoint({
+        x: bounds.x + Math.round(bounds.width / 2),
+        y: bounds.y + Math.round(bounds.height / 2)
+      });
+    } catch (_) {
+      // Use the primary display when the main window/display APIs are unavailable.
+    }
+  }
+  if (!display) display = screen.getPrimaryDisplay();
+
+  const area = display.workArea;
+  const bounds = display.bounds;
   // When the Windows taskbar is auto-hidden, workArea equals bounds.
   // Leaving a 2px gap at the bottom prevents Windows from classifying the
   // frameless overlay as fullscreen (which would suppress the auto-hide taskbar).

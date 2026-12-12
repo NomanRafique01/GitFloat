@@ -281,8 +281,11 @@
 		function applyControlsPosition(left, top) {
 			if (!controls) return;
 			var rect = controls.getBoundingClientRect();
-			var maxLeft = Math.max(8, window.innerWidth - rect.width - 8);
-			var maxTop = Math.max(8, window.innerHeight - rect.height - 8);
+			var viewport = document.documentElement.getBoundingClientRect();
+			var viewportWidth = viewport.width || window.innerWidth;
+			var viewportHeight = viewport.height || window.innerHeight;
+			var maxLeft = Math.max(8, viewportWidth - rect.width - 8);
+			var maxTop = Math.max(8, viewportHeight - rect.height - 8);
 			var clampedLeft = clamp(left, 8, maxLeft);
 			var clampedTop = clamp(top, 8, maxTop);
 			controls.style.left = clampedLeft + 'px';
@@ -327,7 +330,8 @@
 				if (content) content.style.transform = '';
 				return null;
 			}
-			var maxHookX = Math.max(24, window.innerWidth - 24);
+			var contentWidth = content && content.clientWidth > 0 ? content.clientWidth : window.innerWidth;
+			var maxHookX = Math.max(24, contentWidth - 24);
 			graphHookX = clamp(Math.round(nextHookX), 24, maxHookX);
 			if (content) {
 				var translateX = Math.round(graphHookX - getMainBranchCenterX());
