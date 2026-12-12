@@ -135,7 +135,18 @@ a:focus-visible {
   align-items: center;
   height: 100%;
   flex: 0 0 auto;
+  cursor: default;
   -webkit-app-region: no-drag;
+}
+
+.window-controls button,
+.window-controls button:hover,
+.window-controls button:active,
+.window-controls button:focus,
+.window-controls button:focus-visible,
+.window-controls svg,
+.window-controls span {
+  cursor: default;
 }
 
 .window-control {
@@ -148,13 +159,28 @@ a:focus-visible {
   border-radius: 0;
   background: transparent;
   color: var(--color-ink-muted);
-  cursor: pointer;
-  transition: background-color 120ms ease, color 120ms ease;
+  transition: none;
+  animation: none;
+  transform: none;
+  box-shadow: none;
   -webkit-app-region: no-drag;
 }
 
-.window-control:hover {
-  background: transparent;
+.window-control:hover,
+.window-control:active,
+.window-control:focus {
+  background: var(--color-surface-hover);
+  color: var(--color-ink);
+  transition: none;
+  animation: none;
+  transform: none;
+  box-shadow: none;
+}
+
+[data-theme="light"] .window-control:hover,
+[data-theme="light"] .window-control:active,
+[data-theme="light"] .window-control:focus {
+  background: var(--color-surface-hover);
   color: var(--color-ink);
 }
 
