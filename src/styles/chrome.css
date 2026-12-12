@@ -77,8 +77,7 @@ a:focus-visible {
   flex: 0 0 auto;
 }
 
-.brand-mark svg,
-.brand-mark img {
+.brand-mark svg {
   width: 24px;
   height: 24px;
   display: block;
