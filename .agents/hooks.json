@@ -1,0 +1,56 @@
+{
+  "agentpulse": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "C:\\Users\\pc\\.agentpulse\\bin\\agentpulse.cmd signal SessionStart",
+        "timeout": 15
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "C:\\Users\\pc\\.agentpulse\\bin\\agentpulse.cmd signal PreInvocation",
+        "timeout": 15
+      }
+    ],
+    "PostInvocation": [
+      {
+        "type": "command",
+        "command": "C:\\Users\\pc\\.agentpulse\\bin\\agentpulse.cmd signal PostInvocation",
+        "timeout": 15
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "C:\\Users\\pc\\.agentpulse\\bin\\agentpulse.cmd signal PreToolUse",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "C:\\Users\\pc\\.agentpulse\\bin\\agentpulse.cmd signal PostToolUse",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "C:\\Users\\pc\\.agentpulse\\bin\\agentpulse.cmd signal Stop",
+        "timeout": 15
+      }
+    ]
+  }
+}
