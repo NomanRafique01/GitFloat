@@ -53,9 +53,13 @@ function getInitialWindowBounds(minWidth, minHeight) {
   width = Math.max(effectiveMinWidth, Math.min(area.width, width));
   height = Math.max(effectiveMinHeight, Math.min(area.height, height));
 
+  // Position at top of screen, horizontally centered
+  const x = area.x + Math.round((area.width - width) / 2);
+  const y = area.y; // Top of work area
+
   return {
-    x: area.x + Math.round((area.width - width) / 2),
-    y: area.y + Math.round((area.height - height) / 2),
+    x,
+    y,
     width,
     height
   };
