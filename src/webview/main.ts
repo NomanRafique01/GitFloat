@@ -1841,15 +1841,38 @@ class GitGraphView {
 
 	private observeWindowSizeChanges() {
 		let resizeRaf: number | null = null;
-		window.addEventListener('resize', () => {
+		let contentWidth = this.scrollElem.clientWidth;
+		let devicePixelRatio = window.devicePixelRatio;
+		let dprMediaQuery = window.matchMedia('(resolution: ' + devicePixelRatio + 'dppx)');
+
+		const scheduleLayoutRefresh = (force: boolean = false) => {
 			if (resizeRaf !== null) cancelAnimationFrame(resizeRaf);
 			resizeRaf = requestAnimationFrame(() => {
 				resizeRaf = null;
-				if (typeof this.currentRepo !== 'undefined') {
+				const nextContentWidth = this.scrollElem.clientWidth;
+				const nextDevicePixelRatio = window.devicePixelRatio;
+				const changed = force || nextContentWidth !== contentWidth || nextDevicePixelRatio !== devicePixelRatio;
+				contentWidth = nextContentWidth;
+				devicePixelRatio = nextDevicePixelRatio;
+				if (changed && typeof this.currentRepo !== 'undefined') {
 					this.renderGraph();
 				}
 			});
-		});
+		};
+
+		window.addEventListener('resize', () => scheduleLayoutRefresh(true));
+		if (typeof ResizeObserver !== 'undefined') {
+			const resizeObserver = new ResizeObserver(() => scheduleLayoutRefresh());
+			resizeObserver.observe(this.scrollElem);
+		}
+
+		const observeDevicePixelRatio = () => {
+			scheduleLayoutRefresh(true);
+			dprMediaQuery.removeEventListener('change', observeDevicePixelRatio);
+			dprMediaQuery = window.matchMedia('(resolution: ' + window.devicePixelRatio + 'dppx)');
+			dprMediaQuery.addEventListener('change', observeDevicePixelRatio);
+		};
+		dprMediaQuery.addEventListener('change', observeDevicePixelRatio);
 	}
 
 	private observeWebviewStyleChanges() {
