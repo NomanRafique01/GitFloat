@@ -7,6 +7,9 @@ const { checkGit, killActiveGitProcesses } = require('./services/git-service.cjs
 const { ProjectSession } = require('./services/project-session.cjs');
 const { registerGGIpc } = require('./gg-ipc.cjs');
 
+const WINDOW_START_WIDTH_RATIO = 0.90;
+const WINDOW_START_HEIGHT_RATIO = 0.92;
+
 let mainWindow = null;
 let overlayWindow = null;
 let isQuitting = false;
@@ -22,6 +25,29 @@ let overlayDisplayHandler = null;
 let wheelHookProc = null;
 let wheelHookCapture = false;
 let wheelHookBuffer = '';
+
+function getInitialWindowBounds(minWidth, minHeight) {
+  let display = null;
+  try {
+    display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+  } catch (_) {
+    // Use the primary display when the cursor/display APIs are unavailable.
+  }
+  if (!display) display = screen.getPrimaryDisplay();
+
+  const area = display.workArea;
+  const effectiveMinWidth = Math.min(minWidth, area.width);
+  const effectiveMinHeight = Math.min(minHeight, area.height);
+  const width = Math.min(area.width, Math.max(effectiveMinWidth, Math.round(area.width * WINDOW_START_WIDTH_RATIO)));
+  const height = Math.min(area.height, Math.max(effectiveMinHeight, Math.round(area.height * WINDOW_START_HEIGHT_RATIO)));
+
+  return {
+    x: area.x + Math.round((area.width - width) / 2),
+    y: area.y + Math.round((area.height - height) / 2),
+    width,
+    height
+  };
+}
 
 function setWheelHookCapture(enabled) {
   const next = Boolean(enabled);
@@ -314,9 +340,12 @@ function toggleOverlay(enabled) {
 }
 
 function createWindow(loadPage) {
+  const initialBounds = getInitialWindowBounds(780, 560);
   mainWindow = new BrowserWindow({
-    width: 1380,
-    height: 860,
+    x: initialBounds.x,
+    y: initialBounds.y,
+    width: initialBounds.width,
+    height: initialBounds.height,
     minWidth: 780,
     minHeight: 560,
     resizable: true,
