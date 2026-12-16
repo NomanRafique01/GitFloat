@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 
 const { computeGraphLayout, GRAPH_COLOURS, UNCOMMITTED } = require('../../electron/cli/graph-layout.cjs');
-const { GraphTui, renderGraphRowCells } = require('../../electron/cli/graph-tui.cjs');
+const { GraphTui, renderGraphRowCells, resolveCopiedText } = require('../../electron/cli/graph-tui.cjs');
 const { resolveRepoRoot, loadCommitsPage } = require('../../electron/cli/git-loader.cjs');
 
 const stripAnsi = (s) => s.replace(/\x1b\[[0-9;]*m/g, '');
@@ -100,6 +100,22 @@ test('GraphTui renders expanded commit details on the clicked commit side', () =
   assert.ok(rightBoxLine, 'Should render Commit Details box on right');
   assert.ok(rightBoxLine.indexOf('Commit Details') > rightBoxLine.indexOf('╭') - 5);
   assert.ok(rightExpanded.some((l) => l.includes('Bob <bob@example.com>')));
+});
+
+test('resolveCopiedText resolves full 40-char hash when swiping short hash', () => {
+  const fullHash = '7af7a046f0ac4ace9f32660e54123a88b3d8f3ef';
+  const commits = [
+    { hash: fullHash, parents: [], author: 'Dev', email: '', date: 1700000000, message: 'Test commit', heads: ['main'], remotes: [], tags: [], stash: null }
+  ];
+  const tui = new GraphTui(process.cwd(), { headHash: fullHash, headBranch: 'main', commits, moreAvailable: false });
+  const vLines = tui.buildVirtualLines(120);
+  const metaLineIdx = 1;
+  const plainMeta = stripAnsi(vLines[metaLineIdx].text);
+  const hashCol = plainMeta.indexOf('7af7a04');
+  assert.ok(hashCol >= 0);
+
+  const resolved = resolveCopiedText(vLines, commits, { lineIdx: metaLineIdx, col: hashCol }, { lineIdx: metaLineIdx, col: hashCol + 6 });
+  assert.deepEqual(resolved, { text: fullHash, isHash: true });
 });
 
 test('git-loader resolves current repo and loads commits', async () => {

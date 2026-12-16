@@ -1,5 +1,6 @@
 'use strict';
 
+const { spawn } = require('node:child_process');
 const { computeGraphLayout, UNCOMMITTED } = require('./graph-layout.cjs');
 const { loadCommitsPage, loadCommitDetails } = require('./git-loader.cjs');
 
@@ -119,6 +120,78 @@ function clipAnsiToCols(str, maxCols) {
     i++;
   }
   return sawEsc ? out + RESET : out;
+}
+
+function stripAnsi(str) {
+  return String(str || '').replace(/\x1b\[[0-9;]*m/g, '');
+}
+
+/**
+ * Copy text to system clipboard via OSC 52 (modern terminals) and clip.exe (CMD/PowerShell).
+ */
+function copyToClipboard(text) {
+  if (!text) return;
+  try {
+    if (process.stdout.isTTY) {
+      const b64 = Buffer.from(text, 'utf8').toString('base64');
+      process.stdout.write(`\x1b]52;c;${b64}\x07`);
+    }
+  } catch (_) {
+    // ignore OSC 52 errors
+  }
+  if (process.platform === 'win32') {
+    try {
+      const child = spawn('clip', [], { windowsHide: true, stdio: ['pipe', 'ignore', 'ignore'] });
+      child.on('error', () => {});
+      child.stdin.end(text, 'utf8');
+    } catch (_) {
+      // ignore clip.exe errors
+    }
+  }
+}
+
+/**
+ * Resolve dragged or double-clicked selection to either the full 40-char commit hash
+ * (if the selection touches a commit's short/full hash) or the selected plain text.
+ */
+function resolveCopiedText(virtualLines, commits, start, end) {
+  const top = start.lineIdx < end.lineIdx || (start.lineIdx === end.lineIdx && start.col <= end.col) ? start : end;
+  const bot = top === start ? end : start;
+
+  const chunks = [];
+  for (let li = top.lineIdx; li <= bot.lineIdx; li++) {
+    const lineObj = virtualLines[li];
+    if (!lineObj) continue;
+    const plain = stripAnsi(lineObj.text);
+    const cStart = li === top.lineIdx ? Math.max(0, top.col) : 0;
+    const cEnd = li === bot.lineIdx ? Math.min(plain.length, bot.col + 1) : plain.length;
+    if (cEnd > cStart) {
+      const slice = plain.slice(cStart, cEnd);
+      // Check if selection overlaps the commit's short/full hash on this line
+      const commit = commits[lineObj.commitIdx];
+      if (commit && commit.hash && commit.hash !== UNCOMMITTED) {
+        const shortHash = commit.hash.slice(0, 7);
+        const hashPos = plain.indexOf(shortHash);
+        if (hashPos !== -1 && cStart <= hashPos + shortHash.length && cEnd >= hashPos) {
+          return { text: commit.hash, isHash: true };
+        }
+      }
+      chunks.push(slice);
+    }
+  }
+
+  const joined = chunks.join(' ').replace(/\s+/g, ' ').trim();
+  if (!joined) return null;
+
+  // If user swiped a 7+ hex prefix that matches a commit, return full hash
+  const hexMatch = joined.match(/\b([0-9a-f]{7,40})\b/i);
+  if (hexMatch) {
+    const prefix = hexMatch[1].toLowerCase();
+    const matched = commits.find((c) => c.hash && c.hash.toLowerCase().startsWith(prefix));
+    if (matched) return { text: matched.hash, isHash: true };
+  }
+
+  return { text: joined, isHash: false };
 }
 
 /**
@@ -282,6 +355,13 @@ class GraphTui {
     this.detailsVersion = 0;
     this.cachedLinesKey = '';
     this.cachedVirtualLines = null;
+
+    this.dragStart = null;
+    this.dragCurrent = null;
+    this.isDragging = false;
+    this.lastClick = null;
+    this.statusToast = '';
+    this.toastTimer = null;
   }
 
   start() {
@@ -290,11 +370,11 @@ class GraphTui {
       return;
     }
 
-    // Alternate screen, hide cursor, enable SGR mouse tracking (wheel + click)
+    // Alternate screen, hide cursor, enable SGR button-event mouse tracking (press, drag, release, wheel)
     process.stdout.write(
       `${ESC}?1049h` +
       `${ESC}?25l` +
-      `${ESC}?1000h` +
+      `${ESC}?1002h` +
       `${ESC}?1006h`
     );
 
@@ -329,9 +409,13 @@ class GraphTui {
         process.off('SIGINT', this.onSignal);
         process.off('SIGTERM', this.onSignal);
       }
+      if (this.toastTimer) {
+        clearTimeout(this.toastTimer);
+        this.toastTimer = null;
+      }
       process.stdout.write(
         `${ESC}?1006l` +
-        `${ESC}?1000l` +
+        `${ESC}?1002l` +
         `${ESC}?25h` +
         `${ESC}?1049l` +
         RESET
@@ -482,6 +566,24 @@ class GraphTui {
     }
   }
 
+  showToast(msg) {
+    this.statusToast = msg;
+    if (this.toastTimer) clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => {
+      this.toastTimer = null;
+      this.statusToast = '';
+      if (!this.destroyed) this.scheduleRender();
+    }, 2200);
+    this.scheduleRender();
+  }
+
+  copyCommitHash(commitIdx) {
+    const commit = this.commits[commitIdx];
+    if (!commit || !commit.hash || commit.hash === UNCOMMITTED) return;
+    copyToClipboard(commit.hash);
+    this.showToast(`Copied ${commit.hash}`);
+  }
+
   handleInput(chunk) {
     if (this.searchMode) {
       this.handleSearchInput(chunk);
@@ -496,24 +598,65 @@ class GraphTui {
         const match = chunk.slice(i).match(/^\x1b\[<(\d+);(\d+);(\d+)([Mm])/);
         if (match) {
           const btn = Number(match[1]);
+          const x = Number(match[2]) - 1; // 0-based col
           const y = Number(match[3]);
           const type = match[4];
+          const bodyRow = y - 2; // header is row 1
+          const lineIdx = this.scrollLine + bodyRow;
+
           if (btn === 64) {
             wheelDelta -= 2; // smooth wheel up
           } else if (btn === 65) {
             wheelDelta += 2; // smooth wheel down
           } else if (btn === 0 && type === 'M') {
-            // Left click on row (header is row 1)
-            const bodyRow = y - 2;
-            const rows = Math.max(6, (process.stdout.rows || 30) - 2);
-            if (bodyRow >= 0 && bodyRow < rows) {
-              const targetIdx = this.lineToCommit[this.scrollLine + bodyRow];
-              if (typeof targetIdx === 'number') {
-                if (this.selectedIndex === targetIdx) {
-                  this.toggleExpandSelected();
+            this.dragStart = { lineIdx, col: x };
+            this.dragCurrent = { lineIdx, col: x };
+            this.isDragging = false;
+          } else if (btn === 32 && type === 'M' && this.dragStart) {
+            if (lineIdx !== this.dragStart.lineIdx || x !== this.dragStart.col) {
+              this.isDragging = true;
+              this.dragCurrent = { lineIdx, col: x };
+              this.scheduleRender();
+            }
+          } else if ((btn === 0 || btn === 32) && type === 'm') {
+            if (this.isDragging && this.dragStart && this.dragCurrent && this.cachedVirtualLines) {
+              const resolved = resolveCopiedText(this.cachedVirtualLines, this.commits, this.dragStart, this.dragCurrent);
+              this.dragStart = null;
+              this.dragCurrent = null;
+              this.isDragging = false;
+              if (resolved) {
+                copyToClipboard(resolved.text);
+                this.showToast(resolved.isHash ? `Copied ${resolved.text}` : `Copied "${truncateText(resolved.text, 32)}"`);
+              } else {
+                this.scheduleRender();
+              }
+            } else {
+              this.dragStart = null;
+              this.dragCurrent = null;
+              this.isDragging = false;
+              const rows = Math.max(6, (process.stdout.rows || 30) - 2);
+              if (bodyRow >= 0 && bodyRow < rows) {
+                const now = Date.now();
+                const isDoubleClick =
+                  this.lastClick &&
+                  now - this.lastClick.time < 420 &&
+                  this.lastClick.lineIdx === lineIdx &&
+                  Math.abs(this.lastClick.col - x) <= 3;
+
+                const targetIdx = this.lineToCommit[lineIdx];
+                if (isDoubleClick && typeof targetIdx === 'number') {
+                  this.lastClick = null;
+                  this.copyCommitHash(targetIdx);
                 } else {
-                  this.selectedIndex = targetIdx;
-                  this.scheduleRender();
+                  this.lastClick = { lineIdx, col: x, time: now };
+                  if (typeof targetIdx === 'number') {
+                    if (this.selectedIndex === targetIdx) {
+                      this.toggleExpandSelected();
+                    } else {
+                      this.selectedIndex = targetIdx;
+                      this.scheduleRender();
+                    }
+                  }
                 }
               }
             }
@@ -569,6 +712,7 @@ class GraphTui {
       else if (ch === 'g') { this.selectedIndex = 0; this.scrollLine = 0; this.scheduleRender(); }
       else if (ch === 'G') { this.selectedIndex = Math.max(0, this.commits.length - 1); this.ensureSelectedVisible(); this.maybeLoadMore(); this.scheduleRender(); }
       else if (ch === 'h' || ch === 'H') this.jumpToHead();
+      else if (ch === 'c' || ch === 'C') this.copyCommitHash(this.selectedIndex);
       else if (ch === '\r' || ch === '\n' || ch === ' ') this.toggleExpandSelected();
       else if (ch === '/') {
         this.searchMode = true;
@@ -817,10 +961,14 @@ class GraphTui {
     let footerText;
     if (this.searchMode) {
       footerText = ` / ${this.searchQuery}▌  (Enter to filter, Esc to cancel)`;
+    } else if (this.statusToast) {
+      footerText = ` ✓ ${this.statusToast}`;
     } else {
-      footerText = ` ↑↓/Wheel Scroll  Enter Details  h HEAD  / Find  q Quit`;
+      footerText = ` ↑↓/Wheel Scroll  Drag/DblClick Copy Hash  Enter Details  h HEAD  / Find  q Quit`;
     }
-    const footer = `${bgRgb(24, 28, 38)}${fgRgb(148, 163, 184)}${padRight(truncateText(footerText, cols), cols)}${RESET}`;
+    const footer = this.statusToast
+      ? `${bgRgb(21, 128, 61)}${fgRgb(255, 255, 255)}${BOLD}${padRight(truncateText(footerText, cols), cols)}${RESET}`
+      : `${bgRgb(24, 28, 38)}${fgRgb(148, 163, 184)}${padRight(truncateText(footerText, cols), cols)}${RESET}`;
 
     // Synchronized single-write buffered frame (no scrollbar, zero tearing/wrapping)
     let frame = `${ESC}?2026h${ESC}H`;
@@ -897,5 +1045,6 @@ async function runGraphTui(args = []) {
 module.exports = {
   GraphTui,
   renderGraphRowCells,
+  resolveCopiedText,
   runGraphTui
 };
