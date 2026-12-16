@@ -37,6 +37,21 @@ function bgRgb(r, g, b) {
   return `${ESC}48;2;${r};${g};${b}m`;
 }
 
+function blendHexToBg(hex, baseR, baseG, baseB, alpha) {
+  const { r, g, b } = hexToRgb(hex || '#397FD0');
+  return bgRgb(
+    Math.round(r * alpha + baseR * (1 - alpha)),
+    Math.round(g * alpha + baseG * (1 - alpha)),
+    Math.round(b * alpha + baseB * (1 - alpha))
+  );
+}
+
+function contrastFgForHex(hex) {
+  const { r, g, b } = hexToRgb(hex || '#397FD0');
+  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return lum > 0.62 ? fgRgb(15, 23, 42) : fgRgb(255, 255, 255);
+}
+
 function relativeTime(unixSec) {
   if (!unixSec) return '';
   const diff = Math.max(0, Math.floor(Date.now() / 1000) - unixSec);
@@ -131,8 +146,8 @@ function buildTopRightNotification(msg, accentHex, cols) {
   const desiredW = Math.max(30, cleanMsg.length + 6);
   const boxW = Math.min(maxBoxW, desiredW);
   const innerW = Math.max(16, boxW - 4); // inside "│ ... │"
-  const borderFg = fgHex(accentHex || '#159B68');
-  const cardBg = bgRgb(24, 28, 38);
+  const borderFg = fgHex(accentHex || '#e5141f');
+  const cardBg = bgRgb(14, 14, 18);
 
   const headerTxt = truncateText('✓ Copied to clipboard', innerW);
   const headerPad = Math.max(0, innerW - headerTxt.length);
@@ -403,13 +418,207 @@ function renderGraphRowCells(layout, idx, laneStep) {
   };
 }
 
-function buildRefBadgeText(commit, isHead) {
-  const parts = [];
-  if (isHead) parts.push('HEAD');
-  for (const h of commit.heads || []) parts.push(h);
-  for (const r of commit.remotes || []) parts.push(r.name);
-  for (const t of commit.tags || []) parts.push(`#${t.name}`);
-  return parts;
+function buildRefPills(commit, isHead, headBranch, colourHex, boxBg, maxWidth) {
+  if (maxWidth < 4) return { styled: '', plainLen: 0 };
+
+  const pills = [];
+  const heads = commit.heads || [];
+  const remotes = commit.remotes || [];
+  const tags = commit.tags || [];
+
+  const activeBranch = isHead && headBranch && heads.includes(headBranch) ? headBranch : null;
+  if (isHead) {
+    const label = activeBranch ? `◆ ${activeBranch}` : '◆ HEAD';
+    const text = ` ${label} `;
+    pills.push({
+      plainLen: text.length,
+      styled: `${bgHex(colourHex)}${contrastFgForHex(colourHex)}${BOLD}${text}${RESET}${boxBg}`
+    });
+  }
+
+  const branchPillBg = blendHexToBg(colourHex, 24, 29, 40, 0.22);
+  for (const h of heads) {
+    if (h === activeBranch) continue;
+    const text = ` ⎇ ${h} `;
+    pills.push({
+      plainLen: text.length,
+      styled: `${branchPillBg}${fgHex(colourHex)}${text}${RESET}${boxBg}`
+    });
+  }
+
+  if (commit.stash) {
+    const selector = (commit.stash.selector || 'stash@{0}').replace(/^refs\//, '');
+    const text = ` ◈ ${selector} `;
+    const stashBg = blendHexToBg('#a78bfa', 24, 29, 40, 0.2);
+    pills.push({
+      plainLen: text.length,
+      styled: `${stashBg}${fgHex('#a78bfa')}${text}${RESET}${boxBg}`
+    });
+  }
+
+  for (const r of remotes) {
+    const text = ` ${r.name} `;
+    pills.push({
+      plainLen: text.length,
+      styled: `${bgRgb(36, 42, 56)}${fgRgb(186, 198, 214)}${text}${RESET}${boxBg}`
+    });
+  }
+
+  for (const t of tags) {
+    const text = ` #${t.name} `;
+    const tagBg = blendHexToBg('#f59e0b', 24, 29, 40, 0.2);
+    pills.push({
+      plainLen: text.length,
+      styled: `${tagBg}${fgHex('#f59e0b')}${text}${RESET}${boxBg}`
+    });
+  }
+
+  if (pills.length === 0) return { styled: '', plainLen: 0 };
+
+  const chosen = [];
+  let used = 0;
+  for (let i = 0; i < pills.length; i++) {
+    const p = pills[i];
+    const gap = chosen.length > 0 ? 1 : 0;
+    if (used + gap + p.plainLen <= maxWidth) {
+      chosen.push(p);
+      used += gap + p.plainLen;
+    } else if (chosen.length === 0) {
+      // Truncate the single most important pill so it still fits cleanly
+      const avail = Math.max(4, maxWidth);
+      const rawText = stripAnsi(p.styled);
+      const clipped = truncateText(rawText.trim(), Math.max(2, avail - 2));
+      const text = ` ${clipped} `;
+      const pillStyled = isHead
+        ? `${bgHex(colourHex)}${contrastFgForHex(colourHex)}${BOLD}${text}${RESET}${boxBg}`
+        : `${branchPillBg}${fgHex(colourHex)}${text}${RESET}${boxBg}`;
+      return { styled: pillStyled, plainLen: text.length };
+    } else {
+      const rem = pills.length - i;
+      const moreTxt = `+${rem}`;
+      if (used + 1 + moreTxt.length <= maxWidth) {
+        chosen.push({
+          plainLen: moreTxt.length,
+          styled: `${fgRgb(148, 163, 184)}${moreTxt}${RESET}${boxBg}`
+        });
+        used += 1 + moreTxt.length;
+      }
+      break;
+    }
+  }
+
+  return {
+    styled: chosen.map((p) => p.styled).join(' '),
+    plainLen: used
+  };
+}
+
+function buildHeaderBar({ repoName, headBranch, activeFilter, totalCommits, accentHex, cols }) {
+  // Matches GitFloat dark theme tokens: --color-surface (#0e0e12), --color-surface-raised (#15151b), --color-accent (#e5141f)
+  const barBg = bgRgb(14, 14, 18);
+  const raisedBg = bgRgb(21, 21, 27);
+  const borderBg = bgRgb(35, 35, 43);
+  const inkFg = fgRgb(244, 244, 246);
+  const hex = accentHex || '#e5141f';
+
+  const countNum = Number(totalCommits || 0).toLocaleString('en-US');
+  const countWord = totalCommits === 1 ? 'commit' : 'commits';
+  const countPlain = ` ${countNum} ${countWord} `;
+  const countStyled = `${borderBg}${inkFg}${BOLD} ${countNum} ${RESET}${raisedBg}${inkFg}${countWord} ${RESET}${barBg}`;
+
+  const brandPlain = ' ◆ GitFloat ';
+  const brandStyled = `${bgHex('#e5141f')}${fgRgb(255, 255, 255)}${BOLD}${brandPlain}${RESET}${barBg}`;
+
+  const branchLabel = headBranch ? ` ⎇ ${headBranch} ` : ' ⎇ detached ';
+  const branchBg = blendHexToBg(hex, 21, 21, 27, 0.28);
+  const branchStyled = `${branchBg}${fgHex(hex)}${BOLD}${branchLabel}${RESET}${barBg}`;
+
+  const repoPlain = ` ${repoName} `;
+  const repoStyled = `${raisedBg}${inkFg}${BOLD}${repoPlain}${RESET}${barBg}`;
+
+  const leftBudget = Math.max(10, cols - countPlain.length - 3);
+  let leftPlainLen = brandPlain.length;
+  let leftStyled = brandStyled;
+
+  if (leftPlainLen + 1 + repoPlain.length <= leftBudget) {
+    leftStyled += ` ${repoStyled}`;
+    leftPlainLen += 1 + repoPlain.length;
+  }
+
+  if (leftPlainLen + 1 + branchLabel.length <= leftBudget) {
+    leftStyled += ` ${branchStyled}`;
+    leftPlainLen += 1 + branchLabel.length;
+  } else {
+    const avail = leftBudget - leftPlainLen - 1;
+    if (avail >= 6) {
+      const clippedBranch = ` ${truncateText(branchLabel.trim(), avail - 2)} `;
+      leftStyled += ` ${branchBg}${fgHex(hex)}${BOLD}${clippedBranch}${RESET}${barBg}`;
+      leftPlainLen += 1 + clippedBranch.length;
+    }
+  }
+
+  if (activeFilter) {
+    const filterPlain = ` / "${truncateText(activeFilter, 18)}" `;
+    if (leftPlainLen + 1 + filterPlain.length <= leftBudget) {
+      const filterBg = blendHexToBg('#f59e0b', 21, 21, 27, 0.24);
+      leftStyled += ` ${filterBg}${fgHex('#f59e0b')}${BOLD}${filterPlain}${RESET}${barBg}`;
+      leftPlainLen += 1 + filterPlain.length;
+    }
+  }
+
+  const pad = Math.max(1, cols - leftPlainLen - countPlain.length - 1);
+  return `${barBg}${leftStyled}${' '.repeat(pad)}${countStyled} ${RESET}`;
+}
+
+function buildFooterBar({ searchMode, searchQuery, accentHex, cols }) {
+  // Matches GitFloat dark theme tokens: --color-surface (#0e0e12), --color-border (#23232b), --color-ink (#f4f4f6)
+  const barBg = bgRgb(14, 14, 18);
+  const keyBg = bgRgb(35, 35, 43);
+  const keyFg = fgRgb(244, 244, 246);
+  const labelFg = fgRgb(244, 244, 246);
+  const hex = accentHex || '#e5141f';
+
+  const makeItem = (key, label) => {
+    const plain = ` ${key}  ${label}`;
+    const styled = `${keyBg}${keyFg}${BOLD} ${key} ${RESET}${barBg} ${labelFg}${label}${RESET}${barBg}`;
+    return { plainLen: plain.length, styled };
+  };
+
+  if (searchMode) {
+    const tagPlain = ' / ';
+    const tagStyled = `${bgHex('#e5141f')}${fgRgb(255, 255, 255)}${BOLD}${tagPlain}${RESET}${barBg}`;
+    const hints = [makeItem('Enter', 'Filter'), makeItem('Esc', 'Cancel')];
+    const hintsPlainLen = hints.reduce((acc, h) => acc + h.plainLen + 2, 0);
+    const maxQueryLen = Math.max(4, cols - tagPlain.length - hintsPlainLen - 4);
+    const qText = ` ${truncateText(searchQuery || '', maxQueryLen)}▌`;
+    const qStyled = `${fgRgb(244, 244, 246)}${BOLD}${qText}${RESET}${barBg}`;
+    const used = 1 + tagPlain.length + qText.length + hintsPlainLen;
+    const pad = Math.max(1, cols - used);
+    const hintsStr = hints.map((h) => h.styled).join('  ');
+    return `${barBg} ${tagStyled}${qStyled}${' '.repeat(pad)}${hintsStr} ${RESET}`;
+  }
+
+  const items = [
+    makeItem('↑↓/Wheel', 'Scroll'),
+    makeItem('Drag/2×Click', 'Copy Hash'),
+    makeItem('Enter', 'Details'),
+    makeItem('h', 'HEAD'),
+    makeItem('/', 'Find'),
+    makeItem('q', 'Quit')
+  ];
+
+  const chosen = [];
+  let used = 1;
+  for (const item of items) {
+    const gap = chosen.length > 0 ? 2 : 0;
+    if (used + gap + item.plainLen <= cols - 1) {
+      chosen.push(item.styled);
+      used += gap + item.plainLen;
+    }
+  }
+
+  const pad = Math.max(0, cols - used);
+  return `${barBg} ${chosen.join('  ')}${' '.repeat(pad)}${RESET}`;
 }
 
 class GraphTui {
@@ -419,6 +628,11 @@ class GraphTui {
     this.headBranch = initialData.headBranch;
     this.commits = initialData.commits;
     this.moreAvailable = initialData.moreAvailable;
+    this.totalCommits = typeof initialData.totalCommits === 'number'
+      ? initialData.totalCommits
+      : this.commits.filter((c) => c.hash !== UNCOMMITTED).length;
+    this.firstParentOnly = Boolean(initialData.firstParentOnly);
+    this.showRemoteBranches = initialData.showRemoteBranches !== false;
     this.layout = computeGraphLayout(this.commits, this.headHash);
 
     this.selectedIndex = 0;
@@ -538,7 +752,9 @@ class GraphTui {
       const page = await loadCommitsPage(this.repoRoot, {
         skip,
         maxCommits: 100,
-        search: this.activeFilter
+        search: this.activeFilter,
+        firstParentOnly: this.firstParentOnly,
+        showRemoteBranches: this.showRemoteBranches
       });
       if (page.commits.length > 0) {
         this.commits = this.commits.concat(page.commits);
@@ -561,12 +777,17 @@ class GraphTui {
       const page = await loadCommitsPage(this.repoRoot, {
         skip: 0,
         maxCommits: 300,
-        search: this.activeFilter
+        search: this.activeFilter,
+        firstParentOnly: this.firstParentOnly,
+        showRemoteBranches: this.showRemoteBranches
       });
       this.headHash = page.headHash;
       this.headBranch = page.headBranch;
       this.commits = page.commits;
       this.moreAvailable = page.moreAvailable;
+      this.totalCommits = typeof page.totalCommits === 'number'
+        ? page.totalCommits
+        : this.commits.filter((c) => c.hash !== UNCOMMITTED).length;
       this.layout = computeGraphLayout(this.commits, this.headHash);
       this.selectedIndex = 0;
       this.scrollLine = 0;
@@ -862,6 +1083,9 @@ class GraphTui {
     const rightStartCol = graphStartCol + rawGraphCols + 1;
     const rightWidth = Math.max(10, cols - rightStartCol - 1);
 
+    const blankGraph = ' '.repeat(rawGraphCols);
+    let prevGraphCells = null;
+
     for (let idx = 0; idx < this.commits.length; idx++) {
       const commit = this.commits[idx];
       const vertex = this.layout.vertices[idx];
@@ -872,60 +1096,73 @@ class GraphTui {
       const graphCells = renderGraphRowCells(this.layout, idx, laneStep);
       const colourHex = vertex ? vertex.colourHex : '#E51D36';
       const accentFg = fgHex(colourHex);
+      const boxBg = '';
+      const borderPrefix = `${accentFg}${isSelected ? BOLD : ''}`;
 
-      // Build badge pills + subject
-      const refs = buildRefBadgeText(commit, isHead);
-      const badgeStr = refs.length > 0 ? `[${refs.slice(0, 2).join(' ')}] ` : '';
-      const shortHash = commit.hash === UNCOMMITTED ? 'WIP' : commit.hash.slice(0, 7);
-      const metaRaw = `${shortHash} · ${commit.author} · ${relativeTime(commit.date)}`;
+      const cardWidth = bidirectional
+        ? (side === -1 ? leftWidth : rightWidth)
+        : Math.max(18, cols - rawGraphCols - 3);
+      const maxInnerW = Math.max(8, cardWidth - 4);
+      const minInnerW = Math.min(maxInnerW, 20);
 
-      const cardWidth = side === -1 ? leftWidth : rightWidth;
-      const marker = isSelected ? '▸' : ' ';
-      const usableWidth = Math.max(6, cardWidth - 3);
-      const subjectMax = Math.max(4, usableWidth - badgeStr.length);
+      const refsBudget = Math.max(0, Math.floor(maxInnerW * 0.58));
+      const refsInfo = buildRefPills(commit, isHead, this.headBranch, colourHex, boxBg, refsBudget);
+
+      const subjectMax = Math.max(4, maxInnerW - (refsInfo.plainLen > 0 ? refsInfo.plainLen + 1 : 0));
       const subjectText = truncateText(commit.message, subjectMax);
-      const metaText = truncateText(metaRaw, usableWidth);
+      const line1PlainLen = (refsInfo.plainLen > 0 ? refsInfo.plainLen + 1 : 0) + subjectText.length;
 
-      const badgeStyled = badgeStr
-        ? `${bgHex(colourHex)}${fgRgb(255, 255, 255)}${BOLD} ${refs.slice(0, 2).join(' ')} ${RESET} `
-        : '';
-      const badgePlainLen = badgeStr ? refs.slice(0, 2).join(' ').length + 3 : 0;
+      const innerW = Math.min(maxInnerW, Math.max(minInnerW, line1PlainLen));
+      const boxW = innerW + 4;
+      const horiz = '─'.repeat(boxW - 2);
+
       const subjectStyled = isSelected
-        ? `${BOLD}${fgRgb(255, 255, 255)}${subjectText}${RESET}`
-        : `${fgRgb(226, 232, 240)}${subjectText}${RESET}`;
-      const metaStyled = isSelected
-        ? `${fgRgb(180, 194, 212)}${metaText}${RESET}`
-        : `${DIM}${fgRgb(148, 163, 184)}${metaText}${RESET}`;
+        ? `${BOLD}${fgRgb(255, 255, 255)}${subjectText}${RESET}${boxBg}`
+        : `${fgRgb(226, 232, 240)}${subjectText}${RESET}${boxBg}`;
 
-      let line1 = '';
-      let line2 = '';
+      const pad1 = Math.max(0, innerW - line1PlainLen);
 
-      if (bidirectional) {
-        if (side === -1) {
-          const pad1 = Math.max(0, leftWidth - (badgePlainLen + subjectText.length + 2));
-          const leftCard1 = `${' '.repeat(pad1)}${isSelected ? accentFg + '▎' + RESET : ' '}${badgeStyled}${subjectStyled} `;
-          const pad2 = Math.max(0, leftWidth - (metaText.length + 2));
-          const leftCard2 = `${' '.repeat(pad2)}${isSelected ? accentFg + '▎' + RESET : ' '}${metaStyled} `;
-
-          line1 = `${leftCard1}  ${graphCells.nodeStr}`;
-          line2 = `${leftCard2}  ${graphCells.connStr}`;
-        } else {
-          const leftBlank = ' '.repeat(leftWidth + 1);
-          const rightCard1 = `${isSelected ? accentFg + marker + RESET : ' '} ${badgeStyled}${subjectStyled}`;
-          const rightCard2 = `  ${metaStyled}`;
-
-          line1 = `${leftBlank} ${graphCells.nodeStr} ${rightCard1}`;
-          line2 = `${leftBlank} ${graphCells.connStr} ${rightCard2}`;
-        }
+      let line1Content;
+      if (refsInfo.plainLen > 0) {
+        line1Content = side === -1
+          ? `${subjectStyled}${' '.repeat(pad1)} ${refsInfo.styled}`
+          : `${refsInfo.styled} ${subjectStyled}${' '.repeat(pad1)}`;
       } else {
-        const rightCard1 = `${isSelected ? accentFg + marker + RESET : ' '} ${badgeStyled}${subjectStyled}`;
-        const rightCard2 = `  ${metaStyled}`;
-        line1 = ` ${graphCells.nodeStr} ${rightCard1}`;
-        line2 = ` ${graphCells.connStr} ${rightCard2}`;
+        line1Content = side === -1
+          ? `${' '.repeat(pad1)}${subjectStyled}`
+          : `${subjectStyled}${' '.repeat(pad1)}`;
       }
 
-      lines.push({ commitIdx: idx, text: line1 });
-      lines.push({ commitIdx: idx, text: line2 });
+      const boxRow0 = `${borderPrefix}╭${horiz}╮${RESET}`;
+      const boxRow1 = `${borderPrefix}│${RESET}${boxBg} ${line1Content} ${borderPrefix}│${RESET}`;
+      const boxRow2 = `${borderPrefix}╰${horiz}╯${RESET}`;
+
+      const graphTop = idx === 0 || !prevGraphCells ? blankGraph : prevGraphCells.extStr;
+      const graphNode = graphCells.nodeStr;
+      const graphBot = graphCells.connStr;
+      prevGraphCells = graphCells;
+
+      const boxRows = [boxRow0, boxRow1, boxRow2];
+      const graphRows = [graphTop, graphNode, graphBot];
+
+      for (let r = 0; r < 3; r++) {
+        let rowText;
+        if (bidirectional) {
+          if (side === -1) {
+            const leftPad = ' '.repeat(Math.max(0, leftWidth - boxW));
+            const connector = r === 1 && isSelected ? `${accentFg}◂${RESET} ` : '  ';
+            rowText = `${leftPad}${boxRows[r]}${connector}${graphRows[r]}`;
+          } else {
+            const leftBlank = ' '.repeat(leftWidth + 2);
+            const connector = r === 1 && isSelected ? ` ${accentFg}▸${RESET}` : '  ';
+            rowText = `${leftBlank}${graphRows[r]}${connector}${boxRows[r]}`;
+          }
+        } else {
+          const connector = r === 1 && isSelected ? ` ${accentFg}▸${RESET}` : '  ';
+          rowText = ` ${graphRows[r]}${connector}${boxRows[r]}`;
+        }
+        lines.push({ commitIdx: idx, text: rowText });
+      }
 
       // Expanded inline commit details on the same side as the clicked commit
       if (this.expandedIndex === idx) {
@@ -1036,25 +1273,27 @@ class GraphTui {
     if (this.scrollLine > maxScroll) this.scrollLine = maxScroll;
 
     const repoName = this.repoRoot.split(/[\\/]/).pop() || this.repoRoot;
-    const branchLabel = this.headBranch ? `◆ ${this.headBranch}` : '◆ detached';
-    const filterLabel = this.activeFilter ? `  filter:"${this.activeFilter}"` : '';
-    const headerLeft = ` GitFloat Graph  ${repoName}  ${branchLabel}${filterLabel}`;
-    const headerRight = `${this.commits.length}${this.moreAvailable ? '+' : ''} commits `;
-    const clippedHeaderLeft = truncateText(headerLeft, Math.max(10, cols - headerRight.length - 1));
-    const headerPad = Math.max(1, cols - clippedHeaderLeft.length - headerRight.length);
-    const header =
-      `${bgRgb(24, 28, 38)}${fgRgb(241, 245, 249)}${BOLD}` +
-      clippedHeaderLeft +
-      ' '.repeat(headerPad) +
-      `${RESET}${bgRgb(24, 28, 38)}${fgRgb(148, 163, 184)}${headerRight}${RESET}`;
+    const countValue = typeof this.totalCommits === 'number'
+      ? this.totalCommits
+      : this.commits.filter((c) => c.hash !== UNCOMMITTED).length;
+    const headVertex = this.layout.vertices.find((v) => v && v.isCurrent) || this.layout.vertices[0];
+    const headAccentHex = headVertex ? headVertex.colourHex : '#E51D36';
 
-    let footerText;
-    if (this.searchMode) {
-      footerText = ` / ${this.searchQuery}▌  (Enter to filter, Esc to cancel)`;
-    } else {
-      footerText = ` ↑↓/Wheel Scroll  Drag/DblClick Copy Hash  Enter Details  h HEAD  / Find  q Quit`;
-    }
-    const footer = `${bgRgb(24, 28, 38)}${fgRgb(148, 163, 184)}${padRight(truncateText(footerText, cols), cols)}${RESET}`;
+    const header = buildHeaderBar({
+      repoName,
+      headBranch: this.headBranch,
+      activeFilter: this.activeFilter,
+      totalCommits: countValue,
+      accentHex: headAccentHex,
+      cols
+    });
+
+    const footer = buildFooterBar({
+      searchMode: this.searchMode,
+      searchQuery: this.searchQuery,
+      accentHex: headAccentHex,
+      cols
+    });
 
     // Synchronized single-write buffered frame (no scrollbar, zero tearing/wrapping)
     let frame = `${ESC}?2026h${ESC}H`;
@@ -1153,7 +1392,11 @@ async function runGraphTui(args = []) {
     return;
   }
 
-  const tui = new GraphTui(repoRoot, initialData);
+  const tui = new GraphTui(repoRoot, {
+    ...initialData,
+    firstParentOnly,
+    showRemoteBranches
+  });
   tui.start();
 }
 
@@ -1163,5 +1406,7 @@ module.exports = {
   resolveCopiedText,
   applySelectionHighlight,
   buildTopRightNotification,
+  buildHeaderBar,
+  buildFooterBar,
   runGraphTui
 };

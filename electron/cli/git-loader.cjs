@@ -99,14 +99,33 @@ async function loadUncommittedCount(repoRoot) {
   return count;
 }
 
+async function loadTotalCommitCount(repoRoot, options = {}) {
+  const search = typeof options.search === 'string' ? options.search.trim() : '';
+  const args = ['rev-list', '--count'];
+  if (options.firstParentOnly) args.push('--first-parent');
+  if (search) {
+    args.push('--regexp-ignore-case', `--grep=${search}`);
+  }
+  if (options.showRemoteBranches === false) {
+    args.push('--branches', '--tags', 'HEAD');
+  } else {
+    args.push('--all');
+  }
+
+  const out = await runGit(args, repoRoot).catch(() => '0');
+  const parsed = Number.parseInt(out.trim(), 10);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+}
+
 async function loadCommitsPage(repoRoot, options = {}) {
   const maxCommits = Math.max(1, Math.min(Number(options.maxCommits) || 300, 1000));
   const skip = Math.max(0, Number(options.skip) || 0);
   const search = typeof options.search === 'string' ? options.search.trim() : '';
 
-  const [refs, uncommittedCount] = await Promise.all([
+  const [refs, uncommittedCount, totalCommits] = await Promise.all([
     loadRefs(repoRoot),
-    skip === 0 && !search ? loadUncommittedCount(repoRoot) : Promise.resolve(0)
+    skip === 0 && !search ? loadUncommittedCount(repoRoot) : Promise.resolve(0),
+    skip === 0 ? loadTotalCommitCount(repoRoot, options) : Promise.resolve(null)
   ]);
 
   const args = [
@@ -175,12 +194,18 @@ async function loadCommitsPage(repoRoot, options = {}) {
     parsedCount++;
   }
 
+  const moreAvailable = parsedCount > maxCommits;
+  const resolvedTotal = totalCommits !== null
+    ? (!moreAvailable ? parsedCount : Math.max(totalCommits, parsedCount))
+    : null;
+
   return {
     repoRoot,
     headHash: refs.headHash,
     headBranch: refs.headBranch,
     commits,
-    moreAvailable: parsedCount > maxCommits
+    moreAvailable,
+    totalCommits: resolvedTotal
   };
 }
 

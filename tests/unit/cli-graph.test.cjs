@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 
 const { computeGraphLayout, GRAPH_COLOURS, UNCOMMITTED } = require('../../electron/cli/graph-layout.cjs');
-const { GraphTui, renderGraphRowCells, resolveCopiedText, applySelectionHighlight, buildTopRightNotification } = require('../../electron/cli/graph-tui.cjs');
+const { GraphTui, renderGraphRowCells, resolveCopiedText, applySelectionHighlight, buildTopRightNotification, buildHeaderBar, buildFooterBar } = require('../../electron/cli/graph-tui.cjs');
 const { resolveRepoRoot, loadCommitsPage } = require('../../electron/cli/git-loader.cjs');
 
 const stripAnsi = (s) => s.replace(/\x1b\[[0-9;]*m/g, '');
@@ -54,19 +54,31 @@ test('GraphTui adapts to wide and small terminals without right scrollbar', () =
     moreAvailable: false
   });
 
-  // Wide terminal: bidirectional centered graph
+  // Wide terminal: bidirectional centered graph (3 lines per commit pill box)
   const wideLines = tui.buildVirtualLines(140);
-  assert.equal(wideLines.length, 8);
-  const firstPlain = stripAnsi(wideLines[0].text);
-  const nodePos = firstPlain.indexOf('◆');
+  assert.equal(wideLines.length, 12);
+  const firstNodePlain = stripAnsi(wideLines[1].text);
+  const nodePos = firstNodePlain.indexOf('◆');
   assert.ok(nodePos > 45 && nodePos < 95, `Expected centered node, got col ${nodePos}`);
+
+  // Every commit has a proper rounded box (╭─...─╮, │ ... │, ╰─...─╯) matching its branch colour
+  const topBorder = stripAnsi(wideLines[0].text);
+  const botBorder = stripAnsi(wideLines[2].text);
+  assert.ok(topBorder.includes('╭') && topBorder.includes('╮'), 'Commit badge should have top box border');
+  assert.ok(botBorder.includes('╰') && botBorder.includes('╯'), 'Commit badge should have bottom box border');
+  const expectedRgb = tui.layout.vertices[0].colourHex;
+  const r = parseInt(expectedRgb.slice(1, 3), 16);
+  const g = parseInt(expectedRgb.slice(3, 5), 16);
+  const b = parseInt(expectedRgb.slice(5, 7), 16);
+  assert.ok(wideLines[0].text.includes(`\x1b[38;2;${r};${g};${b}m`), 'Box border should match commit branch TrueColor');
 
   // Small terminal: compact layout without crashing or overflowing
   const smallLines = tui.buildVirtualLines(60);
-  assert.equal(smallLines.length, 8);
+  assert.equal(smallLines.length, 12);
   for (const line of smallLines) {
     assert.ok(!stripAnsi(line.text).includes('█'), 'Should not render a scrollbar');
   }
+  assert.ok(stripAnsi(smallLines[0].text).includes('╭') && stripAnsi(smallLines[2].text).includes('╰'));
 });
 
 test('GraphTui renders expanded commit details on the clicked commit side', () => {
@@ -108,8 +120,10 @@ test('resolveCopiedText resolves full 40-char hash when swiping short hash', () 
     { hash: fullHash, parents: [], author: 'Dev', email: '', date: 1700000000, message: 'Test commit', heads: ['main'], remotes: [], tags: [], stash: null }
   ];
   const tui = new GraphTui(process.cwd(), { headHash: fullHash, headBranch: 'main', commits, moreAvailable: false });
+  tui.expandedIndex = 0;
   const vLines = tui.buildVirtualLines(120);
-  const metaLineIdx = 1;
+  const metaLineIdx = vLines.findIndex((l) => stripAnsi(l.text).includes('Commit:'));
+  assert.ok(metaLineIdx >= 0);
   const plainMeta = stripAnsi(vLines[metaLineIdx].text);
   const hashCol = plainMeta.indexOf('7af7a04');
   assert.ok(hashCol >= 0);
@@ -117,8 +131,8 @@ test('resolveCopiedText resolves full 40-char hash when swiping short hash', () 
   const resolved = resolveCopiedText(vLines, commits, { lineIdx: metaLineIdx, col: hashCol }, { lineIdx: metaLineIdx, col: hashCol + 6 });
   assert.deepEqual(resolved, { text: fullHash, isHash: true });
 
-  const wider = resolveCopiedText(vLines, commits, { lineIdx: metaLineIdx, col: hashCol }, { lineIdx: metaLineIdx, col: hashCol + 12 });
-  assert.deepEqual(wider, { text: '7af7a04 · Dev', isHash: false });
+  const wider = resolveCopiedText(vLines, commits, { lineIdx: metaLineIdx, col: hashCol - 8 }, { lineIdx: metaLineIdx, col: hashCol + 6 });
+  assert.deepEqual(wider, { text: 'Commit: 7af7a04', isHash: false });
 });
 
 test('applySelectionHighlight injects muted branch background without altering plain text', () => {
@@ -149,4 +163,33 @@ test('git-loader resolves current repo and loads commits', async () => {
   const page = await loadCommitsPage(root, { maxCommits: 5, skip: 0 });
   assert.ok(page.commits.length > 0);
   assert.ok(page.commits[0].hash);
+  assert.equal(typeof page.totalCommits, 'number');
+  assert.ok(page.totalCommits >= 5, `Expected exact totalCommits >= 5, got ${page.totalCommits}`);
+});
+
+test('buildHeaderBar and buildFooterBar render exact-width component pills and keycaps', () => {
+  const hdr = buildHeaderBar({
+    repoName: 'GitFloat',
+    headBranch: 'main',
+    activeFilter: '',
+    totalCommits: 70,
+    accentHex: '#E51D36',
+    cols: 120
+  });
+  const hdrPlain = stripAnsi(hdr);
+  assert.equal(hdrPlain.length, 120);
+  assert.ok(hdrPlain.includes('◆ GitFloat'));
+  assert.ok(hdrPlain.includes('GitFloat'));
+  assert.ok(hdrPlain.includes('⎇ main'));
+  assert.ok(hdrPlain.includes('70 commits'));
+
+  const ftr = buildFooterBar({
+    searchMode: false,
+    searchQuery: '',
+    accentHex: '#E51D36',
+    cols: 120
+  });
+  const ftrPlain = stripAnsi(ftr);
+  assert.equal(ftrPlain.length, 120);
+  assert.ok(ftrPlain.includes('Scroll') && ftrPlain.includes('Copy Hash') && ftrPlain.includes('Quit'));
 });
