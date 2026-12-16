@@ -143,10 +143,10 @@ function buildTopRightNotification(msg, accentHex, cols) {
   return {
     width: boxW,
     lines: [
-      `${cardBg}${borderFg}╭${horiz}╮${RESET}`,
+      `${cardBg}${borderFg}▪${horiz}▪${RESET}`,
       `${cardBg}${borderFg}│${RESET}${cardBg} ${borderFg}${BOLD}${headerTxt}${RESET}${cardBg}${' '.repeat(headerPad)} ${borderFg}│${RESET}`,
       `${cardBg}${borderFg}│${RESET}${cardBg} ${fgRgb(226, 232, 240)}${bodyTxt}${' '.repeat(bodyPad)} ${borderFg}│${RESET}`,
-      `${cardBg}${borderFg}╰${horiz}╯${RESET}`
+      `${cardBg}${borderFg}▪${horiz}▪${RESET}`
     ]
   };
 }

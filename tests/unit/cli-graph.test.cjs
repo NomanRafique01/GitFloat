@@ -135,7 +135,7 @@ test('buildTopRightNotification formats proportional 4-line card sized to termin
   const topPlain = stripAnsi(banner.lines[0]);
   const hdrPlain = stripAnsi(banner.lines[1]);
   const bodyPlain = stripAnsi(banner.lines[2]);
-  assert.ok(topPlain.startsWith('╭') && topPlain.endsWith('╮'));
+  assert.ok(topPlain.startsWith('▪') && topPlain.endsWith('▪'));
   assert.ok(hdrPlain.includes('✓ Copied to clipboard'));
   assert.ok(bodyPlain.includes('7af7a046f0ac4ace9f32660e54123a88b3d8f3ef'));
 
