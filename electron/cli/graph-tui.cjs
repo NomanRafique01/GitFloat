@@ -94,6 +94,34 @@ function padLeft(str, len) {
 }
 
 /**
+ * Clip an ANSI-colored string to at most `maxCols` visible characters so it
+ * never wraps onto the next terminal row and corrupts left/right alignment.
+ */
+function clipAnsiToCols(str, maxCols) {
+  if (maxCols <= 0) return '';
+  let out = '';
+  let visible = 0;
+  let i = 0;
+  let sawEsc = false;
+  while (i < str.length) {
+    if (str[i] === '\x1b' && str[i + 1] === '[') {
+      const m = str.slice(i).match(/^\x1b\[[0-9;]*m/);
+      if (m) {
+        out += m[0];
+        sawEsc = true;
+        i += m[0].length;
+        continue;
+      }
+    }
+    if (visible >= maxCols) break;
+    out += str[i];
+    visible++;
+    i++;
+  }
+  return sawEsc ? out + RESET : out;
+}
+
+/**
  * Build a 2D character + color grid for the graph lanes at a given commit row `idx`.
  * Returns { nodeRow: string, connRow: string, graphCols: number, trunkOffset: number }.
  */
@@ -251,6 +279,9 @@ class GraphTui {
     this.renderScheduled = false;
     this.destroyed = false;
     this.lineToCommit = [];
+    this.detailsVersion = 0;
+    this.cachedLinesKey = '';
+    this.cachedVirtualLines = null;
   }
 
   start() {
@@ -393,6 +424,7 @@ class GraphTui {
       const details = await loadCommitDetails(this.repoRoot, commit.hash).catch(() => null);
       if (details) {
         this.detailsCache.set(commit.hash, details);
+        this.detailsVersion++;
       }
     }
     this.scheduleRender();
@@ -456,8 +488,9 @@ class GraphTui {
       return;
     }
 
-    // Parse SGR mouse sequences: \x1b[<b;x;yM or m
+    // Parse SGR mouse sequences: \x1b[<b;x;yM or m (coalesce rapid wheel bursts)
     let i = 0;
+    let wheelDelta = 0;
     while (i < chunk.length) {
       if (chunk.startsWith('\x1b[<', i)) {
         const match = chunk.slice(i).match(/^\x1b\[<(\d+);(\d+);(\d+)([Mm])/);
@@ -466,9 +499,9 @@ class GraphTui {
           const y = Number(match[3]);
           const type = match[4];
           if (btn === 64) {
-            this.scrollLines(-2); // smooth wheel up
+            wheelDelta -= 2; // smooth wheel up
           } else if (btn === 65) {
-            this.scrollLines(2); // smooth wheel down
+            wheelDelta += 2; // smooth wheel down
           } else if (btn === 0 && type === 'M') {
             // Left click on row (header is row 1)
             const bodyRow = y - 2;
@@ -542,6 +575,10 @@ class GraphTui {
         this.searchQuery = this.activeFilter;
         this.scheduleRender();
       }
+    }
+
+    if (wheelDelta !== 0) {
+      this.scrollLines(wheelDelta);
     }
   }
 
@@ -750,8 +787,16 @@ class GraphTui {
     const rows = Math.max(8, process.stdout.rows || 30);
     const bodyRows = rows - 2;
 
-    const virtualLines = this.buildVirtualLines(cols);
-    this.lineToCommit = virtualLines.map((l) => l.commitIdx);
+    const linesKey = `${cols}:${this.commits.length}:${this.selectedIndex}:${this.expandedIndex}:${this.detailsVersion}:${this.activeFilter}`;
+    let virtualLines;
+    if (this.cachedVirtualLines && this.cachedLinesKey === linesKey) {
+      virtualLines = this.cachedVirtualLines;
+    } else {
+      virtualLines = this.buildVirtualLines(cols);
+      this.cachedVirtualLines = virtualLines;
+      this.cachedLinesKey = linesKey;
+      this.lineToCommit = virtualLines.map((l) => l.commitIdx);
+    }
 
     const maxScroll = Math.max(0, virtualLines.length - bodyRows);
     if (this.scrollLine > maxScroll) this.scrollLine = maxScroll;
@@ -761,10 +806,11 @@ class GraphTui {
     const filterLabel = this.activeFilter ? `  filter:"${this.activeFilter}"` : '';
     const headerLeft = ` GitFloat Graph  ${repoName}  ${branchLabel}${filterLabel}`;
     const headerRight = `${this.commits.length}${this.moreAvailable ? '+' : ''} commits `;
-    const headerPad = Math.max(1, cols - headerLeft.length - headerRight.length);
+    const clippedHeaderLeft = truncateText(headerLeft, Math.max(10, cols - headerRight.length - 1));
+    const headerPad = Math.max(1, cols - clippedHeaderLeft.length - headerRight.length);
     const header =
       `${bgRgb(24, 28, 38)}${fgRgb(241, 245, 249)}${BOLD}` +
-      truncateText(headerLeft, cols - headerRight.length) +
+      clippedHeaderLeft +
       ' '.repeat(headerPad) +
       `${RESET}${bgRgb(24, 28, 38)}${fgRgb(148, 163, 184)}${headerRight}${RESET}`;
 
@@ -776,20 +822,20 @@ class GraphTui {
     }
     const footer = `${bgRgb(24, 28, 38)}${fgRgb(148, 163, 184)}${padRight(truncateText(footerText, cols), cols)}${RESET}`;
 
-    // Single-write buffered frame (no scrollbar on the right!)
-    let frame = `${ESC}H`;
+    // Synchronized single-write buffered frame (no scrollbar, zero tearing/wrapping)
+    let frame = `${ESC}?2026h${ESC}H`;
     frame += header + '\n';
 
     for (let r = 0; r < bodyRows; r++) {
       const lineObj = virtualLines[this.scrollLine + r];
       frame += `${ESC}2K`;
       if (lineObj) {
-        frame += lineObj.text;
+        frame += clipAnsiToCols(lineObj.text, cols);
       }
       if (r < bodyRows - 1) frame += '\n';
     }
 
-    frame += '\n' + footer;
+    frame += '\n' + footer + `${ESC}?2026l`;
     process.stdout.write(frame);
   }
 }
