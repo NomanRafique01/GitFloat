@@ -193,3 +193,20 @@ test('buildHeaderBar and buildFooterBar render exact-width component pills and k
   assert.equal(ftrPlain.length, 120);
   assert.ok(ftrPlain.includes('Scroll') && ftrPlain.includes('Copy Hash') && ftrPlain.includes('Quit'));
 });
+
+test('GraphTui combines local+remote branch pills, renders stash pills, and uses dashed uncommitted rail', () => {
+  const commits = [
+    { hash: '*', parents: ['c2'], author: '*', email: '', date: 1000, message: 'Uncommitted Changes (2)', heads: [], remotes: [], tags: [], stash: null },
+    { hash: 'c2', parents: ['c1'], author: 'Dev', email: '', date: 900, message: 'Head commit', heads: ['main'], remotes: [{ name: 'origin/main', remote: 'origin' }], tags: [{ name: 'v1.0', annotated: true }], stash: null },
+    { hash: 'c1', parents: [], author: 'Dev', email: '', date: 800, message: 'Stashed WIP', heads: [], remotes: [], tags: [], stash: { selector: 'stash@{0}', baseHash: 'c2' } }
+  ];
+  const tui = new GraphTui(process.cwd(), { headHash: 'c2', headBranch: 'main', commits, moreAvailable: false });
+  const plainLines = tui.buildVirtualLines(140).map((l) => stripAnsi(l.text));
+
+  assert.ok(plainLines.some((l) => l.includes('┆')), 'Uncommitted connector should use dashed ┆ rail');
+  const headLine = plainLines.find((l) => l.includes('Head commit'));
+  assert.ok(headLine && headLine.includes('⎇ main') && headLine.includes('origin'), 'Local and remote branch should combine into one pill');
+  assert.ok(!headLine.includes('+1'), 'Combined remote should not overflow into +1');
+  assert.ok(headLine.includes('⚑ v1.0'), 'Tag pill should appear');
+  assert.ok(plainLines.some((l) => l.includes('◈ stash@{0}')), 'Stash pill should appear');
+});

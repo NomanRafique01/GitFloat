@@ -99,6 +99,28 @@ async function loadUncommittedCount(repoRoot) {
   return count;
 }
 
+async function loadStashes(repoRoot) {
+  const raw = await runGit(
+    ['stash', 'list', '--format=%H%x1f%P%x1f%gd%x1f%an%x1f%ae%x1f%at%x1f%s%x1e'],
+    repoRoot
+  ).catch(() => '');
+  const byHash = new Map();
+  if (!raw) return byHash;
+  for (const record of raw.split('\x1e')) {
+    const trimmed = record.replace(/^\r?\n+/, '');
+    if (!trimmed) continue;
+    const [hash, parentsStr, selector] = trimmed.split('\x1f');
+    if (!hash) continue;
+    const parents = parentsStr ? parentsStr.split(' ').filter(Boolean) : [];
+    byHash.set(hash, {
+      hash,
+      selector: selector || 'stash@{0}',
+      baseHash: parents[0] || null
+    });
+  }
+  return byHash;
+}
+
 async function loadTotalCommitCount(repoRoot, options = {}) {
   const search = typeof options.search === 'string' ? options.search.trim() : '';
   const args = ['rev-list', '--count'];
@@ -122,8 +144,9 @@ async function loadCommitsPage(repoRoot, options = {}) {
   const skip = Math.max(0, Number(options.skip) || 0);
   const search = typeof options.search === 'string' ? options.search.trim() : '';
 
-  const [refs, uncommittedCount, totalCommits] = await Promise.all([
+  const [refs, stashes, uncommittedCount, totalCommits] = await Promise.all([
     loadRefs(repoRoot),
+    loadStashes(repoRoot),
     skip === 0 && !search ? loadUncommittedCount(repoRoot) : Promise.resolve(0),
     skip === 0 ? loadTotalCommitCount(repoRoot, options) : Promise.resolve(null)
   ]);
@@ -179,9 +202,11 @@ async function loadCommitsPage(repoRoot, options = {}) {
     const [hash, parentsStr, author, email, dateStr, ...subjectParts] = trimmed.split('\x1f');
     if (!hash) continue;
     const refInfo = refs.byHash[hash] || { heads: [], remotes: [], tags: [] };
+    const stashInfo = stashes.get(hash) || null;
+    const parsedParents = parentsStr ? parentsStr.split(' ').filter(Boolean) : [];
     commits.push({
       hash,
-      parents: parentsStr ? parentsStr.split(' ').filter(Boolean) : [],
+      parents: stashInfo && stashInfo.baseHash ? [stashInfo.baseHash] : parsedParents,
       author: author || '',
       email: email || '',
       date: Number(dateStr) || 0,
@@ -189,7 +214,7 @@ async function loadCommitsPage(repoRoot, options = {}) {
       heads: refInfo.heads,
       remotes: refInfo.remotes,
       tags: refInfo.tags,
-      stash: null
+      stash: stashInfo
     });
     parsedCount++;
   }

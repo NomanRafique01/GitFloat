@@ -313,34 +313,36 @@ function renderGraphRowCells(layout, idx, laneStep) {
 
   // Draw branch lines passing through or transitioning out of row `idx`
   for (const branch of layout.branches) {
-    const color = branch.colourHex;
     for (const line of branch.lines) {
       const y1 = line.p1.y;
       const y2 = line.p2.y;
       if (y2 < idx || y1 > idx + 1) continue;
 
+      const isUncommittedLine = line.isCommitted === false;
+      const color = isUncommittedLine ? '#808080' : branch.colourHex;
+      const vertChar = isUncommittedLine ? '┆' : '│';
       const c1 = laneToCol(line.p1.x);
       const c2 = laneToCol(line.p2.x);
 
       // Node row `idx`: draw vertical rails entering from `idx - 1` or leaving to `idx + 1`
       if (y2 === idx && c2 >= 0 && c2 < width && nodeChars[c2] === ' ') {
-        nodeChars[c2] = '│';
+        nodeChars[c2] = vertChar;
         nodeColors[c2] = color;
       }
       if (y1 === idx && y2 > idx && c1 >= 0 && c1 < width && nodeChars[c1] === ' ') {
-        nodeChars[c1] = '│';
+        nodeChars[c1] = vertChar;
         nodeColors[c1] = color;
       }
 
       // Connector row between `idx` and `idx + 1`
       if (y1 === idx && y2 === idx + 1) {
         if (c2 >= 0 && c2 < width && extChars[c2] === ' ') {
-          extChars[c2] = '│';
+          extChars[c2] = vertChar;
           extColors[c2] = color;
         }
         if (c1 === c2) {
           if (c1 >= 0 && c1 < width && connChars[c1] === ' ') {
-            connChars[c1] = '│';
+            connChars[c1] = vertChar;
             connColors[c1] = color;
           }
         } else {
@@ -418,6 +420,28 @@ function renderGraphRowCells(layout, idx, laneStep) {
   };
 }
 
+function getBranchLabels(heads, remotes) {
+  const headLabels = [];
+  const headLookup = {};
+  for (let i = 0; i < heads.length; i++) {
+    headLabels.push({ name: heads[i], remotes: [] });
+    headLookup[heads[i]] = i;
+  }
+  const remainingRemotes = [];
+  for (let i = 0; i < remotes.length; i++) {
+    const r = remotes[i];
+    if (r.remote) {
+      const branchName = r.name.substring(r.remote.length + 1);
+      if (typeof headLookup[branchName] === 'number') {
+        headLabels[headLookup[branchName]].remotes.push(r.remote);
+        continue;
+      }
+    }
+    remainingRemotes.push(r);
+  }
+  return { heads: headLabels, remotes: remainingRemotes };
+}
+
 function buildRefPills(commit, isHead, headBranch, colourHex, boxBg, maxWidth) {
   if (maxWidth < 4) return { styled: '', plainLen: 0 };
 
@@ -425,51 +449,77 @@ function buildRefPills(commit, isHead, headBranch, colourHex, boxBg, maxWidth) {
   const heads = commit.heads || [];
   const remotes = commit.remotes || [];
   const tags = commit.tags || [];
+  const branchLabels = getBranchLabels(heads, remotes);
 
   const activeBranch = isHead && headBranch && heads.includes(headBranch) ? headBranch : null;
-  if (isHead) {
-    const label = activeBranch ? `◆ ${activeBranch}` : '◆ HEAD';
-    const text = ` ${label} `;
+  const branchPillBg = blendHexToBg(colourHex, 21, 21, 27, 0.24);
+  const remotePillBg = bgRgb(35, 35, 43);
+
+  // Detached HEAD (when HEAD points to this commit but not via a named local branch)
+  if (isHead && !activeBranch) {
+    const text = ' ◆ HEAD ';
     pills.push({
       plainLen: text.length,
       styled: `${bgHex(colourHex)}${contrastFgForHex(colourHex)}${BOLD}${text}${RESET}${boxBg}`
     });
   }
 
-  const branchPillBg = blendHexToBg(colourHex, 24, 29, 40, 0.22);
-  for (const h of heads) {
-    if (h === activeBranch) continue;
-    const text = ` ⎇ ${h} `;
-    pills.push({
-      plainLen: text.length,
-      styled: `${branchPillBg}${fgHex(colourHex)}${text}${RESET}${boxBg}`
-    });
+  // Active local branch first (with combined remote tracking suffix, matching app's getBranchLabels)
+  const orderedHeads = [...branchLabels.heads].sort((a, b) => {
+    if (a.name === activeBranch) return -1;
+    if (b.name === activeBranch) return 1;
+    return 0;
+  });
+
+  for (const h of orderedHeads) {
+    const isActive = h.name === activeBranch;
+    const remoteSuffix = h.remotes.length > 0 ? ` │ ${h.remotes.join(', ')}` : '';
+    const mainText = ` ⎇ ${h.name}`;
+    const fullPlain = `${mainText}${remoteSuffix} `;
+    if (isActive) {
+      const activeFg = contrastFgForHex(colourHex);
+      const styled = remoteSuffix
+        ? `${bgHex(colourHex)}${activeFg}${BOLD}${mainText} ${RESET}${remotePillBg}${fgRgb(244, 244, 246)} ${h.remotes.join(', ')} ${RESET}${boxBg}`
+        : `${bgHex(colourHex)}${activeFg}${BOLD}${fullPlain}${RESET}${boxBg}`;
+      pills.push({
+        plainLen: remoteSuffix ? mainText.length + 1 + h.remotes.join(', ').length + 2 : fullPlain.length,
+        styled
+      });
+    } else {
+      const styled = remoteSuffix
+        ? `${branchPillBg}${fgHex(colourHex)}${mainText} ${RESET}${remotePillBg}${fgRgb(203, 213, 225)} ${h.remotes.join(', ')} ${RESET}${boxBg}`
+        : `${branchPillBg}${fgHex(colourHex)}${fullPlain}${RESET}${boxBg}`;
+      pills.push({
+        plainLen: remoteSuffix ? mainText.length + 1 + h.remotes.join(', ').length + 2 : fullPlain.length,
+        styled
+      });
+    }
   }
 
   if (commit.stash) {
     const selector = (commit.stash.selector || 'stash@{0}').replace(/^refs\//, '');
     const text = ` ◈ ${selector} `;
-    const stashBg = blendHexToBg('#a78bfa', 24, 29, 40, 0.2);
+    const stashBg = blendHexToBg('#a78bfa', 21, 21, 27, 0.24);
     pills.push({
       plainLen: text.length,
-      styled: `${stashBg}${fgHex('#a78bfa')}${text}${RESET}${boxBg}`
+      styled: `${stashBg}${fgHex('#a78bfa')}${BOLD}${text}${RESET}${boxBg}`
     });
   }
 
-  for (const r of remotes) {
-    const text = ` ${r.name} `;
+  for (const r of branchLabels.remotes) {
+    const text = ` ⎇ ${r.name} `;
     pills.push({
       plainLen: text.length,
-      styled: `${bgRgb(36, 42, 56)}${fgRgb(186, 198, 214)}${text}${RESET}${boxBg}`
+      styled: `${remotePillBg}${fgRgb(226, 232, 240)}${text}${RESET}${boxBg}`
     });
   }
 
   for (const t of tags) {
-    const text = ` #${t.name} `;
-    const tagBg = blendHexToBg('#f59e0b', 24, 29, 40, 0.2);
+    const text = ` ⚑ ${t.name} `;
+    const tagBg = blendHexToBg('#f59e0b', 21, 21, 27, 0.24);
     pills.push({
       plainLen: text.length,
-      styled: `${tagBg}${fgHex('#f59e0b')}${text}${RESET}${boxBg}`
+      styled: `${tagBg}${fgHex('#f59e0b')}${BOLD}${text}${RESET}${boxBg}`
     });
   }
 
@@ -1105,7 +1155,7 @@ class GraphTui {
       const maxInnerW = Math.max(8, cardWidth - 4);
       const minInnerW = Math.min(maxInnerW, 20);
 
-      const refsBudget = Math.max(0, Math.floor(maxInnerW * 0.58));
+      const refsBudget = Math.max(0, maxInnerW - 10);
       const refsInfo = buildRefPills(commit, isHead, this.headBranch, colourHex, boxBg, refsBudget);
 
       const subjectMax = Math.max(4, maxInnerW - (refsInfo.plainLen > 0 ? refsInfo.plainLen + 1 : 0));
