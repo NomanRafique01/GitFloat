@@ -47,6 +47,34 @@ function relativeTime(unixSec) {
   return `${Math.floor(diff / 31536000)}y ago`;
 }
 
+function formatExactDate(unixSec) {
+  if (!unixSec) return '';
+  const d = new Date(unixSec * 1000);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+
+function wrapText(text, maxWidth) {
+  const width = Math.max(8, maxWidth);
+  const out = [];
+  for (const rawLine of String(text || '').split(/\r?\n/)) {
+    const line = rawLine.replace(/\t/g, '  ');
+    if (!line.trim()) {
+      out.push('');
+      continue;
+    }
+    let remaining = line;
+    while (remaining.length > width) {
+      let cut = remaining.lastIndexOf(' ', width);
+      if (cut <= 0) cut = width;
+      out.push(remaining.slice(0, cut));
+      remaining = remaining.slice(cut).replace(/^\s+/, '');
+    }
+    if (remaining.length > 0) out.push(remaining);
+  }
+  return out;
+}
+
 function truncateText(str, maxLen) {
   if (maxLen <= 0) return '';
   const s = String(str || '').replace(/[\r\n\t]+/g, ' ');
@@ -621,38 +649,87 @@ class GraphTui {
       lines.push({ commitIdx: idx, text: line1 });
       lines.push({ commitIdx: idx, text: line2 });
 
-      // Expanded inline commit details
+      // Expanded inline commit details on the same side as the clicked commit
       if (this.expandedIndex === idx) {
         const details = this.detailsCache.get(commit.hash);
-        const detailIndent = ' '.repeat(Math.min(cols - 20, bidirectional ? Math.max(2, graphStartCol - 10) : 2));
-        const boxW = Math.max(24, Math.min(72, cols - detailIndent.length - 4));
-        const border = `${accentFg}${'─'.repeat(boxW)}${RESET}`;
-        lines.push({ commitIdx: idx, text: `${detailIndent}${border}` });
+        const targetWidth = bidirectional && side === -1 ? leftWidth : rightWidth;
+        const boxW = Math.max(22, targetWidth - 1);
+        const innerW = Math.max(16, boxW - 4); // inside "│ ... │"
+        const boxRows = [];
+
+        const makeRow = (styledText, plainLen) => {
+          const pad = Math.max(0, innerW - plainLen);
+          return `${accentFg}│${RESET} ${styledText}${' '.repeat(pad)} ${accentFg}│${RESET}`;
+        };
+
+        const title = ' Commit Details ';
+        const topDash = Math.max(2, boxW - 2 - title.length);
+        boxRows.push(`${accentFg}╭─${BOLD}${fgRgb(241, 245, 249)}${title}${RESET}${accentFg}${'─'.repeat(topDash)}╮${RESET}`);
+
+        const hashLabel = commit.hash === UNCOMMITTED ? 'Working Tree (Uncommitted)' : commit.hash;
+        const hashVal = truncateText(hashLabel, innerW - 8);
+        boxRows.push(makeRow(`${DIM}Commit:${RESET} ${fgRgb(248, 250, 252)}${hashVal}${RESET}`, 8 + hashVal.length));
+
+        const authorStr = commit.email ? `${commit.author} <${commit.email}>` : commit.author;
+        const authorVal = truncateText(authorStr, innerW - 8);
+        boxRows.push(makeRow(`${DIM}Author:${RESET} ${fgRgb(226, 232, 240)}${authorVal}${RESET}`, 8 + authorVal.length));
+
+        if (commit.date) {
+          const dateStr = `${formatExactDate(commit.date)} (${relativeTime(commit.date)})`;
+          const dateVal = truncateText(dateStr, innerW - 6);
+          boxRows.push(makeRow(`${DIM}Date:${RESET}   ${fgRgb(203, 213, 225)}${dateVal}${RESET}`, 8 + dateVal.length));
+        }
+
+        if (commit.parents && commit.parents.length > 0) {
+          const parentsVal = truncateText(commit.parents.map((p) => p.slice(0, 7)).join(', '), innerW - 9);
+          boxRows.push(makeRow(`${DIM}Parents:${RESET} ${fgRgb(148, 163, 184)}${parentsVal}${RESET}`, 9 + parentsVal.length));
+        }
+
+        boxRows.push(makeRow('', 0));
+
+        // Full commit message (subject + body), wrapped cleanly
+        const fullMsg = details && details.body ? `${commit.message}\n\n${details.body}` : commit.message;
+        const msgLines = wrapText(fullMsg, innerW).slice(0, 12);
+        for (let m = 0; m < msgLines.length; m++) {
+          const ml = truncateText(msgLines[m], innerW);
+          const styled = m === 0 ? `${BOLD}${fgRgb(255, 255, 255)}${ml}${RESET}` : `${fgRgb(226, 232, 240)}${ml}${RESET}`;
+          boxRows.push(makeRow(styled, ml.length));
+        }
+
         if (!details) {
-          lines.push({ commitIdx: idx, text: `${detailIndent}${DIM}Loading commit details...${RESET}` });
-        } else {
-          if (details.body) {
-            for (const bodyLine of details.body.split(/\r?\n/).slice(0, 4)) {
-              lines.push({
-                commitIdx: idx,
-                text: `${detailIndent}${fgRgb(203, 213, 225)}${truncateText(bodyLine, boxW)}${RESET}`
-              });
-            }
+          const loadingTxt = 'Loading changed files...';
+          boxRows.push(makeRow(`${DIM}${loadingTxt}${RESET}`, loadingTxt.length));
+        } else if (details.files.length > 0) {
+          boxRows.push(makeRow('', 0));
+          const filesHdr = `Changed files (${details.totalFiles}):`;
+          boxRows.push(makeRow(`${DIM}${filesHdr}${RESET}`, filesHdr.length));
+          const shownFiles = details.files.slice(0, 8);
+          for (const f of shownFiles) {
+            const st = padRight(f.status, 2);
+            const fp = truncateText(f.path, innerW - 4);
+            boxRows.push(makeRow(` ${accentFg}${st}${RESET} ${fgRgb(203, 213, 225)}${fp}${RESET}`, 4 + fp.length));
           }
-          if (details.files.length > 0) {
-            lines.push({
-              commitIdx: idx,
-              text: `${detailIndent}${DIM}Changed files (${details.totalFiles}):${RESET}`
-            });
-            for (const f of details.files.slice(0, 8)) {
-              lines.push({
-                commitIdx: idx,
-                text: `${detailIndent}  ${accentFg}${padRight(f.status, 2)}${RESET} ${truncateText(f.path, boxW - 5)}`
-              });
-            }
+          if (details.totalFiles > shownFiles.length) {
+            const moreTxt = ` ... and ${details.totalFiles - shownFiles.length} more`;
+            boxRows.push(makeRow(`${DIM}${moreTxt}${RESET}`, moreTxt.length));
           }
         }
-        lines.push({ commitIdx: idx, text: `${detailIndent}${border}` });
+
+        boxRows.push(`${accentFg}╰${'─'.repeat(Math.max(2, boxW - 2))}╯${RESET}`);
+
+        for (const boxRow of boxRows) {
+          if (bidirectional) {
+            if (side === -1) {
+              const padLeftBox = ' '.repeat(Math.max(0, leftWidth - boxW));
+              lines.push({ commitIdx: idx, text: `${padLeftBox}${boxRow}  ${graphCells.connStr}` });
+            } else {
+              const leftBlank = ' '.repeat(leftWidth + 1);
+              lines.push({ commitIdx: idx, text: `${leftBlank} ${graphCells.connStr}  ${boxRow}` });
+            }
+          } else {
+            lines.push({ commitIdx: idx, text: ` ${graphCells.connStr}  ${boxRow}` });
+          }
+        }
       }
     }
 

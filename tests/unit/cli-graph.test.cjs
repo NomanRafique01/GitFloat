@@ -69,6 +69,39 @@ test('GraphTui adapts to wide and small terminals without right scrollbar', () =
   }
 });
 
+test('GraphTui renders expanded commit details on the clicked commit side', () => {
+  const commits = [
+    { hash: 'a200000', parents: ['a100000'], author: 'Alice', email: 'alice@example.com', date: 1700000000, message: 'Left side commit subject', heads: ['main'], remotes: [], tags: [], stash: null },
+    { hash: 'a100000', parents: [], author: 'Bob', email: 'bob@example.com', date: 1699990000, message: 'Right side commit subject', heads: [], remotes: [], tags: [], stash: null }
+  ];
+
+  const tui = new GraphTui(process.cwd(), {
+    headHash: 'a200000',
+    headBranch: 'main',
+    commits,
+    moreAvailable: false
+  });
+  tui.detailsCache.set('a200000', { hash: 'a200000', body: 'Detailed body text here', files: [{ status: 'M', path: 'src/app.ts' }], totalFiles: 1 });
+  tui.detailsCache.set('a100000', { hash: 'a100000', body: 'Right body text', files: [{ status: 'A', path: 'README.md' }], totalFiles: 1 });
+
+  // Index 0 has cardSide === -1 (left)
+  tui.expandedIndex = 0;
+  const leftExpanded = tui.buildVirtualLines(140).map((l) => stripAnsi(l.text));
+  const leftBoxLine = leftExpanded.find((l) => l.includes('Commit Details'));
+  assert.ok(leftBoxLine, 'Should render Commit Details box');
+  assert.ok(leftBoxLine.indexOf('Commit Details') < leftBoxLine.indexOf('│', leftBoxLine.indexOf('╮')), 'Left commit details box should appear left of graph rails');
+  assert.ok(leftExpanded.some((l) => l.includes('Alice <alice@example.com>')));
+  assert.ok(leftExpanded.some((l) => l.includes('Detailed body text here')));
+
+  // Index 1 has cardSide === 1 (right)
+  tui.expandedIndex = 1;
+  const rightExpanded = tui.buildVirtualLines(140).map((l) => stripAnsi(l.text));
+  const rightBoxLine = rightExpanded.find((l) => l.includes('Commit Details'));
+  assert.ok(rightBoxLine, 'Should render Commit Details box on right');
+  assert.ok(rightBoxLine.indexOf('Commit Details') > rightBoxLine.indexOf('╭') - 5);
+  assert.ok(rightExpanded.some((l) => l.includes('Bob <bob@example.com>')));
+});
+
 test('git-loader resolves current repo and loads commits', async () => {
   const root = await resolveRepoRoot(path.resolve(__dirname, '../..'));
   assert.ok(root.length > 0);
