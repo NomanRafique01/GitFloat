@@ -108,6 +108,8 @@ function renderGraphRowCells(layout, idx, laneStep) {
   const nodeColors = new Array(width).fill(null);
   const connChars = new Array(width).fill(' ');
   const connColors = new Array(width).fill(null);
+  const extChars = new Array(width).fill(' ');
+  const extColors = new Array(width).fill(null);
 
   const laneToCol = (laneX) => (laneX - minLane) * laneStep;
 
@@ -134,6 +136,10 @@ function renderGraphRowCells(layout, idx, laneStep) {
 
       // Connector row between `idx` and `idx + 1`
       if (y1 === idx && y2 === idx + 1) {
+        if (c2 >= 0 && c2 < width && extChars[c2] === ' ') {
+          extChars[c2] = '│';
+          extColors[c2] = color;
+        }
         if (c1 === c2) {
           if (c1 >= 0 && c1 < width && connChars[c1] === ' ') {
             connChars[c1] = '│';
@@ -207,6 +213,7 @@ function renderGraphRowCells(layout, idx, laneStep) {
   return {
     nodeStr: formatRow(nodeChars, nodeColors),
     connStr: formatRow(connChars, connColors),
+    extStr: formatRow(extChars, extColors),
     nodeCol,
     graphCols: width,
     trunkOffset
@@ -663,7 +670,7 @@ class GraphTui {
         };
 
         const title = ' Commit Details ';
-        const topDash = Math.max(2, boxW - 2 - title.length);
+        const topDash = Math.max(2, boxW - 3 - title.length);
         boxRows.push(`${accentFg}╭─${BOLD}${fgRgb(241, 245, 249)}${title}${RESET}${accentFg}${'─'.repeat(topDash)}╮${RESET}`);
 
         const hashLabel = commit.hash === UNCOMMITTED ? 'Working Tree (Uncommitted)' : commit.hash;
@@ -717,17 +724,19 @@ class GraphTui {
 
         boxRows.push(`${accentFg}╰${'─'.repeat(Math.max(2, boxW - 2))}╯${RESET}`);
 
-        for (const boxRow of boxRows) {
+        for (let b = 0; b < boxRows.length; b++) {
+          const boxRow = boxRows[b];
+          const railStr = graphCells.extStr;
           if (bidirectional) {
             if (side === -1) {
               const padLeftBox = ' '.repeat(Math.max(0, leftWidth - boxW));
-              lines.push({ commitIdx: idx, text: `${padLeftBox}${boxRow}  ${graphCells.connStr}` });
+              lines.push({ commitIdx: idx, text: `${padLeftBox}${boxRow}  ${railStr}` });
             } else {
               const leftBlank = ' '.repeat(leftWidth + 1);
-              lines.push({ commitIdx: idx, text: `${leftBlank} ${graphCells.connStr}  ${boxRow}` });
+              lines.push({ commitIdx: idx, text: `${leftBlank} ${railStr}  ${boxRow}` });
             }
           } else {
-            lines.push({ commitIdx: idx, text: ` ${graphCells.connStr}  ${boxRow}` });
+            lines.push({ commitIdx: idx, text: ` ${railStr}  ${boxRow}` });
           }
         }
       }
