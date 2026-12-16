@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 
 const { computeGraphLayout, GRAPH_COLOURS, UNCOMMITTED } = require('../../electron/cli/graph-layout.cjs');
-const { GraphTui, renderGraphRowCells, resolveCopiedText, applySelectionHighlight } = require('../../electron/cli/graph-tui.cjs');
+const { GraphTui, renderGraphRowCells, resolveCopiedText, applySelectionHighlight, buildTopRightNotification } = require('../../electron/cli/graph-tui.cjs');
 const { resolveRepoRoot, loadCommitsPage } = require('../../electron/cli/git-loader.cjs');
 
 const stripAnsi = (s) => s.replace(/\x1b\[[0-9;]*m/g, '');
@@ -126,6 +126,19 @@ test('applySelectionHighlight injects muted branch background without altering p
   const highlighted = applySelectionHighlight(input, 2, 8, '#E51D36');
   assert.ok(highlighted.includes('\x1b[48;2;'), 'Should include muted TrueColor background');
   assert.equal(stripAnsi(highlighted), stripAnsi(input));
+});
+
+test('buildTopRightNotification formats compact 3-line banner sized to terminal width', () => {
+  const banner = buildTopRightNotification('7af7a046f0ac4ace9f32660e54123a88b3d8f3ef', '#E51D36', 100);
+  assert.equal(banner.lines.length, 3);
+  assert.ok(banner.width <= 46);
+  const topPlain = stripAnsi(banner.lines[0]);
+  const midPlain = stripAnsi(banner.lines[1]);
+  assert.ok(topPlain.includes('✓ Copied'));
+  assert.ok(midPlain.startsWith('│ ') && midPlain.endsWith(' │'));
+
+  const narrow = buildTopRightNotification('7af7a046f0ac4ace9f32660e54123a88b3d8f3ef', '#159B68', 50);
+  assert.ok(narrow.width <= 22);
 });
 
 test('git-loader resolves current repo and loads commits', async () => {

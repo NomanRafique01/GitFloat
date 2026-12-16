@@ -122,6 +122,33 @@ function clipAnsiToCols(str, maxCols) {
   return sawEsc ? out + RESET : out;
 }
 
+/**
+ * Build a compact 3-line theme-matched floating notification card for the top-right corner.
+ */
+function buildTopRightNotification(msg, accentHex, cols) {
+  const maxBoxW = Math.min(46, Math.max(20, Math.floor(cols * 0.44)));
+  const cleanMsg = String(msg || '').replace(/[\r\n\t]+/g, ' ').trim();
+  const minW = Math.min(maxBoxW, Math.max(22, cleanMsg.length + 4));
+  const boxW = Math.min(maxBoxW, minW);
+  const innerW = Math.max(12, boxW - 4);
+  const borderFg = fgHex(accentHex || '#159B68');
+  const cardBg = bgRgb(24, 28, 38);
+
+  const title = ' ✓ Copied ';
+  const topDashes = Math.max(1, boxW - 3 - title.length);
+  const bodyTxt = truncateText(cleanMsg, innerW);
+  const bodyPad = Math.max(0, innerW - bodyTxt.length);
+
+  return {
+    width: boxW,
+    lines: [
+      `${cardBg}${borderFg}╭─${BOLD}${fgRgb(241, 245, 249)}${title}${RESET}${cardBg}${borderFg}${'─'.repeat(topDashes)}╮${RESET}`,
+      `${cardBg}${borderFg}│${RESET}${cardBg} ${fgRgb(226, 232, 240)}${bodyTxt}${' '.repeat(bodyPad)} ${borderFg}│${RESET}`,
+      `${cardBg}${borderFg}╰${'─'.repeat(Math.max(2, boxW - 2))}╯${RESET}`
+    ]
+  };
+}
+
 function stripAnsi(str) {
   return String(str || '').replace(/\x1b\[[0-9;]*m/g, '');
 }
@@ -414,6 +441,7 @@ class GraphTui {
     this.isDragging = false;
     this.lastClick = null;
     this.statusToast = '';
+    this.statusToastHex = '#159B68';
     this.toastTimer = null;
   }
 
@@ -619,8 +647,9 @@ class GraphTui {
     }
   }
 
-  showToast(msg) {
+  showToast(msg, accentHex = '#159B68') {
     this.statusToast = msg;
+    this.statusToastHex = accentHex;
     if (this.toastTimer) clearTimeout(this.toastTimer);
     this.toastTimer = setTimeout(() => {
       this.toastTimer = null;
@@ -633,8 +662,10 @@ class GraphTui {
   copyCommitHash(commitIdx) {
     const commit = this.commits[commitIdx];
     if (!commit || !commit.hash || commit.hash === UNCOMMITTED) return;
+    const vertex = this.layout.vertices[commitIdx];
+    const hex = vertex ? vertex.colourHex : '#159B68';
     copyToClipboard(commit.hash);
-    this.showToast(`Copied ${commit.hash}`);
+    this.showToast(commit.hash, hex);
   }
 
   handleInput(chunk) {
@@ -673,13 +704,17 @@ class GraphTui {
             }
           } else if ((btn === 0 || btn === 32) && type === 'm') {
             if (this.isDragging && this.dragStart && this.dragCurrent && this.cachedVirtualLines) {
+              const dragOriginLine = this.dragStart.lineIdx;
               const resolved = resolveCopiedText(this.cachedVirtualLines, this.commits, this.dragStart, this.dragCurrent);
               this.dragStart = null;
               this.dragCurrent = null;
               this.isDragging = false;
               if (resolved) {
                 copyToClipboard(resolved.text);
-                this.showToast(resolved.isHash ? `Copied ${resolved.text}` : `Copied "${truncateText(resolved.text, 32)}"`);
+                const commitIdx = this.lineToCommit[dragOriginLine];
+                const vertex = typeof commitIdx === 'number' ? this.layout.vertices[commitIdx] : null;
+                const hex = vertex ? vertex.colourHex : '#159B68';
+                this.showToast(resolved.text, hex);
               } else {
                 this.scheduleRender();
               }
@@ -1014,14 +1049,10 @@ class GraphTui {
     let footerText;
     if (this.searchMode) {
       footerText = ` / ${this.searchQuery}▌  (Enter to filter, Esc to cancel)`;
-    } else if (this.statusToast) {
-      footerText = ` ✓ ${this.statusToast}`;
     } else {
       footerText = ` ↑↓/Wheel Scroll  Drag/DblClick Copy Hash  Enter Details  h HEAD  / Find  q Quit`;
     }
-    const footer = this.statusToast
-      ? `${bgRgb(21, 128, 61)}${fgRgb(255, 255, 255)}${BOLD}${padRight(truncateText(footerText, cols), cols)}${RESET}`
-      : `${bgRgb(24, 28, 38)}${fgRgb(148, 163, 184)}${padRight(truncateText(footerText, cols), cols)}${RESET}`;
+    const footer = `${bgRgb(24, 28, 38)}${fgRgb(148, 163, 184)}${padRight(truncateText(footerText, cols), cols)}${RESET}`;
 
     // Synchronized single-write buffered frame (no scrollbar, zero tearing/wrapping)
     let frame = `${ESC}?2026h${ESC}H`;
@@ -1054,7 +1085,18 @@ class GraphTui {
       if (r < bodyRows - 1) frame += '\n';
     }
 
-    frame += '\n' + footer + `${ESC}?2026l`;
+    frame += '\n' + footer;
+
+    // Overlay compact floating notification banner in the top-right corner when active
+    if (this.statusToast && bodyRows >= 3 && cols >= 26) {
+      const banner = buildTopRightNotification(this.statusToast, this.statusToastHex, cols);
+      const startCol = Math.max(1, cols - banner.width);
+      for (let b = 0; b < banner.lines.length && b < bodyRows; b++) {
+        frame += `${ESC}${b + 2};${startCol}H${banner.lines[b]}`;
+      }
+    }
+
+    frame += `${ESC}?2026l`;
     process.stdout.write(frame);
   }
 }
@@ -1118,5 +1160,6 @@ module.exports = {
   renderGraphRowCells,
   resolveCopiedText,
   applySelectionHighlight,
+  buildTopRightNotification,
   runGraphTui
 };
