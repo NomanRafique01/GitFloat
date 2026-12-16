@@ -161,25 +161,6 @@ function renderGraphRowCells(layout, idx, laneStep) {
     nodeColors[nodeCol] = nodeColor;
   }
 
-  // Draw continuous colored stem from commit node toward its card side (bridging over empty cells)
-  if (v) {
-    if (v.cardSide === -1) {
-      for (let c = nodeCol - 1; c >= 0; c--) {
-        if (nodeChars[c] === ' ') {
-          nodeChars[c] = '─';
-          nodeColors[c] = nodeColor;
-        }
-      }
-    } else {
-      for (let c = nodeCol + 1; c < width; c++) {
-        if (nodeChars[c] === ' ') {
-          nodeChars[c] = '─';
-          nodeColors[c] = nodeColor;
-        }
-      }
-    }
-  }
-
   const formatRow = (chars, colors) => {
     let out = '';
     let activeColor = null;
@@ -610,10 +591,6 @@ class GraphTui {
         ? `${fgRgb(180, 194, 212)}${metaText}${RESET}`
         : `${DIM}${fgRgb(148, 163, 184)}${metaText}${RESET}`;
 
-      // Stem connecting card to graph node
-      const stemLeft = side === -1 ? `${accentFg}─${RESET}` : ' ';
-      const stemRight = side === 1 ? `${accentFg}─${RESET}` : ' ';
-
       let line1 = '';
       let line2 = '';
 
@@ -624,20 +601,20 @@ class GraphTui {
           const pad2 = Math.max(0, leftWidth - (metaText.length + 2));
           const leftCard2 = `${' '.repeat(pad2)}${isSelected ? accentFg + '▎' + RESET : ' '}${metaStyled} `;
 
-          line1 = `${leftCard1}${stemLeft} ${graphCells.nodeStr}`;
+          line1 = `${leftCard1}  ${graphCells.nodeStr}`;
           line2 = `${leftCard2}  ${graphCells.connStr}`;
         } else {
           const leftBlank = ' '.repeat(leftWidth + 1);
           const rightCard1 = `${isSelected ? accentFg + marker + RESET : ' '} ${badgeStyled}${subjectStyled}`;
           const rightCard2 = `  ${metaStyled}`;
 
-          line1 = `${leftBlank} ${graphCells.nodeStr}${stemRight}${rightCard1}`;
+          line1 = `${leftBlank} ${graphCells.nodeStr} ${rightCard1}`;
           line2 = `${leftBlank} ${graphCells.connStr} ${rightCard2}`;
         }
       } else {
         const rightCard1 = `${isSelected ? accentFg + marker + RESET : ' '} ${badgeStyled}${subjectStyled}`;
         const rightCard2 = `  ${metaStyled}`;
-        line1 = ` ${graphCells.nodeStr}${stemRight}${rightCard1}`;
+        line1 = ` ${graphCells.nodeStr} ${rightCard1}`;
         line2 = ` ${graphCells.connStr} ${rightCard2}`;
       }
 
