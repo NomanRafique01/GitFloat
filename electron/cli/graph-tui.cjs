@@ -127,6 +127,60 @@ function stripAnsi(str) {
 }
 
 /**
+ * Highlight visible columns [selStart, selEnd] in an ANSI line using a muted
+ * tint of the commit's branch hex color so the user can see what is selected.
+ */
+function applySelectionHighlight(ansiStr, selStart, selEnd, hexColor) {
+  if (selEnd < selStart) return ansiStr;
+  const { r, g, b } = hexToRgb(hexColor || '#397FD0');
+  // Muted card-matching tint blended against dark terminal background
+  const bg = bgRgb(
+    Math.round(r * 0.38 + 22),
+    Math.round(g * 0.38 + 26),
+    Math.round(b * 0.38 + 34)
+  );
+  const fg = fgRgb(255, 255, 255);
+
+  let out = '';
+  let visCol = 0;
+  let i = 0;
+  let inHighlight = false;
+  let lastAnsi = '';
+
+  while (i < ansiStr.length) {
+    if (ansiStr[i] === '\x1b' && ansiStr[i + 1] === '[') {
+      const m = ansiStr.slice(i).match(/^\x1b\[[0-9;]*m/);
+      if (m) {
+        if (m[0] === RESET) {
+          lastAnsi = '';
+        } else {
+          lastAnsi += m[0];
+        }
+        if (!inHighlight) out += m[0];
+        i += m[0].length;
+        continue;
+      }
+    }
+
+    const shouldHighlight = visCol >= selStart && visCol <= selEnd;
+    if (shouldHighlight && !inHighlight) {
+      out += `${bg}${fg}`;
+      inHighlight = true;
+    } else if (!shouldHighlight && inHighlight) {
+      out += `${RESET}${lastAnsi}`;
+      inHighlight = false;
+    }
+
+    out += ansiStr[i];
+    visCol++;
+    i++;
+  }
+
+  if (inHighlight) out += RESET;
+  return out;
+}
+
+/**
  * Copy text to system clipboard via OSC 52 (modern terminals) and clip.exe (CMD/PowerShell).
  */
 function copyToClipboard(text) {
@@ -974,11 +1028,29 @@ class GraphTui {
     let frame = `${ESC}?2026h${ESC}H`;
     frame += header + '\n';
 
+    let selTop = null;
+    let selBot = null;
+    if (this.isDragging && this.dragStart && this.dragCurrent) {
+      const s = this.dragStart;
+      const e = this.dragCurrent;
+      selTop = s.lineIdx < e.lineIdx || (s.lineIdx === e.lineIdx && s.col <= e.col) ? s : e;
+      selBot = selTop === s ? e : s;
+    }
+
     for (let r = 0; r < bodyRows; r++) {
-      const lineObj = virtualLines[this.scrollLine + r];
+      const absIdx = this.scrollLine + r;
+      const lineObj = virtualLines[absIdx];
       frame += `${ESC}2K`;
       if (lineObj) {
-        frame += clipAnsiToCols(lineObj.text, cols);
+        let rendered = clipAnsiToCols(lineObj.text, cols);
+        if (selTop && selBot && absIdx >= selTop.lineIdx && absIdx <= selBot.lineIdx) {
+          const selStart = absIdx === selTop.lineIdx ? Math.max(0, selTop.col) : 0;
+          const selEnd = absIdx === selBot.lineIdx ? Math.max(0, selBot.col) : cols;
+          const vertex = this.layout.vertices[lineObj.commitIdx];
+          const tintHex = vertex ? vertex.colourHex : '#397FD0';
+          rendered = applySelectionHighlight(rendered, selStart, selEnd, tintHex);
+        }
+        frame += rendered;
       }
       if (r < bodyRows - 1) frame += '\n';
     }
@@ -1046,5 +1118,6 @@ module.exports = {
   GraphTui,
   renderGraphRowCells,
   resolveCopiedText,
+  applySelectionHighlight,
   runGraphTui
 };

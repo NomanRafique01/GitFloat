@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 
 const { computeGraphLayout, GRAPH_COLOURS, UNCOMMITTED } = require('../../electron/cli/graph-layout.cjs');
-const { GraphTui, renderGraphRowCells, resolveCopiedText } = require('../../electron/cli/graph-tui.cjs');
+const { GraphTui, renderGraphRowCells, resolveCopiedText, applySelectionHighlight } = require('../../electron/cli/graph-tui.cjs');
 const { resolveRepoRoot, loadCommitsPage } = require('../../electron/cli/git-loader.cjs');
 
 const stripAnsi = (s) => s.replace(/\x1b\[[0-9;]*m/g, '');
@@ -116,6 +116,13 @@ test('resolveCopiedText resolves full 40-char hash when swiping short hash', () 
 
   const resolved = resolveCopiedText(vLines, commits, { lineIdx: metaLineIdx, col: hashCol }, { lineIdx: metaLineIdx, col: hashCol + 6 });
   assert.deepEqual(resolved, { text: fullHash, isHash: true });
+});
+
+test('applySelectionHighlight injects muted branch background without altering plain text', () => {
+  const input = '  \x1b[38;2;229;29;54m7af7a04\x1b[0m · Dev';
+  const highlighted = applySelectionHighlight(input, 2, 8, '#E51D36');
+  assert.ok(highlighted.includes('\x1b[48;2;'), 'Should include muted TrueColor background');
+  assert.equal(stripAnsi(highlighted), stripAnsi(input));
 });
 
 test('git-loader resolves current repo and loads commits', async () => {
