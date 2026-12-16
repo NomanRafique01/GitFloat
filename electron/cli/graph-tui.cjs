@@ -1,0 +1,774 @@
+'use strict';
+
+const { computeGraphLayout, UNCOMMITTED } = require('./graph-layout.cjs');
+const { loadCommitsPage, loadCommitDetails } = require('./git-loader.cjs');
+
+const ESC = '\x1b[';
+const RESET = '\x1b[0m';
+const BOLD = '\x1b[1m';
+const DIM = '\x1b[2m';
+
+function hexToRgb(hex) {
+  const clean = hex.replace('#', '');
+  const num = parseInt(clean, 16);
+  return {
+    r: (num >> 16) & 255,
+    g: (num >> 8) & 255,
+    b: num & 255
+  };
+}
+
+function fgHex(hex) {
+  const { r, g, b } = hexToRgb(hex);
+  return `${ESC}38;2;${r};${g};${b}m`;
+}
+
+function bgHex(hex) {
+  const { r, g, b } = hexToRgb(hex);
+  return `${ESC}48;2;${r};${g};${b}m`;
+}
+
+function fgRgb(r, g, b) {
+  return `${ESC}38;2;${r};${g};${b}m`;
+}
+
+function bgRgb(r, g, b) {
+  return `${ESC}48;2;${r};${g};${b}m`;
+}
+
+function relativeTime(unixSec) {
+  if (!unixSec) return '';
+  const diff = Math.max(0, Math.floor(Date.now() / 1000) - unixSec);
+  if (diff < 60) return 'just now';
+  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
+  if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
+  if (diff < 2592000) return `${Math.floor(diff / 86400)}d ago`;
+  if (diff < 31536000) return `${Math.floor(diff / 2592000)}mo ago`;
+  return `${Math.floor(diff / 31536000)}y ago`;
+}
+
+function truncateText(str, maxLen) {
+  if (maxLen <= 0) return '';
+  const s = String(str || '').replace(/[\r\n\t]+/g, ' ');
+  if (s.length <= maxLen) return s;
+  if (maxLen <= 1) return s.slice(0, maxLen);
+  return s.slice(0, maxLen - 1) + '…';
+}
+
+function padRight(str, len) {
+  if (str.length >= len) return str.slice(0, len);
+  return str + ' '.repeat(len - str.length);
+}
+
+function padLeft(str, len) {
+  if (str.length >= len) return str.slice(0, len);
+  return ' '.repeat(len - str.length) + str;
+}
+
+/**
+ * Build a 2D character + color grid for the graph lanes at a given commit row `idx`.
+ * Returns { nodeRow: string, connRow: string, graphCols: number, trunkOffset: number }.
+ */
+function renderGraphRowCells(layout, idx, laneStep) {
+  const minLane = layout.minLane;
+  const maxLane = layout.maxLane;
+  const totalLanes = maxLane - minLane + 1;
+  const width = Math.max(1, (totalLanes - 1) * laneStep + 1);
+  const trunkOffset = (0 - minLane) * laneStep;
+
+  const nodeChars = new Array(width).fill(' ');
+  const nodeColors = new Array(width).fill(null);
+  const connChars = new Array(width).fill(' ');
+  const connColors = new Array(width).fill(null);
+
+  const laneToCol = (laneX) => (laneX - minLane) * laneStep;
+
+  // Draw branch lines passing through or transitioning out of row `idx`
+  for (const branch of layout.branches) {
+    const color = branch.colourHex;
+    for (const line of branch.lines) {
+      const y1 = line.p1.y;
+      const y2 = line.p2.y;
+      if (y2 < idx || y1 > idx + 1) continue;
+
+      const c1 = laneToCol(line.p1.x);
+      const c2 = laneToCol(line.p2.x);
+
+      // Vertical rail passing through node row `idx`
+      if (y1 <= idx && y2 >= idx) {
+        if (y1 === idx && y2 === idx + 1 && c1 === c2) {
+          if (nodeChars[c1] === ' ') {
+            nodeChars[c1] = '│';
+            nodeColors[c1] = color;
+          }
+        } else if (y1 < idx && y2 > idx) {
+          const col = c1 === c2 ? c1 : c2;
+          if (col >= 0 && col < width && nodeChars[col] === ' ') {
+            nodeChars[col] = '│';
+            nodeColors[col] = color;
+          }
+        }
+      }
+
+      // Connector row between `idx` and `idx + 1`
+      if (y1 <= idx && y2 >= idx + 1) {
+        if (c1 === c2) {
+          if (connChars[c1] === ' ') {
+            connChars[c1] = '│';
+            connColors[c1] = color;
+          }
+        } else if (y1 === idx && y2 === idx + 1) {
+          const left = Math.min(c1, c2);
+          const right = Math.max(c1, c2);
+          for (let c = left + 1; c < right; c++) {
+            if (connChars[c] === ' ') {
+              connChars[c] = '─';
+              connColors[c] = color;
+            }
+          }
+          if (c1 < c2) {
+            // Going down-right
+            connChars[c1] = connChars[c1] === '│' ? '├' : '╰';
+            connColors[c1] = color;
+            connChars[c2] = connChars[c2] === '│' ? '┤' : '╮';
+            connColors[c2] = color;
+          } else {
+            // Going down-left
+            connChars[c1] = connChars[c1] === '│' ? '┤' : '╯';
+            connColors[c1] = color;
+            connChars[c2] = connChars[c2] === '│' ? '├' : '╭';
+            connColors[c2] = color;
+          }
+        }
+      }
+    }
+  }
+
+  // Place commit node on top of rails
+  const v = layout.vertices[idx];
+  if (v) {
+    const nodeCol = laneToCol(v.x);
+    if (nodeCol >= 0 && nodeCol < width) {
+      if (!v.isCommitted) {
+        nodeChars[nodeCol] = '○';
+      } else if (v.isCurrent) {
+        nodeChars[nodeCol] = '◆';
+      } else if (v.isStash) {
+        nodeChars[nodeCol] = '◈';
+      } else {
+        nodeChars[nodeCol] = '●';
+      }
+      nodeColors[nodeCol] = v.colourHex;
+    }
+  }
+
+  const formatRow = (chars, colors) => {
+    let out = '';
+    let activeColor = null;
+    for (let i = 0; i < chars.length; i++) {
+      const c = colors[i];
+      if (c !== activeColor) {
+        out += c ? fgHex(c) : RESET;
+        activeColor = c;
+      }
+      out += chars[i];
+    }
+    if (activeColor) out += RESET;
+    return out;
+  };
+
+  return {
+    nodeStr: formatRow(nodeChars, nodeColors),
+    connStr: formatRow(connChars, connColors),
+    nodeCol: v ? laneToCol(v.x) : trunkOffset,
+    graphCols: width,
+    trunkOffset
+  };
+}
+
+function buildRefBadgeText(commit, isHead) {
+  const parts = [];
+  if (isHead) parts.push('HEAD');
+  for (const h of commit.heads || []) parts.push(h);
+  for (const r of commit.remotes || []) parts.push(r.name);
+  for (const t of commit.tags || []) parts.push(`#${t.name}`);
+  return parts;
+}
+
+class GraphTui {
+  constructor(repoRoot, initialData) {
+    this.repoRoot = repoRoot;
+    this.headHash = initialData.headHash;
+    this.headBranch = initialData.headBranch;
+    this.commits = initialData.commits;
+    this.moreAvailable = initialData.moreAvailable;
+    this.layout = computeGraphLayout(this.commits, this.headHash);
+
+    this.selectedIndex = 0;
+    this.scrollLine = 0; // smooth 1-terminal-line scroll offset
+    this.expandedIndex = -1;
+    this.detailsCache = new Map();
+    this.loadingMore = false;
+
+    this.searchMode = false;
+    this.searchQuery = '';
+    this.activeFilter = '';
+
+    this.renderScheduled = false;
+    this.destroyed = false;
+    this.lineToCommit = [];
+  }
+
+  start() {
+    if (!process.stdout.isTTY || !process.stdin.isTTY) {
+      this.renderStaticFallback();
+      return;
+    }
+
+    // Alternate screen, hide cursor, enable SGR mouse tracking (wheel + click)
+    process.stdout.write(
+      `${ESC}?1049h` +
+      `${ESC}?25l` +
+      `${ESC}?1000h` +
+      `${ESC}?1006h`
+    );
+
+    process.stdin.setRawMode(true);
+    process.stdin.resume();
+    process.stdin.setEncoding('utf8');
+
+    this.onData = (chunk) => this.handleInput(chunk);
+    this.onResize = () => this.scheduleRender();
+    this.onSignal = () => this.stop(0);
+
+    process.stdin.on('data', this.onData);
+    process.stdout.on('resize', this.onResize);
+    process.on('SIGINT', this.onSignal);
+    process.on('SIGTERM', this.onSignal);
+
+    this.render();
+  }
+
+  stop(exitCode = 0) {
+    if (this.destroyed) return;
+    this.destroyed = true;
+
+    try {
+      if (process.stdin.isTTY) {
+        process.stdin.setRawMode(false);
+        process.stdin.pause();
+      }
+      if (this.onData) process.stdin.off('data', this.onData);
+      if (this.onResize) process.stdout.off('resize', this.onResize);
+      if (this.onSignal) {
+        process.off('SIGINT', this.onSignal);
+        process.off('SIGTERM', this.onSignal);
+      }
+      process.stdout.write(
+        `${ESC}?1006l` +
+        `${ESC}?1000l` +
+        `${ESC}?25h` +
+        `${ESC}?1049l` +
+        RESET
+      );
+    } catch (_) {
+      // ignore teardown errors
+    }
+    process.exit(exitCode);
+  }
+
+  renderStaticFallback() {
+    // Non-TTY fallback: print a clean static snapshot
+    const cols = process.stdout.columns || 100;
+    const lines = this.buildVirtualLines(cols);
+    for (const line of lines.slice(0, 60)) {
+      process.stdout.write(line.text + '\n');
+    }
+  }
+
+  scheduleRender() {
+    if (this.renderScheduled || this.destroyed) return;
+    this.renderScheduled = true;
+    setImmediate(() => {
+      this.renderScheduled = false;
+      if (!this.destroyed) this.render();
+    });
+  }
+
+  async maybeLoadMore() {
+    if (this.loadingMore || !this.moreAvailable) return;
+    if (this.selectedIndex < this.commits.length - 40 && this.scrollLine < this.lineToCommit.length - 60) {
+      return;
+    }
+    this.loadingMore = true;
+    try {
+      const skip = this.commits[0]?.hash === UNCOMMITTED ? this.commits.length - 1 : this.commits.length;
+      const page = await loadCommitsPage(this.repoRoot, {
+        skip,
+        maxCommits: 100,
+        search: this.activeFilter
+      });
+      if (page.commits.length > 0) {
+        this.commits = this.commits.concat(page.commits);
+        this.moreAvailable = page.moreAvailable;
+        this.layout = computeGraphLayout(this.commits, this.headHash);
+        this.scheduleRender();
+      } else {
+        this.moreAvailable = false;
+      }
+    } catch (_) {
+      // ignore transient load-more errors
+    } finally {
+      this.loadingMore = false;
+    }
+  }
+
+  async applyFilter(query) {
+    this.activeFilter = query.trim();
+    try {
+      const page = await loadCommitsPage(this.repoRoot, {
+        skip: 0,
+        maxCommits: 300,
+        search: this.activeFilter
+      });
+      this.headHash = page.headHash;
+      this.headBranch = page.headBranch;
+      this.commits = page.commits;
+      this.moreAvailable = page.moreAvailable;
+      this.layout = computeGraphLayout(this.commits, this.headHash);
+      this.selectedIndex = 0;
+      this.scrollLine = 0;
+      this.expandedIndex = -1;
+      this.scheduleRender();
+    } catch (_) {
+      this.scheduleRender();
+    }
+  }
+
+  async toggleExpandSelected() {
+    if (this.commits.length === 0) return;
+    if (this.expandedIndex === this.selectedIndex) {
+      this.expandedIndex = -1;
+      this.scheduleRender();
+      return;
+    }
+    this.expandedIndex = this.selectedIndex;
+    const commit = this.commits[this.selectedIndex];
+    if (commit && !this.detailsCache.has(commit.hash)) {
+      this.scheduleRender();
+      const details = await loadCommitDetails(this.repoRoot, commit.hash).catch(() => null);
+      if (details) {
+        this.detailsCache.set(commit.hash, details);
+      }
+    }
+    this.scheduleRender();
+  }
+
+  jumpToHead() {
+    if (!this.headHash) return;
+    const idx = this.commits.findIndex((c) => c.hash === this.headHash);
+    if (idx >= 0) {
+      this.selectedIndex = idx;
+      this.ensureSelectedVisible();
+      this.scheduleRender();
+    }
+  }
+
+  ensureSelectedVisible() {
+    const rows = Math.max(6, (process.stdout.rows || 30) - 2);
+    const firstLine = this.lineToCommit.indexOf(this.selectedIndex);
+    if (firstLine === -1) return;
+    const lastLine = this.lineToCommit.lastIndexOf(this.selectedIndex);
+    if (firstLine < this.scrollLine) {
+      this.scrollLine = firstLine;
+    } else if (lastLine >= this.scrollLine + rows) {
+      this.scrollLine = Math.max(0, lastLine - rows + 1);
+    }
+  }
+
+  moveSelection(delta) {
+    if (this.commits.length === 0) return;
+    const next = Math.max(0, Math.min(this.commits.length - 1, this.selectedIndex + delta));
+    if (next !== this.selectedIndex) {
+      this.selectedIndex = next;
+      this.ensureSelectedVisible();
+      this.maybeLoadMore();
+      this.scheduleRender();
+    }
+  }
+
+  scrollLines(delta) {
+    const rows = Math.max(6, (process.stdout.rows || 30) - 2);
+    const maxScroll = Math.max(0, this.lineToCommit.length - rows);
+    const next = Math.max(0, Math.min(maxScroll, this.scrollLine + delta));
+    if (next !== this.scrollLine) {
+      this.scrollLine = next;
+      // Keep selection inside viewport when scrolling with mouse wheel
+      const topCommit = this.lineToCommit[this.scrollLine];
+      const bottomCommit = this.lineToCommit[Math.min(this.lineToCommit.length - 1, this.scrollLine + rows - 1)];
+      if (typeof topCommit === 'number' && this.selectedIndex < topCommit) {
+        this.selectedIndex = topCommit;
+      } else if (typeof bottomCommit === 'number' && this.selectedIndex > bottomCommit) {
+        this.selectedIndex = bottomCommit;
+      }
+      this.maybeLoadMore();
+      this.scheduleRender();
+    }
+  }
+
+  handleInput(chunk) {
+    if (this.searchMode) {
+      this.handleSearchInput(chunk);
+      return;
+    }
+
+    // Parse SGR mouse sequences: \x1b[<b;x;yM or m
+    let i = 0;
+    while (i < chunk.length) {
+      if (chunk.startsWith('\x1b[<', i)) {
+        const match = chunk.slice(i).match(/^\x1b\[<(\d+);(\d+);(\d+)([Mm])/);
+        if (match) {
+          const btn = Number(match[1]);
+          const y = Number(match[3]);
+          const type = match[4];
+          if (btn === 64) {
+            this.scrollLines(-2); // smooth wheel up
+          } else if (btn === 65) {
+            this.scrollLines(2); // smooth wheel down
+          } else if (btn === 0 && type === 'M') {
+            // Left click on row (header is row 1)
+            const bodyRow = y - 2;
+            const rows = Math.max(6, (process.stdout.rows || 30) - 2);
+            if (bodyRow >= 0 && bodyRow < rows) {
+              const targetIdx = this.lineToCommit[this.scrollLine + bodyRow];
+              if (typeof targetIdx === 'number') {
+                if (this.selectedIndex === targetIdx) {
+                  this.toggleExpandSelected();
+                } else {
+                  this.selectedIndex = targetIdx;
+                  this.scheduleRender();
+                }
+              }
+            }
+          }
+          i += match[0].length;
+          continue;
+        }
+      }
+
+      // Arrow keys & navigation sequences
+      if (chunk.startsWith('\x1b[A', i)) { this.moveSelection(-1); i += 3; continue; }
+      if (chunk.startsWith('\x1b[B', i)) { this.moveSelection(1); i += 3; continue; }
+      if (chunk.startsWith('\x1b[5~', i)) { this.moveSelection(-10); i += 4; continue; }
+      if (chunk.startsWith('\x1b[6~', i)) { this.moveSelection(10); i += 4; continue; }
+      if (chunk.startsWith('\x1b[H', i) || chunk.startsWith('\x1b[1~', i)) {
+        this.selectedIndex = 0;
+        this.scrollLine = 0;
+        this.scheduleRender();
+        i += chunk.startsWith('\x1b[H', i) ? 3 : 4;
+        continue;
+      }
+      if (chunk.startsWith('\x1b[F', i) || chunk.startsWith('\x1b[4~', i)) {
+        this.selectedIndex = Math.max(0, this.commits.length - 1);
+        this.ensureSelectedVisible();
+        this.maybeLoadMore();
+        this.scheduleRender();
+        i += chunk.startsWith('\x1b[F', i) ? 3 : 4;
+        continue;
+      }
+
+      const ch = chunk[i];
+      i++;
+
+      if (ch === '\x03' || ch === 'q' || ch === 'Q') {
+        this.stop(0);
+        return;
+      }
+      if (ch === '\x1b' && chunk.length === 1) {
+        if (this.expandedIndex !== -1) {
+          this.expandedIndex = -1;
+          this.scheduleRender();
+        } else if (this.activeFilter) {
+          this.applyFilter('');
+        } else {
+          this.stop(0);
+        }
+        return;
+      }
+      if (ch === 'j') this.moveSelection(1);
+      else if (ch === 'k') this.moveSelection(-1);
+      else if (ch === '\x04') this.scrollLines(8); // Ctrl+D
+      else if (ch === '\x15') this.scrollLines(-8); // Ctrl+U
+      else if (ch === 'g') { this.selectedIndex = 0; this.scrollLine = 0; this.scheduleRender(); }
+      else if (ch === 'G') { this.selectedIndex = Math.max(0, this.commits.length - 1); this.ensureSelectedVisible(); this.maybeLoadMore(); this.scheduleRender(); }
+      else if (ch === 'h' || ch === 'H') this.jumpToHead();
+      else if (ch === '\r' || ch === '\n' || ch === ' ') this.toggleExpandSelected();
+      else if (ch === '/') {
+        this.searchMode = true;
+        this.searchQuery = this.activeFilter;
+        this.scheduleRender();
+      }
+    }
+  }
+
+  handleSearchInput(chunk) {
+    if (chunk === '\x1b') {
+      this.searchMode = false;
+      this.scheduleRender();
+      return;
+    }
+    if (chunk === '\r' || chunk === '\n') {
+      this.searchMode = false;
+      this.applyFilter(this.searchQuery);
+      return;
+    }
+    if (chunk === '\x7f' || chunk === '\b') {
+      this.searchQuery = this.searchQuery.slice(0, -1);
+      this.scheduleRender();
+      return;
+    }
+    if (chunk === '\x03') {
+      this.stop(0);
+      return;
+    }
+    const printable = chunk.replace(/[\x00-\x1f\x7f]/g, '');
+    if (printable) {
+      this.searchQuery += printable;
+      this.scheduleRender();
+    }
+  }
+
+  buildVirtualLines(cols) {
+    const lines = [];
+    const totalLanes = this.layout.maxLane - this.layout.minLane + 1;
+    // Dynamically adapt lane spacing & bidirectional vs compact layout to terminal width
+    const laneStep = cols >= 96 && totalLanes <= 9 ? 2 : 1;
+    const rawGraphCols = Math.max(1, (totalLanes - 1) * laneStep + 1);
+    const bidirectional = cols >= Math.max(72, rawGraphCols + 44);
+
+    const centerCol = Math.floor(cols / 2);
+    const trunkOffset = (0 - this.layout.minLane) * laneStep;
+    // Center the trunk (lane 0) at exact horizontal center of the terminal
+    let graphStartCol = bidirectional
+      ? Math.max(18, Math.min(cols - rawGraphCols - 18, centerCol - trunkOffset))
+      : 1;
+
+    const leftWidth = bidirectional ? Math.max(0, graphStartCol - 2) : 0;
+    const rightStartCol = graphStartCol + rawGraphCols + 1;
+    const rightWidth = Math.max(10, cols - rightStartCol - 1);
+
+    for (let idx = 0; idx < this.commits.length; idx++) {
+      const commit = this.commits[idx];
+      const vertex = this.layout.vertices[idx];
+      const isSelected = idx === this.selectedIndex;
+      const isHead = commit.hash === this.headHash;
+      const side = bidirectional ? (vertex ? vertex.cardSide : 1) : 1;
+
+      const graphCells = renderGraphRowCells(this.layout, idx, laneStep);
+      const colourHex = vertex ? vertex.colourHex : '#E51D36';
+      const accentFg = fgHex(colourHex);
+
+      // Build badge pills + subject
+      const refs = buildRefBadgeText(commit, isHead);
+      const badgeStr = refs.length > 0 ? `[${refs.slice(0, 2).join(' ')}] ` : '';
+      const shortHash = commit.hash === UNCOMMITTED ? 'WIP' : commit.hash.slice(0, 7);
+      const metaRaw = `${shortHash} · ${commit.author} · ${relativeTime(commit.date)}`;
+
+      const cardWidth = side === -1 ? leftWidth : rightWidth;
+      const marker = isSelected ? '▸' : ' ';
+      const usableWidth = Math.max(6, cardWidth - 3);
+      const subjectMax = Math.max(4, usableWidth - badgeStr.length);
+      const subjectText = truncateText(commit.message, subjectMax);
+      const metaText = truncateText(metaRaw, usableWidth);
+
+      const badgeStyled = badgeStr
+        ? `${bgHex(colourHex)}${fgRgb(255, 255, 255)}${BOLD} ${refs.slice(0, 2).join(' ')} ${RESET} `
+        : '';
+      const badgePlainLen = badgeStr ? refs.slice(0, 2).join(' ').length + 3 : 0;
+      const subjectStyled = isSelected
+        ? `${BOLD}${fgRgb(255, 255, 255)}${subjectText}${RESET}`
+        : `${fgRgb(226, 232, 240)}${subjectText}${RESET}`;
+      const metaStyled = isSelected
+        ? `${fgRgb(180, 194, 212)}${metaText}${RESET}`
+        : `${DIM}${fgRgb(148, 163, 184)}${metaText}${RESET}`;
+
+      // Stem connecting card to graph node
+      const stemLeft = side === -1 ? `${accentFg}─${RESET}` : ' ';
+      const stemRight = side === 1 ? `${accentFg}─${RESET}` : ' ';
+
+      let line1 = '';
+      let line2 = '';
+
+      if (bidirectional) {
+        if (side === -1) {
+          const pad1 = Math.max(0, leftWidth - (badgePlainLen + subjectText.length + 2));
+          const leftCard1 = `${' '.repeat(pad1)}${isSelected ? accentFg + '▎' + RESET : ' '}${badgeStyled}${subjectStyled} `;
+          const pad2 = Math.max(0, leftWidth - (metaText.length + 2));
+          const leftCard2 = `${' '.repeat(pad2)}${isSelected ? accentFg + '▎' + RESET : ' '}${metaStyled} `;
+
+          line1 = `${leftCard1}${stemLeft} ${graphCells.nodeStr}`;
+          line2 = `${leftCard2}  ${graphCells.connStr}`;
+        } else {
+          const leftBlank = ' '.repeat(leftWidth + 1);
+          const rightCard1 = `${isSelected ? accentFg + marker + RESET : ' '} ${badgeStyled}${subjectStyled}`;
+          const rightCard2 = `  ${metaStyled}`;
+
+          line1 = `${leftBlank} ${graphCells.nodeStr}${stemRight}${rightCard1}`;
+          line2 = `${leftBlank} ${graphCells.connStr} ${rightCard2}`;
+        }
+      } else {
+        const rightCard1 = `${isSelected ? accentFg + marker + RESET : ' '} ${badgeStyled}${subjectStyled}`;
+        const rightCard2 = `  ${metaStyled}`;
+        line1 = ` ${graphCells.nodeStr}${stemRight}${rightCard1}`;
+        line2 = ` ${graphCells.connStr} ${rightCard2}`;
+      }
+
+      lines.push({ commitIdx: idx, text: line1 });
+      lines.push({ commitIdx: idx, text: line2 });
+
+      // Expanded inline commit details
+      if (this.expandedIndex === idx) {
+        const details = this.detailsCache.get(commit.hash);
+        const detailIndent = ' '.repeat(Math.min(cols - 20, bidirectional ? Math.max(2, graphStartCol - 10) : 2));
+        const boxW = Math.max(24, Math.min(72, cols - detailIndent.length - 4));
+        const border = `${accentFg}${'─'.repeat(boxW)}${RESET}`;
+        lines.push({ commitIdx: idx, text: `${detailIndent}${border}` });
+        if (!details) {
+          lines.push({ commitIdx: idx, text: `${detailIndent}${DIM}Loading commit details...${RESET}` });
+        } else {
+          if (details.body) {
+            for (const bodyLine of details.body.split(/\r?\n/).slice(0, 4)) {
+              lines.push({
+                commitIdx: idx,
+                text: `${detailIndent}${fgRgb(203, 213, 225)}${truncateText(bodyLine, boxW)}${RESET}`
+              });
+            }
+          }
+          if (details.files.length > 0) {
+            lines.push({
+              commitIdx: idx,
+              text: `${detailIndent}${DIM}Changed files (${details.totalFiles}):${RESET}`
+            });
+            for (const f of details.files.slice(0, 8)) {
+              lines.push({
+                commitIdx: idx,
+                text: `${detailIndent}  ${accentFg}${padRight(f.status, 2)}${RESET} ${truncateText(f.path, boxW - 5)}`
+              });
+            }
+          }
+        }
+        lines.push({ commitIdx: idx, text: `${detailIndent}${border}` });
+      }
+    }
+
+    return lines;
+  }
+
+  render() {
+    const cols = Math.max(40, process.stdout.columns || 100);
+    const rows = Math.max(8, process.stdout.rows || 30);
+    const bodyRows = rows - 2;
+
+    const virtualLines = this.buildVirtualLines(cols);
+    this.lineToCommit = virtualLines.map((l) => l.commitIdx);
+
+    const maxScroll = Math.max(0, virtualLines.length - bodyRows);
+    if (this.scrollLine > maxScroll) this.scrollLine = maxScroll;
+
+    const repoName = this.repoRoot.split(/[\\/]/).pop() || this.repoRoot;
+    const branchLabel = this.headBranch ? `◆ ${this.headBranch}` : '◆ detached';
+    const filterLabel = this.activeFilter ? `  filter:"${this.activeFilter}"` : '';
+    const headerLeft = ` GitFloat Graph  ${repoName}  ${branchLabel}${filterLabel}`;
+    const headerRight = `${this.commits.length}${this.moreAvailable ? '+' : ''} commits `;
+    const headerPad = Math.max(1, cols - headerLeft.length - headerRight.length);
+    const header =
+      `${bgRgb(24, 28, 38)}${fgRgb(241, 245, 249)}${BOLD}` +
+      truncateText(headerLeft, cols - headerRight.length) +
+      ' '.repeat(headerPad) +
+      `${RESET}${bgRgb(24, 28, 38)}${fgRgb(148, 163, 184)}${headerRight}${RESET}`;
+
+    let footerText;
+    if (this.searchMode) {
+      footerText = ` / ${this.searchQuery}▌  (Enter to filter, Esc to cancel)`;
+    } else {
+      footerText = ` ↑↓/Wheel Scroll  Enter Details  h HEAD  / Find  q Quit`;
+    }
+    const footer = `${bgRgb(24, 28, 38)}${fgRgb(148, 163, 184)}${padRight(truncateText(footerText, cols), cols)}${RESET}`;
+
+    // Single-write buffered frame (no scrollbar on the right!)
+    let frame = `${ESC}H`;
+    frame += header + '\n';
+
+    for (let r = 0; r < bodyRows; r++) {
+      const lineObj = virtualLines[this.scrollLine + r];
+      frame += `${ESC}2K`;
+      if (lineObj) {
+        frame += lineObj.text;
+      }
+      if (r < bodyRows - 1) frame += '\n';
+    }
+
+    frame += '\n' + footer;
+    process.stdout.write(frame);
+  }
+}
+
+async function runGraphTui(args = []) {
+  if (args.includes('--help') || args.includes('-h')) {
+    process.stdout.write(
+      'Usage: git float graph [--max-commits <n>] [--first-parent] [--no-remotes]\n\n' +
+      'Controls:\n' +
+      '  Up/Down, j/k, Mouse Wheel   Smooth scroll\n' +
+      '  Enter / Space / Click       Expand commit details\n' +
+      '  h                           Jump to HEAD\n' +
+      '  /                           Filter commits\n' +
+      '  q / Esc                     Quit\n'
+    );
+    return;
+  }
+
+  let maxCommits = 300;
+  let firstParentOnly = false;
+  let showRemoteBranches = true;
+
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--max-commits' && args[i + 1]) {
+      maxCommits = Number(args[i + 1]) || 300;
+      i++;
+    } else if (args[i] === '--first-parent') {
+      firstParentOnly = true;
+    } else if (args[i] === '--no-remotes') {
+      showRemoteBranches = false;
+    }
+  }
+
+  const { resolveRepoRoot } = require('./git-loader.cjs');
+  let repoRoot;
+  try {
+    repoRoot = await resolveRepoRoot(process.cwd());
+  } catch (err) {
+    process.stderr.write(`git float graph: not a git repository (${err.message})\n`);
+    process.exit(1);
+  }
+
+  const initialData = await loadCommitsPage(repoRoot, {
+    maxCommits,
+    skip: 0,
+    firstParentOnly,
+    showRemoteBranches
+  });
+
+  if (initialData.commits.length === 0) {
+    process.stdout.write('Repository has no commits yet.\n');
+    return;
+  }
+
+  const tui = new GraphTui(repoRoot, initialData);
+  tui.start();
+}
+
+module.exports = {
+  GraphTui,
+  renderGraphRowCells,
+  runGraphTui
+};
