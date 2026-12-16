@@ -16,6 +16,12 @@ fs.writeFileSync(path.join(localBinDir, 'git-float.cmd'), cmdContent, 'utf8');
 const shContent = `#!/bin/sh\nexec node "${cliEntry.replace(/\\/g, '/')}" "$@"\n`;
 fs.writeFileSync(path.join(localBinDir, 'git-float'), shContent, 'utf8');
 
+const gfgCmdContent = `@echo off\r\nnode "${cliEntry}" graph %*\r\n`;
+fs.writeFileSync(path.join(localBinDir, 'gfg.cmd'), gfgCmdContent, 'utf8');
+
+const gfgShContent = `#!/bin/sh\nexec node "${cliEntry.replace(/\\/g, '/')}" graph "$@"\n`;
+fs.writeFileSync(path.join(localBinDir, 'gfg'), gfgShContent, 'utf8');
+
 if (process.platform === 'win32') {
   try {
     const currentPath = execFileSync(
