@@ -116,6 +116,9 @@ test('resolveCopiedText resolves full 40-char hash when swiping short hash', () 
 
   const resolved = resolveCopiedText(vLines, commits, { lineIdx: metaLineIdx, col: hashCol }, { lineIdx: metaLineIdx, col: hashCol + 6 });
   assert.deepEqual(resolved, { text: fullHash, isHash: true });
+
+  const wider = resolveCopiedText(vLines, commits, { lineIdx: metaLineIdx, col: hashCol }, { lineIdx: metaLineIdx, col: hashCol + 12 });
+  assert.deepEqual(wider, { text: '7af7a04 · Dev', isHash: false });
 });
 
 test('applySelectionHighlight injects muted branch background without altering plain text', () => {

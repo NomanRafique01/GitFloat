@@ -131,7 +131,10 @@ function stripAnsi(str) {
  * tint of the commit's branch hex color so the user can see what is selected.
  */
 function applySelectionHighlight(ansiStr, selStart, selEnd, hexColor) {
-  if (selEnd < selStart) return ansiStr;
+  const plainLen = stripAnsi(ansiStr).length;
+  const clampedStart = Math.max(0, selStart);
+  const clampedEnd = Math.min(plainLen - 1, selEnd);
+  if (clampedEnd < clampedStart) return ansiStr;
   const { r, g, b } = hexToRgb(hexColor || '#397FD0');
   // Muted card-matching tint blended against dark terminal background
   const bg = bgRgb(
@@ -162,7 +165,7 @@ function applySelectionHighlight(ansiStr, selStart, selEnd, hexColor) {
       }
     }
 
-    const shouldHighlight = visCol >= selStart && visCol <= selEnd;
+    const shouldHighlight = visCol >= clampedStart && visCol <= clampedEnd;
     if (shouldHighlight && !inHighlight) {
       out += `${bg}${fg}`;
       inHighlight = true;
@@ -213,6 +216,7 @@ function resolveCopiedText(virtualLines, commits, start, end) {
   const bot = top === start ? end : start;
 
   const chunks = [];
+  let singleLineCommit = null;
   for (let li = top.lineIdx; li <= bot.lineIdx; li++) {
     const lineObj = virtualLines[li];
     if (!lineObj) continue;
@@ -220,27 +224,22 @@ function resolveCopiedText(virtualLines, commits, start, end) {
     const cStart = li === top.lineIdx ? Math.max(0, top.col) : 0;
     const cEnd = li === bot.lineIdx ? Math.min(plain.length, bot.col + 1) : plain.length;
     if (cEnd > cStart) {
-      const slice = plain.slice(cStart, cEnd);
-      // Check if selection overlaps the commit's short/full hash on this line
-      const commit = commits[lineObj.commitIdx];
-      if (commit && commit.hash && commit.hash !== UNCOMMITTED) {
-        const shortHash = commit.hash.slice(0, 7);
-        const hashPos = plain.indexOf(shortHash);
-        if (hashPos !== -1 && cStart <= hashPos + shortHash.length && cEnd >= hashPos) {
-          return { text: commit.hash, isHash: true };
-        }
+      chunks.push(plain.slice(cStart, cEnd));
+      if (top.lineIdx === bot.lineIdx) {
+        singleLineCommit = commits[lineObj.commitIdx] || null;
       }
-      chunks.push(slice);
     }
   }
 
-  const joined = chunks.join(' ').replace(/\s+/g, ' ').trim();
+  const joined = chunks.join('\n').replace(/[ \t]+/g, ' ').trim();
   if (!joined) return null;
 
-  // If user swiped a 7+ hex prefix that matches a commit, return full hash
-  const hexMatch = joined.match(/\b([0-9a-f]{7,40})\b/i);
-  if (hexMatch) {
-    const prefix = hexMatch[1].toLowerCase();
+  // If the user swiped specifically over a commit's short/prefix hash, expand to full 40-char SHA
+  if (/^[0-9a-f]{4,40}$/i.test(joined)) {
+    const prefix = joined.toLowerCase();
+    if (singleLineCommit && singleLineCommit.hash && singleLineCommit.hash.toLowerCase().startsWith(prefix)) {
+      return { text: singleLineCommit.hash, isHash: true };
+    }
     const matched = commits.find((c) => c.hash && c.hash.toLowerCase().startsWith(prefix));
     if (matched) return { text: matched.hash, isHash: true };
   }
