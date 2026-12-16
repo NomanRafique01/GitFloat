@@ -123,28 +123,30 @@ function clipAnsiToCols(str, maxCols) {
 }
 
 /**
- * Build a compact 3-line theme-matched floating notification card for the top-right corner.
+ * Build a clean, proportional rectangular notification card for the top-right corner.
  */
 function buildTopRightNotification(msg, accentHex, cols) {
-  const maxBoxW = Math.min(46, Math.max(20, Math.floor(cols * 0.44)));
+  const maxBoxW = Math.min(52, Math.max(24, Math.floor(cols * 0.48)));
   const cleanMsg = String(msg || '').replace(/[\r\n\t]+/g, ' ').trim();
-  const minW = Math.min(maxBoxW, Math.max(22, cleanMsg.length + 4));
-  const boxW = Math.min(maxBoxW, minW);
-  const innerW = Math.max(12, boxW - 4);
+  const desiredW = Math.max(30, cleanMsg.length + 6);
+  const boxW = Math.min(maxBoxW, desiredW);
+  const innerW = Math.max(16, boxW - 4); // inside "│ ... │"
   const borderFg = fgHex(accentHex || '#159B68');
   const cardBg = bgRgb(24, 28, 38);
 
-  const title = ' ✓ Copied ';
-  const topDashes = Math.max(1, boxW - 3 - title.length);
+  const headerTxt = truncateText('✓ Copied to clipboard', innerW);
+  const headerPad = Math.max(0, innerW - headerTxt.length);
   const bodyTxt = truncateText(cleanMsg, innerW);
   const bodyPad = Math.max(0, innerW - bodyTxt.length);
+  const horiz = '─'.repeat(Math.max(2, boxW - 2));
 
   return {
     width: boxW,
     lines: [
-      `${cardBg}${borderFg}╭─${BOLD}${fgRgb(241, 245, 249)}${title}${RESET}${cardBg}${borderFg}${'─'.repeat(topDashes)}╮${RESET}`,
+      `${cardBg}${borderFg}╭${horiz}╮${RESET}`,
+      `${cardBg}${borderFg}│${RESET}${cardBg} ${borderFg}${BOLD}${headerTxt}${RESET}${cardBg}${' '.repeat(headerPad)} ${borderFg}│${RESET}`,
       `${cardBg}${borderFg}│${RESET}${cardBg} ${fgRgb(226, 232, 240)}${bodyTxt}${' '.repeat(bodyPad)} ${borderFg}│${RESET}`,
-      `${cardBg}${borderFg}╰${'─'.repeat(Math.max(2, boxW - 2))}╯${RESET}`
+      `${cardBg}${borderFg}╰${horiz}╯${RESET}`
     ]
   };
 }
@@ -1087,8 +1089,8 @@ class GraphTui {
 
     frame += '\n' + footer;
 
-    // Overlay compact floating notification banner in the top-right corner when active
-    if (this.statusToast && bodyRows >= 3 && cols >= 26) {
+    // Overlay proportional floating notification card in the top-right corner when active
+    if (this.statusToast && bodyRows >= 4 && cols >= 28) {
       const banner = buildTopRightNotification(this.statusToast, this.statusToastHex, cols);
       const startCol = Math.max(1, cols - banner.width);
       for (let b = 0; b < banner.lines.length && b < bodyRows; b++) {

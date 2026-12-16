@@ -128,17 +128,19 @@ test('applySelectionHighlight injects muted branch background without altering p
   assert.equal(stripAnsi(highlighted), stripAnsi(input));
 });
 
-test('buildTopRightNotification formats compact 3-line banner sized to terminal width', () => {
-  const banner = buildTopRightNotification('7af7a046f0ac4ace9f32660e54123a88b3d8f3ef', '#E51D36', 100);
-  assert.equal(banner.lines.length, 3);
-  assert.ok(banner.width <= 46);
+test('buildTopRightNotification formats proportional 4-line card sized to terminal width', () => {
+  const banner = buildTopRightNotification('7af7a046f0ac4ace9f32660e54123a88b3d8f3ef', '#E51D36', 120);
+  assert.equal(banner.lines.length, 4);
+  assert.ok(banner.width >= 44 && banner.width <= 52);
   const topPlain = stripAnsi(banner.lines[0]);
-  const midPlain = stripAnsi(banner.lines[1]);
-  assert.ok(topPlain.includes('✓ Copied'));
-  assert.ok(midPlain.startsWith('│ ') && midPlain.endsWith(' │'));
+  const hdrPlain = stripAnsi(banner.lines[1]);
+  const bodyPlain = stripAnsi(banner.lines[2]);
+  assert.ok(topPlain.startsWith('╭') && topPlain.endsWith('╮'));
+  assert.ok(hdrPlain.includes('✓ Copied to clipboard'));
+  assert.ok(bodyPlain.includes('7af7a046f0ac4ace9f32660e54123a88b3d8f3ef'));
 
   const narrow = buildTopRightNotification('7af7a046f0ac4ace9f32660e54123a88b3d8f3ef', '#159B68', 50);
-  assert.ok(narrow.width <= 22);
+  assert.ok(narrow.width <= 24);
 });
 
 test('git-loader resolves current repo and loads commits', async () => {
