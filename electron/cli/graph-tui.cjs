@@ -94,32 +94,26 @@ function renderGraphRowCells(layout, idx, laneStep) {
       const c1 = laneToCol(line.p1.x);
       const c2 = laneToCol(line.p2.x);
 
-      // Vertical rail passing through node row `idx`
-      if (y1 <= idx && y2 >= idx) {
-        if (y1 === idx && y2 === idx + 1 && c1 === c2) {
-          if (nodeChars[c1] === ' ') {
-            nodeChars[c1] = '│';
-            nodeColors[c1] = color;
-          }
-        } else if (y1 < idx && y2 > idx) {
-          const col = c1 === c2 ? c1 : c2;
-          if (col >= 0 && col < width && nodeChars[col] === ' ') {
-            nodeChars[col] = '│';
-            nodeColors[col] = color;
-          }
-        }
+      // Node row `idx`: draw vertical rails entering from `idx - 1` or leaving to `idx + 1`
+      if (y2 === idx && c2 >= 0 && c2 < width && nodeChars[c2] === ' ') {
+        nodeChars[c2] = '│';
+        nodeColors[c2] = color;
+      }
+      if (y1 === idx && y2 > idx && c1 >= 0 && c1 < width && nodeChars[c1] === ' ') {
+        nodeChars[c1] = '│';
+        nodeColors[c1] = color;
       }
 
       // Connector row between `idx` and `idx + 1`
-      if (y1 <= idx && y2 >= idx + 1) {
+      if (y1 === idx && y2 === idx + 1) {
         if (c1 === c2) {
-          if (connChars[c1] === ' ') {
+          if (c1 >= 0 && c1 < width && connChars[c1] === ' ') {
             connChars[c1] = '│';
             connColors[c1] = color;
           }
-        } else if (y1 === idx && y2 === idx + 1) {
-          const left = Math.min(c1, c2);
-          const right = Math.max(c1, c2);
+        } else {
+          const left = Math.max(0, Math.min(c1, c2));
+          const right = Math.min(width - 1, Math.max(c1, c2));
           for (let c = left + 1; c < right; c++) {
             if (connChars[c] === ' ') {
               connChars[c] = '─';
@@ -127,17 +121,23 @@ function renderGraphRowCells(layout, idx, laneStep) {
             }
           }
           if (c1 < c2) {
-            // Going down-right
-            connChars[c1] = connChars[c1] === '│' ? '├' : '╰';
-            connColors[c1] = color;
-            connChars[c2] = connChars[c2] === '│' ? '┤' : '╮';
-            connColors[c2] = color;
+            if (c1 >= 0 && c1 < width) {
+              connChars[c1] = connChars[c1] === '│' ? '├' : '╰';
+              connColors[c1] = color;
+            }
+            if (c2 >= 0 && c2 < width) {
+              connChars[c2] = connChars[c2] === '│' ? '┤' : '╮';
+              connColors[c2] = color;
+            }
           } else {
-            // Going down-left
-            connChars[c1] = connChars[c1] === '│' ? '┤' : '╯';
-            connColors[c1] = color;
-            connChars[c2] = connChars[c2] === '│' ? '├' : '╭';
-            connColors[c2] = color;
+            if (c1 >= 0 && c1 < width) {
+              connChars[c1] = connChars[c1] === '│' ? '┤' : '╯';
+              connColors[c1] = color;
+            }
+            if (c2 >= 0 && c2 < width) {
+              connChars[c2] = connChars[c2] === '│' ? '├' : '╭';
+              connColors[c2] = color;
+            }
           }
         }
       }
@@ -146,19 +146,37 @@ function renderGraphRowCells(layout, idx, laneStep) {
 
   // Place commit node on top of rails
   const v = layout.vertices[idx];
+  const nodeCol = v ? laneToCol(v.x) : trunkOffset;
+  const nodeColor = v ? v.colourHex : '#E51D36';
+  if (v && nodeCol >= 0 && nodeCol < width) {
+    if (!v.isCommitted) {
+      nodeChars[nodeCol] = '○';
+    } else if (v.isCurrent) {
+      nodeChars[nodeCol] = '◆';
+    } else if (v.isStash) {
+      nodeChars[nodeCol] = '◈';
+    } else {
+      nodeChars[nodeCol] = '●';
+    }
+    nodeColors[nodeCol] = nodeColor;
+  }
+
+  // Draw continuous colored stem from commit node toward its card side (bridging over empty cells)
   if (v) {
-    const nodeCol = laneToCol(v.x);
-    if (nodeCol >= 0 && nodeCol < width) {
-      if (!v.isCommitted) {
-        nodeChars[nodeCol] = '○';
-      } else if (v.isCurrent) {
-        nodeChars[nodeCol] = '◆';
-      } else if (v.isStash) {
-        nodeChars[nodeCol] = '◈';
-      } else {
-        nodeChars[nodeCol] = '●';
+    if (v.cardSide === -1) {
+      for (let c = nodeCol - 1; c >= 0; c--) {
+        if (nodeChars[c] === ' ') {
+          nodeChars[c] = '─';
+          nodeColors[c] = nodeColor;
+        }
       }
-      nodeColors[nodeCol] = v.colourHex;
+    } else {
+      for (let c = nodeCol + 1; c < width; c++) {
+        if (nodeChars[c] === ' ') {
+          nodeChars[c] = '─';
+          nodeColors[c] = nodeColor;
+        }
+      }
     }
   }
 
@@ -180,7 +198,7 @@ function renderGraphRowCells(layout, idx, laneStep) {
   return {
     nodeStr: formatRow(nodeChars, nodeColors),
     connStr: formatRow(connChars, connColors),
-    nodeCol: v ? laneToCol(v.x) : trunkOffset,
+    nodeCol,
     graphCols: width,
     trunkOffset
   };
@@ -541,10 +559,10 @@ class GraphTui {
   buildVirtualLines(cols) {
     const lines = [];
     const totalLanes = this.layout.maxLane - this.layout.minLane + 1;
-    // Dynamically adapt lane spacing & bidirectional vs compact layout to terminal width
-    const laneStep = cols >= 96 && totalLanes <= 9 ? 2 : 1;
+    // Always keep at least 1 space between vertical branch rails so lanes stay readable
+    const laneStep = cols >= 120 && totalLanes <= 7 ? 3 : 2;
     const rawGraphCols = Math.max(1, (totalLanes - 1) * laneStep + 1);
-    const bidirectional = cols >= Math.max(72, rawGraphCols + 44);
+    const bidirectional = cols >= Math.max(76, rawGraphCols + 44);
 
     const centerCol = Math.floor(cols / 2);
     const trunkOffset = (0 - this.layout.minLane) * laneStep;
