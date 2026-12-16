@@ -1,0 +1,3 @@
+#!/bin/sh
+DIR="$(cd "$(dirname "$0")" && pwd)"
+ELECTRON_RUN_AS_NODE=1 exec "$DIR/../../GitFloat.exe" "$DIR/../app/electron/cli/git-float.cjs" graph "$@"
