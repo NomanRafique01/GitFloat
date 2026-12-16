@@ -563,7 +563,9 @@ function buildRefPills(commit, isHead, headBranch, colourHex, boxBg, maxWidth) {
   };
 }
 
-function buildHeaderBar({ repoName, headBranch, activeFilter, totalCommits, accentHex, cols }) {
+const REFRESH_SPINNER_FRAMES = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
+
+function buildHeaderBar({ repoName, headBranch, activeFilter, totalCommits, accentHex, cols, isRefreshing = false, spinnerFrame = 0 }) {
   // Matches GitFloat dark theme tokens: --color-surface (#0e0e12), --color-surface-raised (#15151b), --color-accent (#e5141f)
   const barBg = bgRgb(14, 14, 18);
   const raisedBg = bgRgb(21, 21, 27);
@@ -576,6 +578,17 @@ function buildHeaderBar({ repoName, headBranch, activeFilter, totalCommits, acce
   const countPlain = ` ${countNum} ${countWord} `;
   const countStyled = `${borderBg}${inkFg}${BOLD} ${countNum} ${RESET}${raisedBg}${inkFg}${countWord} ${RESET}${barBg}`;
 
+  let rightPlain = countPlain;
+  let rightStyled = countStyled;
+  if (isRefreshing) {
+    const glyph = REFRESH_SPINNER_FRAMES[spinnerFrame % REFRESH_SPINNER_FRAMES.length];
+    const spinPlain = ` ${glyph} Refreshing… `;
+    const spinBg = blendHexToBg('#e5141f', 21, 21, 27, 0.28);
+    const spinStyled = `${spinBg}${fgHex('#ff2a36')}${BOLD}${spinPlain}${RESET}${barBg}`;
+    rightPlain = `${spinPlain} ${countPlain}`;
+    rightStyled = `${spinStyled} ${countStyled}`;
+  }
+
   const brandPlain = ' ◆ GitFloat ';
   const brandStyled = `${bgHex('#e5141f')}${fgRgb(255, 255, 255)}${BOLD}${brandPlain}${RESET}${barBg}`;
 
@@ -586,7 +599,7 @@ function buildHeaderBar({ repoName, headBranch, activeFilter, totalCommits, acce
   const repoPlain = ` ${repoName} `;
   const repoStyled = `${raisedBg}${inkFg}${BOLD}${repoPlain}${RESET}${barBg}`;
 
-  const leftBudget = Math.max(10, cols - countPlain.length - 3);
+  const leftBudget = Math.max(10, cols - rightPlain.length - 3);
   let leftPlainLen = brandPlain.length;
   let leftStyled = brandStyled;
 
@@ -616,8 +629,8 @@ function buildHeaderBar({ repoName, headBranch, activeFilter, totalCommits, acce
     }
   }
 
-  const pad = Math.max(1, cols - leftPlainLen - countPlain.length - 1);
-  return `${barBg}${leftStyled}${' '.repeat(pad)}${countStyled} ${RESET}`;
+  const pad = Math.max(1, cols - leftPlainLen - rightPlain.length - 1);
+  return `${barBg}${leftStyled}${' '.repeat(pad)}${rightStyled} ${RESET}`;
 }
 
 function buildFooterBar({ searchMode, searchQuery, accentHex, cols }) {
@@ -652,6 +665,7 @@ function buildFooterBar({ searchMode, searchQuery, accentHex, cols }) {
     makeItem('↑↓/Wheel', 'Scroll'),
     makeItem('Drag/2×Click', 'Copy Hash'),
     makeItem('Enter', 'Details'),
+    makeItem('Ctrl+R', 'Refresh'),
     makeItem('h', 'HEAD'),
     makeItem('/', 'Find'),
     makeItem('q', 'Quit')
@@ -690,6 +704,11 @@ class GraphTui {
     this.expandedIndex = -1;
     this.detailsCache = new Map();
     this.loadingMore = false;
+    this.refreshing = false;
+    this.manualRefreshing = false;
+    this.refreshSpinnerFrame = 0;
+    this.spinnerTimer = null;
+    this.refreshTimer = null;
 
     this.searchMode = false;
     this.searchQuery = '';
@@ -738,6 +757,13 @@ class GraphTui {
     process.on('SIGINT', this.onSignal);
     process.on('SIGTERM', this.onSignal);
 
+    this.refreshTimer = setInterval(() => {
+      if (!this.destroyed) this.refreshRepo();
+    }, 2000);
+    if (typeof this.refreshTimer.unref === 'function') {
+      this.refreshTimer.unref();
+    }
+
     this.render();
   }
 
@@ -759,6 +785,14 @@ class GraphTui {
       if (this.toastTimer) {
         clearTimeout(this.toastTimer);
         this.toastTimer = null;
+      }
+      if (this.refreshTimer) {
+        clearInterval(this.refreshTimer);
+        this.refreshTimer = null;
+      }
+      if (this.spinnerTimer) {
+        clearInterval(this.spinnerTimer);
+        this.spinnerTimer = null;
       }
       process.stdout.write(
         `${ESC}?1006l` +
@@ -818,6 +852,106 @@ class GraphTui {
       // ignore transient load-more errors
     } finally {
       this.loadingMore = false;
+    }
+  }
+
+  startRefreshAnimation() {
+    if (this.spinnerTimer) return;
+    this.manualRefreshing = true;
+    this.refreshSpinnerFrame = 0;
+    this.spinnerTimer = setInterval(() => {
+      if (this.destroyed) return;
+      this.refreshSpinnerFrame = (this.refreshSpinnerFrame + 1) % REFRESH_SPINNER_FRAMES.length;
+      this.scheduleRender();
+    }, 80);
+    if (typeof this.spinnerTimer.unref === 'function') {
+      this.spinnerTimer.unref();
+    }
+    this.scheduleRender();
+  }
+
+  stopRefreshAnimation() {
+    if (this.spinnerTimer) {
+      clearInterval(this.spinnerTimer);
+      this.spinnerTimer = null;
+    }
+    if (this.manualRefreshing) {
+      this.manualRefreshing = false;
+      this.scheduleRender();
+    }
+  }
+
+  async refreshRepo({ manual = false } = {}) {
+    if (this.destroyed || this.refreshing || this.loadingMore || this.searchMode) return;
+    this.refreshing = true;
+    const startedAt = Date.now();
+    if (manual) {
+      this.startRefreshAnimation();
+    }
+    try {
+      const page = await loadCommitsPage(this.repoRoot, {
+        skip: 0,
+        maxCommits: Math.max(300, this.commits.length),
+        search: this.activeFilter,
+        firstParentOnly: this.firstParentOnly,
+        showRemoteBranches: this.showRemoteBranches
+      });
+
+      const nextTotal = typeof page.totalCommits === 'number'
+        ? page.totalCommits
+        : page.commits.filter((c) => c.hash !== UNCOMMITTED).length;
+
+      const prevTop = this.commits[0];
+      const nextTop = page.commits[0];
+      const changed =
+        manual ||
+        page.headHash !== this.headHash ||
+        page.headBranch !== this.headBranch ||
+        nextTotal !== this.totalCommits ||
+        page.commits.length !== this.commits.length ||
+        (prevTop && prevTop.hash) !== (nextTop && nextTop.hash) ||
+        (prevTop && prevTop.message) !== (nextTop && nextTop.message) ||
+        JSON.stringify(page.commits.slice(0, 5).map((c) => [c.hash, c.heads, c.remotes, c.tags, c.stash])) !==
+          JSON.stringify(this.commits.slice(0, 5).map((c) => [c.hash, c.heads, c.remotes, c.tags, c.stash]));
+
+      if (!changed) return;
+
+      const selectedHash = this.commits[this.selectedIndex]?.hash || null;
+      const expandedHash = this.expandedIndex >= 0 ? (this.commits[this.expandedIndex]?.hash || null) : null;
+
+      this.headHash = page.headHash;
+      this.headBranch = page.headBranch;
+      this.commits = page.commits;
+      this.moreAvailable = page.moreAvailable;
+      this.totalCommits = nextTotal;
+      this.layout = computeGraphLayout(this.commits, this.headHash);
+      this.detailsCache.delete(UNCOMMITTED);
+
+      if (selectedHash) {
+        const idx = this.commits.findIndex((c) => c.hash === selectedHash);
+        this.selectedIndex = idx >= 0 ? idx : Math.min(this.selectedIndex, Math.max(0, this.commits.length - 1));
+      } else {
+        this.selectedIndex = Math.min(this.selectedIndex, Math.max(0, this.commits.length - 1));
+      }
+
+      if (expandedHash) {
+        const idx = this.commits.findIndex((c) => c.hash === expandedHash);
+        this.expandedIndex = idx;
+      }
+
+      this.scheduleRender();
+    } catch (_) {
+      // ignore transient refresh errors
+    } finally {
+      if (manual) {
+        const elapsed = Date.now() - startedAt;
+        const remaining = Math.max(0, 420 - elapsed);
+        if (remaining > 0) {
+          await new Promise((resolve) => setTimeout(resolve, remaining));
+        }
+        this.stopRefreshAnimation();
+      }
+      this.refreshing = false;
     }
   }
 
@@ -1073,6 +1207,7 @@ class GraphTui {
       else if (ch === 'g') { this.selectedIndex = 0; this.scrollLine = 0; this.scheduleRender(); }
       else if (ch === 'G') { this.selectedIndex = Math.max(0, this.commits.length - 1); this.ensureSelectedVisible(); this.maybeLoadMore(); this.scheduleRender(); }
       else if (ch === 'h' || ch === 'H') this.jumpToHead();
+      else if (ch === '\x12' || ch === 'r' || ch === 'R') this.refreshRepo({ manual: true });
       else if (ch === 'c' || ch === 'C') this.copyCommitHash(this.selectedIndex);
       else if (ch === '\r' || ch === '\n' || ch === ' ') this.toggleExpandSelected();
       else if (ch === '/') {
@@ -1335,7 +1470,9 @@ class GraphTui {
       activeFilter: this.activeFilter,
       totalCommits: countValue,
       accentHex: headAccentHex,
-      cols
+      cols,
+      isRefreshing: this.manualRefreshing,
+      spinnerFrame: this.refreshSpinnerFrame
     });
 
     const footer = buildFooterBar({

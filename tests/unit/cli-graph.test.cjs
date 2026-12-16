@@ -191,7 +191,21 @@ test('buildHeaderBar and buildFooterBar render exact-width component pills and k
   });
   const ftrPlain = stripAnsi(ftr);
   assert.equal(ftrPlain.length, 120);
-  assert.ok(ftrPlain.includes('Scroll') && ftrPlain.includes('Copy Hash') && ftrPlain.includes('Quit'));
+  assert.ok(ftrPlain.includes('Scroll') && ftrPlain.includes('Ctrl+R') && ftrPlain.includes('Refresh') && ftrPlain.includes('Quit'));
+
+  const hdrRefreshing = buildHeaderBar({
+    repoName: 'GitFloat',
+    headBranch: 'main',
+    activeFilter: '',
+    totalCommits: 70,
+    accentHex: '#E51D36',
+    cols: 120,
+    isRefreshing: true,
+    spinnerFrame: 2
+  });
+  const hdrRefPlain = stripAnsi(hdrRefreshing);
+  assert.equal(hdrRefPlain.length, 120);
+  assert.ok(hdrRefPlain.includes('⠹ Refreshing…'));
 });
 
 test('GraphTui combines local+remote branch pills, renders stash pills, and uses dashed uncommitted rail', () => {
