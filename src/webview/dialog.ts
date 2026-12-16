@@ -319,7 +319,7 @@ class Dialog {
 	 * @param action A short name that identifies the action that is running.
 	 */
 	public showActionRunning(action: string) {
-		this.show(DialogType.ActionRunning, '<span class="actionRunning">' + SVG_ICONS.loading + action + ' ...</span>', null, 'Dismiss', null, null, null);
+		this.show(DialogType.ActionRunning, '<span class="actionRunning gg-loading-frame gg-loading-frame--compact">' + SVG_ICONS.loading + '<span>' + action + '...</span></span>', null, 'Dismiss', null, null, null);
 	}
 
 	/**
@@ -389,14 +389,14 @@ class Dialog {
 			dialog.style.left = left + 'px';
 			dialog.style.top = top + 'px';
 
-			const viewElem = document.getElementById('view');
-			if (viewElem !== null) {
-				const viewRect = viewElem.getBoundingClientRect();
+			const scrollElem = document.getElementById('graph-scroll');
+			if (scrollElem !== null) {
+				const viewRect = scrollElem.getBoundingClientRect();
 				const dlgRect = dialog.getBoundingClientRect();
 				if (dlgRect.top < viewRect.top + 8) {
 					const delta = dlgRect.top - (viewRect.top + 8);
 					const reduceMotion = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-					viewElem.scrollBy({ top: delta, behavior: reduceMotion ? 'auto' : 'smooth' });
+					scrollElem.scrollBy({ top: delta, behavior: reduceMotion ? 'auto' : 'smooth' });
 				}
 			}
 

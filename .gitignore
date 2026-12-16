@@ -1,8 +1,12 @@
 node_modules/
 dist/
 out/
+build/
+*.exe
+*.blockmap
+.agents/tmp/
+*.log
+.env
 .idea/
 .vscode/
-.agents/
-*.log
 vendor_lib/

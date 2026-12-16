@@ -217,13 +217,11 @@
 	text-align:center;
 }
 #settingsLoading svg{
-	display:inline-block;
-	width:15px !important;
-	height:20px !important;
-	margin-top:2px;
-	margin-right:8px;
-	vertical-align:top;
-	animation:loadingIconAnimation 2s linear infinite;
+	display:block;
+	width:16px !important;
+	height:16px !important;
+	flex-shrink:0;
+	animation:loadingIconAnimation 0.85s linear infinite;
 }
 
 #settingsClose{

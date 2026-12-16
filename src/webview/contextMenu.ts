@@ -68,6 +68,23 @@ class ContextMenu {
 
 		const menu = document.createElement('ul');
 		menu.className = 'contextMenu' + (checked ? ' checked' : '') + (className !== null ? ' ' + className : '');
+		if (target !== null && target.type !== TargetType.Repo) {
+			let badgeElem: HTMLElement | null = <HTMLElement | null>target.elem.closest('.commitBadge');
+			if (badgeElem === null) {
+				const targetIndex = 'index' in target && typeof target.index === 'number'
+					? target.index
+					: (target.elem.dataset.id ? parseInt(target.elem.dataset.id, 10) : NaN);
+				if (Number.isFinite(targetIndex)) {
+					badgeElem = document.querySelector('#commitBadges .commitBadge[data-id="' + targetIndex + '"]');
+				}
+			}
+			if (badgeElem !== null) {
+				const branchColour = badgeElem.style.getPropertyValue('--badge-branch-colour').trim();
+				if (branchColour !== '') {
+					menu.style.setProperty('--menu-branch-colour', branchColour);
+				}
+			}
+		}
 		menu.style.opacity = '0';
 		menu.innerHTML = html;
 		frameElem.appendChild(menu);

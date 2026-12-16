@@ -45,8 +45,17 @@
   --radius-md: 10px;
 
   /* Layout */
-  --topbar-height: 48px;
-  --sidebar-width: 204px;
+  --topbar-height: clamp(2.125rem, 2.25rem, 2.5rem);
+  --sidebar-width: clamp(11.5rem, 12.75rem + 0.1vw, 15rem);
+  --control-height: clamp(2rem, 2.125rem, 2.5rem);
+  --statusbar-height: clamp(1.875rem, 2rem, 2.25rem);
+  --icon-button-size: var(--control-height);
+  --graph-row-height: clamp(1.75rem, 1.875rem + 0.08vw, 2.25rem);
+  --graph-badge-height: calc(var(--graph-row-height) - 0.25rem);
+  --popover-gutter: clamp(0.5rem, 0.625rem, 1rem);
+  --popover-max-width: min(23.75rem, calc(100% - var(--popover-gutter) - var(--popover-gutter)));
+  --dialog-max-width: min(23.125rem, calc(100% - var(--popover-gutter) - var(--popover-gutter)));
+  --widget-safe-offset: clamp(0.5rem, 0.75rem, 1rem);
 
   color-scheme: dark;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;

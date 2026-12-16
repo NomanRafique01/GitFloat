@@ -5,13 +5,17 @@
   "description": "A focused desktop commit history workspace.",
   "main": "electron/main.cjs",
   "scripts": {
+    "prestart": "npm run build:webview",
     "start": "electron .",
     "sync:shim": "node tools/sync-shim.cjs",
     "postinstall": "npm run sync:shim",
     "build:backend": "npm run sync:shim && tsc -p tsconfig.backend.json",
     "build:webview": "tsc -p tsconfig.webview.json && node tools/copy-webview.cjs",
     "build": "npm run build:backend && npm run build:webview",
-    "check": "node --check electron/main.cjs && node --check electron/preload.cjs && node --check electron/ipc/handlers.cjs && node --check electron/services/app-state.cjs && node --check electron/services/git-service.cjs && node --check electron/services/project-session.cjs && node --check electron/services/repo-watcher.cjs",
+    "build:installer": "npm run build && npx --yes electron-builder@26 --win nsis --x64",
+    "cli:graph": "node electron/cli/git-float.cjs graph",
+    "link:cli": "node tools/link-cli.cjs",
+    "check": "node --check electron/main.cjs && node --check electron/preload.cjs && node --check electron/ipc/handlers.cjs && node --check electron/services/app-state.cjs && node --check electron/services/git-service.cjs && node --check electron/services/project-session.cjs && node --check electron/services/repo-watcher.cjs && node --check electron/cli/git-float.cjs && node --check electron/cli/graph-layout.cjs && node --check electron/cli/git-loader.cjs && node --check electron/cli/graph-tui.cjs",
     "test": "node --test tests/unit/phase4.test.cjs",
     "bench": "node tests/perf-harness.cjs"
   },
@@ -24,6 +28,49 @@
     "typescript": "^5.5.0"
   },
   "dependencies": {
-    "iconv-lite": "^0.7.3"
+    "iconv-lite": "^0.7.3",
+    "vscode": "file:tools/vscode-shim"
+  },
+  "build": {
+    "appId": "com.gitfloat.app",
+    "productName": "GitFloat",
+    "artifactName": "GitFloat-Beta-${version}-${arch}.${ext}",
+    "asar": false,
+    "electronLanguages": [
+      "en-US"
+    ],
+    "directories": {
+      "output": "out"
+    },
+    "files": [
+      "electron/**/*",
+      "dist/**/*",
+      "src/index.html",
+      "src/styles/**/*",
+      "assets/icon.ico",
+      "assets/icon.png",
+      "node_modules/vscode/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "electron/cli/bin",
+        "to": "bin",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "assets/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "include": "electron/cli/installer.nsh"
+    }
   }
 }

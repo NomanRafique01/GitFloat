@@ -2,38 +2,65 @@
 
 /* Context Menu */
 .contextMenu {
+  box-sizing: border-box;
+  width: min(100%, var(--dialog-max-width));
+  max-height: min(70dvh, 32rem);
+  overflow: auto;
   background-color: var(--color-surface);
   color: var(--color-ink);
-  border: 1px solid var(--color-border-strong);
+  border: 1px solid color-mix(in srgb, var(--menu-branch-colour, var(--color-border-strong)) 55%, var(--color-border-strong));
+  border-top: 2px solid var(--menu-branch-colour, var(--color-accent));
   border-radius: var(--radius-md);
   padding: 5px;
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.42);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
 }
 
 .contextMenu li.contextMenuItem {
   border-radius: var(--radius-sm);
   padding: 6px 14px;
   font-size: 0.8125rem;
+  color: var(--color-ink);
+  transition: background-color 100ms ease, color 100ms ease;
 }
 
 .contextMenu li.contextMenuItem:hover {
-  background-color: var(--color-accent-tint);
+  background-color: color-mix(in srgb, var(--menu-branch-colour, var(--color-accent)) 18%, transparent);
   color: var(--color-ink);
 }
 
 .contextMenu li.contextMenuDivider {
   margin: 4px 8px;
-  border-top-color: var(--color-border);
+  border-top-color: color-mix(in srgb, var(--menu-branch-colour, var(--color-border)) 28%, var(--color-border));
   opacity: 1;
+}
+
+.contextMenu.checked li.contextMenuItem .contextMenuItemCheck svg {
+  fill: var(--menu-branch-colour, var(--color-accent));
+  opacity: 0.9;
 }
 
 /* Dialogs */
 .dialog {
+  box-sizing: border-box;
+  width: var(--dialog-max-width);
+  max-width: calc(100vw - var(--widget-safe-offset) - var(--widget-safe-offset));
+  max-height: calc(100dvh - var(--widget-safe-offset) - var(--widget-safe-offset));
+  overflow: auto;
   background-color: var(--color-surface);
   color: var(--color-ink);
-  border: 1px solid var(--color-border-strong);
+  border: 1px solid color-mix(in srgb, var(--dialog-branch-colour, var(--color-border-strong)) 55%, var(--color-border-strong));
+  border-top: 2px solid var(--dialog-branch-colour, var(--color-accent));
   border-radius: var(--radius-md);
   box-shadow: 0 20px 48px rgba(0, 0, 0, 0.5);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+}
+
+.dialog .dialogAlert,
+.dialog .messageContent,
+.dialog .messageContent.errorContent {
+  font-family: inherit;
+  font-style: normal;
 }
 
 .dialogContent > table.dialogForm input[type="text"],
@@ -48,25 +75,61 @@
 .dialogContent > table.dialogForm input[type="text"]:focus,
 .dialogContent > table.dialogForm textarea:focus,
 .dialogContent > table.dialogForm select:focus {
-  border-color: var(--color-accent);
+  border-color: var(--dialog-branch-colour, var(--color-accent));
   outline: none;
 }
 
 .dialogContent .dialogFormCheckbox > label > input[type="checkbox"]:checked ~ .customCheckbox,
 .dialogContent .dialogFormRadio > label > input[type="radio"]:checked ~ .customRadio {
-  border-color: var(--color-accent);
+  border-color: var(--dialog-branch-colour, var(--color-accent));
 }
 
 .dialogContent .dialogFormCheckbox > label > input[type="checkbox"]:checked ~ .customCheckbox::after {
-  border-color: var(--color-accent);
+  border-color: var(--dialog-branch-colour, var(--color-accent));
 }
 
 .dialogContent .dialogFormRadio > label > input[type="radio"]:checked ~ .customRadio::after {
-  background-color: var(--color-accent);
+  background-color: var(--dialog-branch-colour, var(--color-accent));
+}
+
+.dialog .customSelectCurrent {
+  background-color: var(--color-surface-raised);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--color-ink);
+}
+
+.dialog .customSelectContainer.open .customSelectCurrent,
+.dialog .customSelectCurrent:focus {
+  border-color: var(--dialog-branch-colour, var(--color-accent));
+}
+
+.dialog .customSelectOptions {
+  background-color: var(--color-surface);
+  border: 1px solid color-mix(in srgb, var(--dialog-branch-colour, var(--color-border-strong)) 55%, var(--color-border-strong));
+  border-radius: var(--radius-sm);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.42);
+}
+
+.dialog .customSelectOption:hover,
+.dialog .customSelectOption.selected {
+  background-color: color-mix(in srgb, var(--dialog-branch-colour, var(--color-accent)) 18%, transparent);
+  color: var(--color-ink);
+}
+
+.dialog #dialogAction {
+  border-color: color-mix(in srgb, var(--dialog-branch-colour, var(--color-accent)) 70%, var(--color-border-strong));
+  background-color: color-mix(in srgb, var(--dialog-branch-colour, var(--color-accent)) 18%, var(--color-surface-raised));
+}
+
+.dialog #dialogAction:hover {
+  background-color: color-mix(in srgb, var(--dialog-branch-colour, var(--color-accent)) 28%, var(--color-surface-raised));
 }
 
 /* Find Widget (docked cleanly below .topbar) */
 .findWidget {
+  box-sizing: border-box;
+  max-width: min(20rem, calc(100vw - var(--widget-safe-offset) - var(--widget-safe-offset)));
   background-color: var(--color-surface);
   color: var(--color-ink);
   fill: var(--color-ink-muted);
@@ -102,6 +165,8 @@
 
 /* Settings Widget (docked cleanly below .topbar) */
 #settingsWidget {
+  box-sizing: border-box;
+  max-width: min(25rem, calc(100vw - var(--widget-safe-offset) - var(--widget-safe-offset)));
   background-color: var(--color-surface);
   color: var(--color-ink);
   fill: var(--color-ink-muted);
@@ -147,18 +212,20 @@
   min-height: 44px;
 }
 
-/* Ultra-wide & Tablet Responsive Safety */
-@media (max-width: 768px) {
+/* Content-fit safety for compact app/workspace containers. */
+@container app (max-width: 48rem) {
   .topbar {
-    padding: 0 12px;
+    padding: 0 var(--space-xs);
   }
+}
 
+@container workspace (max-width: 48rem) {
   #gg-root #controls {
-    padding: 8px 12px;
-    gap: 8px;
+    padding: var(--space-xs) var(--space-sm);
+    gap: var(--space-xs);
   }
 
   .statusbar {
-    padding: 0 12px;
+    padding: 0 var(--space-sm);
   }
 }

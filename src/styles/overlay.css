@@ -1,0 +1,370 @@
+/* Transparent Always-On-Top Graph Overlay Mode */
+
+html[data-mode="overlay"],
+html[data-mode="overlay"] body,
+html[data-mode="overlay"] .app-shell,
+html[data-mode="overlay"] .workspace,
+html[data-mode="overlay"] .main-content,
+html[data-mode="overlay"] #gg-root,
+html[data-mode="overlay"] #view,
+html[data-mode="overlay"] #content {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+html[data-mode="overlay"] .topbar,
+html[data-mode="overlay"] .sidebar,
+html[data-mode="overlay"] .statusbar,
+html[data-mode="overlay"] #controls,
+html[data-mode="overlay"] #footer,
+html[data-mode="overlay"] #scrollShadow,
+html[data-mode="overlay"] #welcome-overlay,
+html[data-mode="overlay"] #contextMenu,
+html[data-mode="overlay"] #dialog {
+  display: none !important;
+}
+
+/* #commitBadgeDetails is ALLOWED to show — but must be fully glassmorphic */
+
+/* Keep #commitTable in layout so graph grid.y & scroll height compute properly, but hide it visually */
+html[data-mode="overlay"] #commitTable {
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+html[data-mode="overlay"] .app-shell,
+html[data-mode="overlay"] .workspace,
+html[data-mode="overlay"] .main-content,
+html[data-mode="overlay"] #gg-root,
+html[data-mode="overlay"] #view {
+  width: 100vw !important;
+  height: 100vh !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  grid-template-columns: 1fr !important;
+  grid-template-rows: 1fr !important;
+}
+
+html[data-mode="overlay"] #view {
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+}
+
+/* ── Kill ALL shadows in overlay mode — every element, every state ── */
+html[data-mode="overlay"] *,
+html[data-mode="overlay"] *::before,
+html[data-mode="overlay"] *::after {
+  box-shadow: none !important;
+  text-shadow: none !important;
+  filter: none !important;
+  -webkit-filter: none !important;
+}
+
+/* ── Glassmorphic commit badges (dark overlay) ── */
+html[data-mode="overlay"] #gg-root .commitBadge {
+  background: rgba(18, 20, 28, 0.46) !important;
+  backdrop-filter: blur(16px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(180%) !important;
+  border-color: color-mix(in srgb,
+    var(--badge-branch-colour, rgba(255,255,255,0.4)) 42%,
+    rgba(255, 255, 255, 0.28)) !important;
+  cursor: default !important;
+}
+
+html[data-mode="overlay"] #gg-root .commitBadge:hover {
+  background: rgba(26, 29, 40, 0.62) !important;
+  border-color: color-mix(in srgb,
+    var(--badge-branch-colour, rgba(255,255,255,0.55)) 60%,
+    rgba(255, 255, 255, 0.35)) !important;
+}
+
+/* ── Commit text: solid white — fully readable over any background ── */
+html[data-mode="overlay"] #gg-root .commitBadge,
+html[data-mode="overlay"] #gg-root .commitBadge .commitBadgeSubject {
+  color: #ffffff !important;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  opacity: 1 !important;
+}
+
+html[data-mode="overlay"] #gg-root .commitBadge.current .commitBadgeSubject {
+  font-weight: 650 !important;
+  color: #ffffff !important;
+}
+
+/* Muted commits — still fully solid, just slightly dimmer badge opacity */
+html[data-mode="overlay"] #gg-root .commitBadge.mute {
+  opacity: 0.88 !important;
+}
+
+html[data-mode="overlay"] #gg-root .commitBadge.mute .commitBadgeSubject {
+  color: #ffffff !important;
+  opacity: 1 !important;
+}
+
+html[data-mode="overlay"] #gg-root .commitBadge .gitRef {
+  opacity: 0.95 !important;
+}
+
+/* ── Light theme variant ── */
+html[data-mode="overlay"][data-theme="light"] #gg-root .commitBadge {
+  background: rgba(255, 255, 255, 0.46) !important;
+  backdrop-filter: blur(16px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(180%) !important;
+  border-color: color-mix(in srgb,
+    var(--badge-branch-colour, rgba(0,0,0,0.3)) 38%,
+    rgba(255, 255, 255, 0.5)) !important;
+}
+
+html[data-mode="overlay"][data-theme="light"] #gg-root .commitBadge:hover {
+  background: rgba(255, 255, 255, 0.64) !important;
+}
+
+html[data-mode="overlay"][data-theme="light"] #gg-root .commitBadge,
+html[data-mode="overlay"][data-theme="light"] #gg-root .commitBadge .commitBadgeSubject {
+  color: #0d0e12 !important;
+  opacity: 1 !important;
+}
+
+html[data-mode="overlay"][data-theme="light"] #gg-root .commitBadge.mute {
+  opacity: 0.88 !important;
+}
+
+html[data-mode="overlay"][data-theme="light"] #gg-root .commitBadge.mute .commitBadgeSubject {
+  color: #0d0e12 !important;
+  opacity: 1 !important;
+}
+
+.overlay-controls {
+  position: fixed;
+  top: 56px;
+  right: 16px;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px;
+  border-radius: 999px;
+  background: rgba(18, 20, 28, 0.52);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  backdrop-filter: blur(16px) saturate(180%);
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+  cursor: grab;
+  user-select: none;
+}
+
+.overlay-controls.is-dragging {
+  cursor: grabbing;
+}
+
+.overlay-controls[hidden] {
+  display: none !important;
+}
+
+.overlay-pill-btn {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: #f4f4f6;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  padding: 7px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.overlay-pill-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.overlay-pill-btn.is-active {
+  background: rgba(229, 20, 31, 0.25);
+  border-color: #e5141f;
+  color: #ffffff;
+}
+
+.overlay-pill-exit {
+  background: rgba(229, 20, 31, 0.85);
+  border-color: #e5141f;
+  color: #ffffff;
+}
+
+.overlay-pill-exit:hover {
+  background: #e5141f;
+}
+
+/* ════════════════════════════════════════════════════════
+   SOLID DARK APP THEME GRAPH NODE HOVER TOOLTIP (#graphTooltipContent)
+   ════════════════════════════════════════════════════════ */
+
+html[data-mode="overlay"] #gg-root #graphTooltipContent,
+html[data-mode="overlay"][data-theme="light"] #gg-root #graphTooltipContent {
+  background: #0e0e12 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-color: #23232b !important;
+  color: #f4f4f6 !important;
+}
+
+html[data-mode="overlay"] #gg-root .graphTooltipHash,
+html[data-mode="overlay"] #gg-root .graphTooltipSubject,
+html[data-mode="overlay"][data-theme="light"] #gg-root .graphTooltipHash,
+html[data-mode="overlay"][data-theme="light"] #gg-root .graphTooltipSubject {
+  color: #f4f4f6 !important;
+}
+
+html[data-mode="overlay"] #gg-root .graphTooltipLabel,
+html[data-mode="overlay"][data-theme="light"] #gg-root .graphTooltipLabel {
+  color: #a1a1aa !important;
+}
+
+html[data-mode="overlay"] #gg-root .graphTooltipSection {
+  border-color: #23232b !important;
+}
+
+/* Head badge: "In HEAD" pill on the tooltip */
+html[data-mode="overlay"] #gg-root .graphTooltipHeadBadge {
+  background: #15151b !important;
+  border-color: #23232b !important;
+  color: #a1a1aa !important;
+}
+html[data-mode="overlay"] #gg-root .graphTooltipHeadBadge.is-in-head {
+  background: color-mix(in srgb, var(--tooltip-branch-colour, var(--color-accent)) 18%, #15151b) !important;
+  border-color: color-mix(in srgb, var(--tooltip-branch-colour, var(--color-accent)) 55%, #32323d) !important;
+  color: var(--tooltip-branch-colour, #ffffff) !important;
+}
+
+/* Branch/tag ref pills inside the tooltip */
+html[data-mode="overlay"] #gg-root .graphTooltipRef,
+html[data-mode="overlay"][data-theme="light"] #gg-root .graphTooltipRef {
+  background: #15151b !important;
+  border-color: #23232b !important;
+  color: #f4f4f6 !important;
+}
+
+/* ── Outer popover shell (solid dark app theme) ── */
+html[data-mode="overlay"] #commitBadgeDetails,
+html[data-mode="overlay"][data-theme="light"] #commitBadgeDetails {
+  background: #0e0e12 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-color: #23232b !important;
+  border-top: 2px solid var(--popover-branch-colour, var(--color-accent)) !important;
+  color: #f4f4f6 !important;
+}
+
+/* ── Subject / heading text ── */
+html[data-mode="overlay"] .commitBadgeDetailsSubject,
+html[data-mode="overlay"] .commitBadgeDetailsHeader,
+html[data-mode="overlay"][data-theme="light"] .commitBadgeDetailsSubject,
+html[data-mode="overlay"][data-theme="light"] .commitBadgeDetailsHeader {
+  color: #f4f4f6 !important;
+}
+
+/* ── Inner raised cards (meta, hash, body) ── */
+html[data-mode="overlay"] .commitBadgeDetailsCard,
+html[data-mode="overlay"] .cdvMetaCard,
+html[data-mode="overlay"] .cdvMetaHashCard,
+html[data-mode="overlay"] .cdvSummaryBody,
+html[data-mode="overlay"][data-theme="light"] .commitBadgeDetailsCard,
+html[data-mode="overlay"][data-theme="light"] .cdvMetaCard,
+html[data-mode="overlay"][data-theme="light"] .cdvMetaHashCard,
+html[data-mode="overlay"][data-theme="light"] .cdvSummaryBody {
+  background: #15151b !important;
+  border-color: #23232b !important;
+}
+
+/* ── All text inside the popover ── */
+html[data-mode="overlay"] .commitBadgeDetailsValue,
+html[data-mode="overlay"] .commitBadgeDetailsHashCode,
+html[data-mode="overlay"] .cdvMetaPrimary,
+html[data-mode="overlay"] .cdvMetaHashCode,
+html[data-mode="overlay"] .commitBadgeDetailsCardPrimary,
+html[data-mode="overlay"][data-theme="light"] .commitBadgeDetailsValue,
+html[data-mode="overlay"][data-theme="light"] .commitBadgeDetailsHashCode,
+html[data-mode="overlay"][data-theme="light"] .cdvMetaPrimary {
+  color: #f4f4f6 !important;
+}
+
+html[data-mode="overlay"] .commitBadgeDetailsLabel,
+html[data-mode="overlay"] .commitBadgeDetailsCardLabel,
+html[data-mode="overlay"] .commitBadgeDetailsCardSecondary,
+html[data-mode="overlay"] .cdvMetaLabel,
+html[data-mode="overlay"] .cdvMetaSecondary,
+html[data-mode="overlay"][data-theme="light"] .commitBadgeDetailsLabel,
+html[data-mode="overlay"][data-theme="light"] .commitBadgeDetailsCardLabel {
+  color: #a1a1aa !important;
+}
+
+/* ── Section dividers ── */
+html[data-mode="overlay"] .commitBadgeDetailsMeta,
+html[data-mode="overlay"] .commitBadgeDetailsActions {
+  border-color: #23232b !important;
+}
+
+/* ── Copy hash button ── */
+html[data-mode="overlay"] .commitCopyHashBtn,
+html[data-mode="overlay"][data-theme="light"] .commitCopyHashBtn {
+  background: #15151b !important;
+  border-color: #32323d !important;
+  color: #f4f4f6 !important;
+}
+html[data-mode="overlay"] .commitCopyHashBtn:hover,
+html[data-mode="overlay"][data-theme="light"] .commitCopyHashBtn:hover {
+  background: #1a1a21 !important;
+  border-color: var(--popover-branch-colour, #32323d) !important;
+}
+
+/* ── Close button ── */
+html[data-mode="overlay"] #commitBadgeDetailsClose {
+  color: #a1a1aa !important;
+}
+html[data-mode="overlay"] #commitBadgeDetailsClose:hover {
+  background: #1a1a21 !important;
+  color: #f4f4f6 !important;
+}
+
+/* ── Branch ref chips inside the popover ── */
+html[data-mode="overlay"] #commitBadgeDetails .gitRef {
+  background: #15151b !important;
+  border-color: #23232b !important;
+  color: #f4f4f6 !important;
+}
+
+/* ── Graph: Off mode (purely visual graph & badges; full pass-through except controls) ── */
+html[data-mode="overlay"][data-graph-active="false"] #gg-root,
+html[data-mode="overlay"][data-graph-active="false"] #gg-root * {
+  pointer-events: none !important;
+}
+html[data-mode="overlay"][data-graph-active="false"] #overlay-controls,
+html[data-mode="overlay"][data-graph-active="false"] #overlay-controls * {
+  pointer-events: auto !important;
+}
+html[data-mode="overlay"][data-graph-active="false"] #commitBadgeDetails,
+html[data-mode="overlay"][data-graph-active="false"] #graphTooltip {
+  display: none !important;
+}
+
+/* ── Horizontal Graph Drag mode (drag graph left/right to adjust position) ── */
+html[data-mode="overlay"][data-drag-graph="true"] #view,
+html[data-mode="overlay"][data-drag-graph="true"] #view * {
+  cursor: grab !important;
+  user-select: none !important;
+}
+html[data-mode="overlay"][data-drag-graph="true"].is-dragging-graph #view,
+html[data-mode="overlay"][data-drag-graph="true"].is-dragging-graph #view * {
+  cursor: grabbing !important;
+}
+html[data-mode="overlay"][data-drag-graph="true"] #commitBadges,
+html[data-mode="overlay"][data-drag-graph="true"] #commitBadges *,
+html[data-mode="overlay"][data-drag-graph="true"] #commitGraph,
+html[data-mode="overlay"][data-drag-graph="true"] #commitGraph *,
+html[data-mode="overlay"][data-drag-graph="true"] #graphTooltip,
+html[data-mode="overlay"][data-drag-graph="true"] #commitBadgeDetails {
+  pointer-events: none !important;
+}
