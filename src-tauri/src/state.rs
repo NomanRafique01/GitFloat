@@ -143,6 +143,7 @@ pub struct AppRuntime {
     pub gg_state: Mutex<PersistedGGState>,
     pub state_dir: PathBuf,
     pub last_maximized: Mutex<bool>,
+    pub repo_lock: tokio::sync::Mutex<()>,
 }
 
 impl AppRuntime {
@@ -157,6 +158,7 @@ impl AppRuntime {
             gg_state: Mutex::new(gg_state),
             state_dir,
             last_maximized: Mutex::new(false),
+            repo_lock: tokio::sync::Mutex::new(()),
         }
     }
 
