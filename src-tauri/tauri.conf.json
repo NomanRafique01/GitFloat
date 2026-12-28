@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "identifier": "com.gitfloat.app",
   "build": {
+    "devUrl": "http://127.0.0.1:1420",
     "beforeDevCommand": "npm run build:tauri-frontend",
     "beforeBuildCommand": "npm run build:tauri-frontend",
     "frontendDist": "../dist-tauri"
