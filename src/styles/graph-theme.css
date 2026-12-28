@@ -167,6 +167,13 @@
   white-space: nowrap;
 }
 
+#gg-root .commitBadge svg {
+  box-sizing: content-box;
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+
 #gg-root .commitBadge .gitRef > svg,
 #gg-root .commitBadge .gitRef.tag > svg,
 #gg-root .commitBadge .gitRef.stash > svg {
@@ -829,6 +836,11 @@
 #gg-root .gitRef > svg,
 #gg-root .gitRef.tag > svg,
 #gg-root .gitRef.stash > svg {
+  box-sizing: content-box;
+  width: 13px;
+  height: 13px;
+  margin: 0 3px 0 5px;
+  padding: 0;
   fill: var(--badge-branch-colour, var(--color-ink));
   opacity: 1;
 }
