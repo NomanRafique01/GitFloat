@@ -283,6 +283,12 @@ class GitGraphView {
 	private loadRepo(repo: string) {
 		this.currentRepo = repo;
 		this.currentRepoLoading = true;
+		const overlay = document.getElementById('project-loading-overlay');
+		if (overlay !== null) {
+			const label = document.getElementById('project-loading-label');
+			if (label !== null) label.textContent = 'Opening repository...';
+			overlay.hidden = false;
+		}
 		this.showRemoteBranchesElem.checked = getShowRemoteBranches(this.gitRepos[this.currentRepo].showRemoteBranchesV2);
 		this.maxCommits = this.config.initialLoadCommits;
 		this.gitConfig = null;
@@ -414,6 +420,10 @@ class GitGraphView {
 			return;
 		}
 
+		const overlay = document.getElementById('project-loading-overlay');
+		if (overlay !== null) {
+			overlay.hidden = true;
+		}
 		const currentRepoLoading = this.currentRepoLoading;
 		this.currentRepoLoading = false;
 		this.moreCommitsAvailable = moreAvailable;
@@ -743,7 +753,8 @@ class GitGraphView {
 		}
 
 		this.renderRefreshButton();
-		if (this.commits.length === 0) {
+		const overlay = document.getElementById('project-loading-overlay');
+		if (this.commits.length === 0 && (overlay === null || overlay.hidden)) {
 			this.tableElem.innerHTML = '<div id="loadingHeader" class="gg-loading-frame">' + SVG_ICONS.loading + '<span>Loading...</span></div>';
 		}
 
@@ -2056,6 +2067,13 @@ class GitGraphView {
 		let dprMediaQuery = window.matchMedia('(resolution: ' + devicePixelRatio + 'dppx)');
 
 		const scheduleLayoutRefresh = (force: boolean = false) => {
+			if (document.documentElement.classList.contains('is-sidebar-animating')) {
+				if (resizeRaf !== null) {
+					cancelAnimationFrame(resizeRaf);
+					resizeRaf = null;
+				}
+				return;
+			}
 			if (resizeRaf !== null) cancelAnimationFrame(resizeRaf);
 			resizeRaf = requestAnimationFrame(() => {
 				resizeRaf = null;

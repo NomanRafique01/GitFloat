@@ -235,27 +235,61 @@
 
 	var isOpeningProject = false;
 	var headerOpenProject = document.getElementById('header-open-project');
+	var projectLoadingOverlay = document.getElementById('project-loading-overlay');
+	var projectLoadingLabel = document.getElementById('project-loading-label');
 
-	function setOpenProjectLoading(loading) {
+	function setOpenProjectLoading(loading, labelText, showOverlay) {
 		isOpeningProject = loading;
-		if (!headerOpenProject) return;
-		headerOpenProject.classList.toggle('is-loading', loading);
-		headerOpenProject.disabled = loading;
-		headerOpenProject.setAttribute('aria-busy', loading ? 'true' : 'false');
+		if (projectLoadingOverlay) {
+			if (labelText && projectLoadingLabel) {
+				projectLoadingLabel.textContent = labelText;
+			}
+			projectLoadingOverlay.hidden = !(loading && showOverlay);
+		}
+		if (headerOpenProject) {
+			headerOpenProject.disabled = loading;
+		}
 	}
 
 	function openProject(kind) {
 		if (isOpeningProject) return;
-		setOpenProjectLoading(true);
+		setOpenProjectLoading(true, null, false);
 		var p = kind === 'last' ? window.gitfloat.openLastProject() : window.gitfloat.chooseProject();
 		p.then(function (result) {
 			if (result && result.root) {
-				window.location.reload();
+				var fresh = window.gitfloat && typeof window.gitfloat.getGGState === 'function'
+					? window.gitfloat.getGGState()
+					: null;
+				var freshInit = fresh && fresh.initialState ? fresh.initialState : null;
+				if (freshInit && freshInit.repos && Object.keys(freshInit.repos).length > 0 && document.getElementById('view')) {
+					setOpenProjectLoading(true, 'Opening repository...', true);
+					if (payload) {
+						payload.initialState = freshInit;
+						payload.globalState = fresh.globalState || payload.globalState;
+						payload.workspaceState = fresh.workspaceState || payload.workspaceState;
+						payload.projectRoot = result.root;
+					}
+					if (typeof initialState !== 'undefined') {
+						initialState.repos = freshInit.repos;
+						initialState.lastActiveRepo = freshInit.lastActiveRepo;
+						initialState.loadViewTo = freshInit.loadViewTo;
+					}
+					updateProjectBadge(result.root);
+					setWelcomeVisible(false);
+					window.postMessage({
+						command: 'loadRepos',
+						repos: freshInit.repos,
+						lastActiveRepo: freshInit.lastActiveRepo,
+						loadViewTo: freshInit.loadViewTo
+					}, '*');
+				} else {
+					window.location.reload();
+				}
 			} else {
-				setOpenProjectLoading(false);
+				setOpenProjectLoading(false, null, false);
 			}
 		}, function () {
-			setOpenProjectLoading(false);
+			setOpenProjectLoading(false, null, false);
 		});
 	}
 
@@ -514,8 +548,10 @@
 
 	window.addEventListener('message', function (event) {
 		var msg = event.data;
-		if (msg && msg.command === 'loadCommits' && hasProject()) {
+		if (!msg) return;
+		if (msg.command === 'loadCommits' && hasProject()) {
 			setWelcomeVisible(false);
+			setOpenProjectLoading(false, null, false);
 		}
 	});
 
@@ -1142,13 +1178,34 @@
 
 	function initSidebarToggle() {
 		var SIDEBAR_STORAGE_KEY = 'gitfloat-sidebar-collapsed';
-		var appShell = document.querySelector('.app-shell');
+		var root = document.documentElement;
 		var workspace = document.querySelector('.workspace');
 		var toggleBtn = document.getElementById('sidebar-toggle');
-		if (!appShell || !toggleBtn) return;
+		if (!toggleBtn) return;
 
-		function applyCollapsed(collapsed, persist) {
-			appShell.classList.toggle('is-sidebar-collapsed', collapsed);
+		var animTimer = 0;
+
+		function finishAnimation() {
+			if (animTimer) {
+				clearTimeout(animTimer);
+				animTimer = 0;
+			}
+			if (root.classList.contains('is-sidebar-animating')) {
+				root.classList.remove('is-sidebar-animating');
+				window.dispatchEvent(new Event('resize'));
+			}
+		}
+
+		function applyCollapsed(collapsed, persist, animate) {
+			if (animTimer) {
+				clearTimeout(animTimer);
+				animTimer = 0;
+			}
+			if (animate) {
+				root.classList.add('is-sidebar-animating');
+				animTimer = setTimeout(finishAnimation, 250);
+			}
+			root.classList.toggle('is-sidebar-collapsed', collapsed);
 			toggleBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
 			var label = collapsed ? 'Expand sidebar (Ctrl+B)' : 'Collapse sidebar (Ctrl+B)';
 			toggleBtn.setAttribute('aria-label', collapsed ? 'Expand sidebar' : 'Collapse sidebar');
@@ -1168,11 +1225,11 @@
 		} catch (_) {
 			initialCollapsed = false;
 		}
-		applyCollapsed(initialCollapsed, false);
+		applyCollapsed(initialCollapsed, false, false);
 
 		function toggleSidebar() {
-			var next = !appShell.classList.contains('is-sidebar-collapsed');
-			applyCollapsed(next, true);
+			var next = !root.classList.contains('is-sidebar-collapsed');
+			applyCollapsed(next, true, true);
 		}
 
 		toggleBtn.addEventListener('click', toggleSidebar);
@@ -1180,7 +1237,7 @@
 		if (workspace) {
 			workspace.addEventListener('transitionend', function (e) {
 				if (e.target === workspace && e.propertyName === 'grid-template-columns') {
-					window.dispatchEvent(new Event('resize'));
+					finishAnimation();
 				}
 			});
 		}
