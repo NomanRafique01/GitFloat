@@ -471,8 +471,4 @@
     padding: var(--space-xs) var(--space-sm);
     gap: var(--space-xs);
   }
-
-  .statusbar {
-    padding: 0 var(--space-sm);
-  }
 }
