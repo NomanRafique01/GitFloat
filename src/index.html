@@ -149,14 +149,21 @@
                 <div id="fetchBtn"></div>
                 <div id="refreshBtn"></div>
               </div>
-              <div id="graph-scroll">
-                <div id="scrollShadow"></div>
-                <div id="content">
-                  <div id="commitGraph"></div>
-                  <div id="commitBadges" aria-label="Commit descriptions"></div>
-                  <div id="commitTable"></div>
+              <div id="graph-viewport">
+                <div id="graph-scroll">
+                  <div id="scrollShadow"></div>
+                  <div id="content">
+                    <div id="commitGraph"></div>
+                    <div id="commitBadges" aria-label="Commit descriptions"></div>
+                    <div id="commitTable"></div>
+                  </div>
+                  <div id="footer"></div>
                 </div>
-                <div id="footer"></div>
+                <div id="graph-scrollbar" aria-hidden="true">
+                  <canvas id="graph-scrollbar-ticks"></canvas>
+                  <div id="graph-scrollbar-thumb"></div>
+                  <div id="graph-scrollbar-tooltip"></div>
+                </div>
               </div>
             </div>
           </div>
