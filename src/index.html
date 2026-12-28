@@ -190,7 +190,8 @@
       </div>
     </div>
 
-    <!-- Bootstrap shim must run first; then vendored webview code in package-web.js order -->
+    <!-- Tauri bridge (no-op in Electron) & bootstrap shim must run first -->
+    <script src="../dist/webview/tauri-bridge.js"></script>
     <script src="../dist/webview/bootstrap.js"></script>
     <script src="../dist/webview/utils.js"></script>
     <script src="../dist/webview/contextMenu.js"></script>

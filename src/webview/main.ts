@@ -127,6 +127,7 @@ class GitGraphView {
 		this.observeWindowSizeChanges();
 		this.observeWebviewStyleChanges();
 		this.observeViewScroll();
+		this.observeSmoothWheelScroll();
 		this.observeKeyboardEvents();
 		this.observeUrls();
 		this.observeTableEvents();
@@ -852,12 +853,12 @@ class GitGraphView {
 		const rootFontSize = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
 		const characterWidth = badgeFontSize * 0.56;
 		const workspaceWidth = Math.max(240, this.graph.getWorkspaceWidth());
-		const minBadgeWidth = Math.min(104, Math.max(64, Math.floor(workspaceWidth * 0.18)));
-		const maxBadgeWidth = Math.min(460, Math.max(240, Math.round(workspaceWidth * 0.46)));
+		const minBadgeWidth = Math.min(107, Math.max(67, Math.floor(workspaceWidth * 0.18) + 3));
+		const maxBadgeWidth = Math.min(463, Math.max(243, Math.round(workspaceWidth * 0.46) + 3));
 		const nodes = this.graph.getCommitNodeLayouts(this.commits, (commit) => {
 			const refCount = commit.heads.length + commit.remotes.length + commit.tags.length + (commit.stash !== null ? 1 : 0);
 			if (refCount === 0) {
-				return Math.max(64, Math.min(320, Math.round(commit.message.length * characterWidth + rootFontSize * 1.5)));
+				return Math.max(67, Math.min(323, Math.round(commit.message.length * characterWidth + rootFontSize * 1.5) + 3));
 			}
 			let refChars = 0;
 			for (let r = 0; r < commit.heads.length; r++) refChars += commit.heads[r].length;
@@ -867,7 +868,7 @@ class GitGraphView {
 
 			const refWidth = Math.min(230, refChars * characterWidth + refCount * rootFontSize * 1.5);
 			const subjectTarget = Math.min(215, Math.max(105, commit.message.length * characterWidth));
-			return Math.max(minBadgeWidth, Math.min(maxBadgeWidth, Math.round(refWidth + subjectTarget + rootFontSize * 1.5)));
+			return Math.max(minBadgeWidth, Math.min(maxBadgeWidth, Math.round(refWidth + subjectTarget + rootFontSize * 1.5) + 3));
 		}, badgeHeight);
 		const placedBadges = computeBadgeLayout({
 			workspaceWidth,
@@ -1918,30 +1919,122 @@ class GitGraphView {
 	}
 
 	private observeViewScroll() {
-		let active = this.scrollElem.scrollTop > 0, timeout: NodeJS.Timer | null = null;
+		let active = this.scrollElem.scrollTop > 0;
+		let timeout: NodeJS.Timer | null = null;
+		let rafScheduled = false;
+		let lastScrollTop = this.scrollElem.scrollTop;
 		this.scrollShadowElem.className = active ? CLASS_ACTIVE : '';
 		this.scrollElem.addEventListener('scroll', () => {
-			const scrollTop = this.scrollElem.scrollTop;
-			if (active !== scrollTop > 0) {
-				active = scrollTop > 0;
-				this.scrollShadowElem.className = active ? CLASS_ACTIVE : '';
+			if (!rafScheduled) {
+				rafScheduled = true;
+				window.requestAnimationFrame(() => {
+					rafScheduled = false;
+					const scrollTop = this.scrollElem.scrollTop;
+					const scrollingDown = scrollTop > lastScrollTop;
+					lastScrollTop = scrollTop;
+
+					if (active !== scrollTop > 0) {
+						active = scrollTop > 0;
+						this.scrollShadowElem.className = active ? CLASS_ACTIVE : '';
+					}
+
+					if (scrollingDown && this.config.loadMoreCommitsAutomatically && this.moreCommitsAvailable && !this.currentRepoRefreshState.inProgress) {
+						const viewHeight = this.scrollElem.clientHeight, contentHeight = this.scrollElem.scrollHeight;
+						if (scrollTop > 0 && viewHeight > 0 && contentHeight > 0 && (scrollTop + viewHeight) >= contentHeight - 25) {
+							this.loadMoreCommits();
+						}
+					}
+
+					if (timeout !== null) clearTimeout(timeout);
+					timeout = setTimeout(() => {
+						if (this.scrollTop !== scrollTop) {
+							this.scrollTop = scrollTop;
+							this.saveState();
+						}
+						timeout = null;
+					}, 600);
+				});
+			}
+		}, { passive: true });
+	}
+
+	private observeSmoothWheelScroll() {
+		const scrollElem = this.scrollElem;
+		const prefersReducedMotion = typeof window.matchMedia === 'function'
+			? window.matchMedia('(prefers-reduced-motion: reduce)')
+			: null;
+
+		const FOLLOW_RATE = 24;
+		const SNAP_EPSILON = 0.35;
+
+		let currentY = scrollElem.scrollTop;
+		let targetY = currentY;
+		let lastDir = 0; // 1 = down, -1 = up, 0 = idle
+		let lastTime = 0;
+		let rafId: number | null = null;
+
+		const step = (now: number) => {
+			const dt = lastTime === 0
+				? 1 / 60
+				: Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+			lastTime = now;
+
+			const maxScroll = Math.max(0, scrollElem.scrollHeight - scrollElem.clientHeight);
+			if (targetY < 0) targetY = 0;
+			else if (targetY > maxScroll) targetY = maxScroll;
+
+			const diff = targetY - currentY;
+			if (Math.abs(diff) <= SNAP_EPSILON) {
+				currentY = targetY;
+				scrollElem.scrollTop = currentY;
+				lastDir = 0;
+				lastTime = 0;
+				rafId = null;
+				return;
 			}
 
-			if (this.config.loadMoreCommitsAutomatically && this.moreCommitsAvailable && !this.currentRepoRefreshState.inProgress) {
-				const viewHeight = this.scrollElem.clientHeight, contentHeight = this.scrollElem.scrollHeight;
-				if (scrollTop > 0 && viewHeight > 0 && contentHeight > 0 && (scrollTop + viewHeight) >= contentHeight - 25) {
-					// If the user has scrolled such that the bottom of the visible view is within 25px of the end of the content, load more commits.
-					this.loadMoreCommits();
-				}
+			currentY += diff * (1 - Math.exp(-FOLLOW_RATE * dt));
+			scrollElem.scrollTop = currentY;
+			rafId = window.requestAnimationFrame(step);
+		};
+
+		scrollElem.addEventListener('wheel', (e) => {
+			if (prefersReducedMotion?.matches) return;
+			if (e.ctrlKey || e.metaKey) return;
+			if (Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.deltaY === 0) return;
+			if (e.target instanceof Element && e.target.closest('#cdv, .dialog, .contextMenu, .dropdownMenu')) return;
+
+			e.preventDefault();
+
+			const dy = e.deltaMode === WheelEvent.DOM_DELTA_LINE
+				? e.deltaY * 18
+				: e.deltaMode === WheelEvent.DOM_DELTA_PAGE
+					? e.deltaY * scrollElem.clientHeight
+					: e.deltaY;
+
+			const maxScroll = Math.max(0, scrollElem.scrollHeight - scrollElem.clientHeight);
+			const dir = dy > 0 ? 1 : -1;
+
+			// Sync if external scroll (keyboard, scrollbar, commit jump) moved scrollTop while idle.
+			if (rafId === null) {
+				currentY = scrollElem.scrollTop;
+				targetY = currentY;
 			}
 
-			if (timeout !== null) clearTimeout(timeout);
-			timeout = setTimeout(() => {
-				this.scrollTop = scrollTop;
-				this.saveState();
-				timeout = null;
-			}, 250);
-		});
+			// Instant direction reversal: drop any residual momentum in the old direction.
+			if (lastDir !== 0 && dir !== lastDir) {
+				currentY = scrollElem.scrollTop;
+				targetY = currentY;
+			}
+			lastDir = dir;
+
+			targetY = Math.max(0, Math.min(maxScroll, targetY + dy));
+
+			if (rafId === null && Math.abs(targetY - currentY) > SNAP_EPSILON) {
+				lastTime = 0;
+				rafId = window.requestAnimationFrame(step);
+			}
+		}, { passive: false });
 	}
 
 	private observeKeyboardEvents() {
@@ -2473,7 +2566,7 @@ class GitGraphView {
 		}
 	}
 
-	private positionBadgeDetailsPopover() {
+	private positionBadgeDetailsPopover(allowScroll: boolean = true) {
 		const popover = this.badgeDetailsElem, anchorElem = this.badgeDetailsAnchorElem, contentElem = this.badgeDetailsContentElem;
 		if (popover === null || anchorElem === null || contentElem === null || !popover.isConnected || !anchorElem.isConnected) return;
 
@@ -2508,14 +2601,14 @@ class GitGraphView {
 		if (neededDown > 0) {
 			const scrollDelta = Math.min(neededDown, availableDown, maxDownWithoutHidingBadge);
 			if (neededDown <= scrollDelta + 1) {
-				if (scrollDelta > 1 && typeof this.scrollElem.scrollBy === 'function') {
+				if (allowScroll && scrollDelta > 1 && typeof this.scrollElem.scrollBy === 'function') {
 					const reduceMotion = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 					this.scrollElem.scrollBy({ top: scrollDelta, behavior: reduceMotion ? 'auto' : 'smooth' });
 				}
 			} else {
 				shouldOpenAbove = true;
 			}
-		} else if (anchorRect.top < viewRect.top + scrollMargin && typeof this.scrollElem.scrollBy === 'function') {
+		} else if (allowScroll && anchorRect.top < viewRect.top + scrollMargin && typeof this.scrollElem.scrollBy === 'function') {
 			const scrollDelta = anchorRect.top - (viewRect.top + scrollMargin);
 			if (Math.abs(scrollDelta) > 1) {
 				const reduceMotion = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -2530,7 +2623,7 @@ class GitGraphView {
 			const availableUp = Math.max(0, this.scrollElem.scrollTop);
 			const maxUpWithoutHidingBadge = Math.max(0, (viewRect.bottom - scrollMargin) - anchorRect.bottom);
 			const scrollDelta = -Math.min(neededUp, availableUp, maxUpWithoutHidingBadge);
-			if (Math.abs(scrollDelta) > 1 && typeof this.scrollElem.scrollBy === 'function') {
+			if (allowScroll && Math.abs(scrollDelta) > 1 && typeof this.scrollElem.scrollBy === 'function') {
 				const reduceMotion = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 				this.scrollElem.scrollBy({ top: scrollDelta, behavior: reduceMotion ? 'auto' : 'smooth' });
 			}
@@ -2544,7 +2637,7 @@ class GitGraphView {
 			const badge = <HTMLElement>badges[i];
 			if (parseInt(badge.dataset.id!) === this.badgeDetailsCommitIndex) {
 				this.badgeDetailsAnchorElem = badge;
-				this.positionBadgeDetailsPopover();
+				this.positionBadgeDetailsPopover(false);
 				return;
 			}
 		}
@@ -2600,7 +2693,9 @@ class GitGraphView {
 		if (this.badgeDetailsContentElem !== null) {
 			this.badgeDetailsContentElem.style.paddingBottom = this.badgeDetailsPreviousPaddingBottom;
 			const maxScrollTop = Math.max(0, this.scrollElem.scrollHeight - this.scrollElem.clientHeight);
-			this.scrollElem.scrollTop = Math.min(scrollTop, maxScrollTop);
+			if (scrollTop > maxScrollTop) {
+				this.scrollElem.scrollTop = maxScrollTop;
+			}
 		}
 		this.badgeDetailsAnchorElem = null;
 		this.badgeDetailsCommitIndex = null;
@@ -2615,7 +2710,7 @@ class GitGraphView {
 			const keepSelected = this.expandedCommit !== null && this.expandedCommit.index === bId;
 			alterClass(b, 'is-selected', keepSelected);
 			if (restoreFocus && bId === prevId) {
-				b.focus();
+				b.focus({ preventScroll: true });
 			}
 		}
 	}
