@@ -68,6 +68,8 @@ class GitGraphView {
 	private badgeDetailsContentElem: HTMLElement | null = null;
 	private badgeDetailsPreviousPaddingBottom = '';
 	private selectedBadgeId: number = -1;
+	private highlightedCommitHashes: Set<string> = new Set();
+	private highlightClearTimer: number | null = null;
 	private commitRailColours: string[] = [];
 	private updateCustomScrollbarTicks: (() => void) | null = null;
 	private syncCustomScrollbarThumb: (() => void) | null = null;
@@ -1057,6 +1059,7 @@ class GitGraphView {
 
 			const sideStr = b.side === -1 ? 'left' : 'right';
 			const isSelected = this.selectedBadgeId === b.index || (this.expandedCommit !== null && this.expandedCommit.index === b.index);
+			const isHighlighted = this.highlightedCommitHashes.has(commit.hash);
 			const messageHtml = '<span class="commitBadgeSubject">' + textFormatter.format(commit.message) + '</span>';
 			const innerHtml = sideStr === 'left'
 				? (this.config.referenceLabels.tagLabelsOnRight ? messageHtml + refTags : refTags + messageHtml) + refBranches + commitHeadBadge
@@ -1070,6 +1073,7 @@ class GitGraphView {
 				(commit.hash === currentHash ? ' current' : '') +
 				(mutedCommits[b.index] ? ' mute' : '') +
 				(isSelected ? ' is-selected' : '') +
+				(isHighlighted ? ' is-highlighted' : '') +
 				'" data-id="' + b.index + '" data-side="' + sideStr + '" style="' + posStyle + 'top:' + b.y.toFixed(1) + 'px;width:fit-content;max-width:' + b.width.toFixed(1) + 'px;height:' + b.height + 'px;--badge-branch-colour:' + b.colour + ';" aria-label="' + escapeHtml(commit.message) + '">' +
 				innerHtml +
 				'</button>';
@@ -1963,19 +1967,57 @@ class GitGraphView {
 	 * @param alwaysCenterCommit TRUE => Always scroll the view to be centered on the commit. FALSE => Don't scroll the view if the commit is already within the visible portion of commits.
 	 * @param flash Should the commit flash after it has been scrolled to.
 	 */
-	public highlightCommit(hash: string) {
-		const id = this.getCommitId(hash);
-		if (id === null || id < 0) return;
-		this.scrollToCommit(hash, true, true);
+	public clearHighlightedCommits() {
+		if (this.highlightClearTimer !== null) {
+			window.clearTimeout(this.highlightClearTimer);
+			this.highlightClearTimer = null;
+		}
+		this.highlightedCommitHashes.clear();
 		const prev = this.badgesElem.querySelectorAll('.commitBadge.is-highlighted');
 		for (let i = 0; i < prev.length; i++) {
 			prev[i].classList.remove('is-highlighted');
 		}
+	}
+
+	public highlightCommits(hashes: ReadonlyArray<string>, scrollToFirst: boolean = false, durationMs?: number) {
+		this.clearHighlightedCommits();
+		let firstVisibleHash: string | null = null;
+		for (let i = 0; i < hashes.length; i++) {
+			const hash = hashes[i];
+			const id = this.getCommitId(hash);
+			if (id === null || id < 0) continue;
+			this.highlightedCommitHashes.add(hash);
+			if (firstVisibleHash === null) {
+				firstVisibleHash = hash;
+			}
+			const badge = <HTMLElement | null>this.badgesElem.querySelector('.commitBadge[data-id="' + id + '"]');
+			if (badge) {
+				badge.classList.add('is-highlighted');
+			}
+		}
+		if (scrollToFirst && firstVisibleHash !== null) {
+			this.scrollToCommit(firstVisibleHash, false, false);
+		}
+		if (typeof durationMs === 'number' && durationMs > 0 && this.highlightedCommitHashes.size > 0) {
+			this.highlightClearTimer = window.setTimeout(() => {
+				this.clearHighlightedCommits();
+			}, durationMs);
+		}
+	}
+
+	public highlightCommit(hash: string) {
+		const id = this.getCommitId(hash);
+		if (id === null || id < 0) return;
+		this.clearHighlightedCommits();
+		this.scrollToCommit(hash, true, true);
+		this.highlightedCommitHashes.add(hash);
 		const badge = <HTMLElement | null>this.badgesElem.querySelector('.commitBadge[data-id="' + id + '"]');
 		if (badge) {
 			badge.classList.add('is-highlighted');
-			window.setTimeout(() => badge.classList.remove('is-highlighted'), 2200);
 		}
+		this.highlightClearTimer = window.setTimeout(() => {
+			this.clearHighlightedCommits();
+		}, 2200);
 	}
 
 	public scrollToCommit(hash: string, alwaysCenterCommit: boolean, flash: boolean = false) {
@@ -3199,7 +3241,7 @@ class GitGraphView {
 		const expandedCommit = this.expandedCommit;
 		if (expandedCommit === null || expandedCommit.commitElem === null) return;
 
-		let elem = document.getElementById('cdv'), html = '<div id="cdvContent">', isDocked = this.isCdvDocked();
+		let elem = document.getElementById('cdv'), isDocked = this.isCdvDocked();
 		const commitOrder = this.getCommitOrder(expandedCommit.commitHash, expandedCommit.compareWithHash === null ? expandedCommit.commitHash : expandedCommit.compareWithHash);
 
 		if (elem === null) {
@@ -3208,8 +3250,21 @@ class GitGraphView {
 			elem.className = isDocked ? 'docked' : 'inline';
 			this.setCdvHeight(elem, isDocked);
 			if (isDocked) {
+				elem.setAttribute('role', 'dialog');
+				elem.setAttribute('aria-modal', 'true');
+				elem.setAttribute('aria-label', 'Commit Details');
 				const ggRoot = document.getElementById('gg-root');
 				(ggRoot !== null ? ggRoot : document.body).appendChild(elem);
+				let backdropMouseDown = false;
+				elem.addEventListener('mousedown', (e) => {
+					backdropMouseDown = e.target === elem;
+				});
+				elem.addEventListener('click', (e) => {
+					if (backdropMouseDown && e.target === elem) {
+						this.closeCommitDetails(true);
+					}
+					backdropMouseDown = false;
+				});
 			} else {
 				insertAfter(elem, expandedCommit.commitElem);
 			}
@@ -3220,6 +3275,47 @@ class GitGraphView {
 			? '#808080'
 			: this.config.graph.colours[cdvColourIdx % this.config.graph.colours.length];
 		elem.style.setProperty('--cdv-branch-colour', cdvBranchColour);
+
+		const commitRecord = expandedCommit.index >= 0 && expandedCommit.index < this.commits.length ? this.commits[expandedCommit.index] : null;
+		const headerFormatter = new TextFormatter(this.commits, this.gitRepos[this.currentRepo].issueLinkingConfig, {
+			emoji: true,
+			issueLinking: true,
+			markdown: this.config.markdown
+		});
+		const bannerEyebrow = expandedCommit.compareWithHash !== null
+			? 'Commit Comparison'
+			: expandedCommit.commitHash === UNCOMMITTED
+				? 'Working Tree'
+				: 'Commit Details';
+		const bannerTitle = expandedCommit.compareWithHash !== null
+			? escapeHtml(commitOrder.from.substring(0, 7)) + ' \u2192 ' + escapeHtml(commitOrder.to !== UNCOMMITTED ? commitOrder.to.substring(0, 7) : 'Uncommitted')
+			: expandedCommit.commitHash === UNCOMMITTED
+				? 'Uncommitted Changes'
+				: commitRecord !== null && commitRecord.message !== ''
+					? headerFormatter.format(commitRecord.message)
+					: escapeHtml(expandedCommit.commitHash.substring(0, 7));
+		const filesCount = !expandedCommit.loading && expandedCommit.fileChanges !== null ? expandedCommit.fileChanges.length : null;
+		const filesPillHtml = filesCount !== null
+			? '<span class="cdv-banner-files-pill">' + filesCount + (filesCount === 1 ? ' file' : ' files') + '</span>'
+			: '';
+
+		let html = isDocked
+			? '<div id="cdvModal" class="cdv-modal">' +
+				'<header class="cdv-banner-header">' +
+					'<div class="cdv-banner-title-group">' +
+						'<span class="cdv-banner-dot" style="background-color:' + cdvBranchColour + ';"></span>' +
+						'<div class="cdv-banner-heading-wrap">' +
+							'<span class="cdv-banner-eyebrow">' + bannerEyebrow + '</span>' +
+							'<h2 class="cdv-banner-title">' + bannerTitle + '</h2>' +
+						'</div>' +
+					'</div>' +
+					'<div class="cdv-banner-actions">' +
+						filesPillHtml +
+						'<button type="button" id="cdvClose" class="cdvControlBtn cdv-close-btn" title="Close (Esc)" aria-label="Close commit details">' + SVG_ICONS.close + '</button>' +
+					'</div>' +
+				'</header>' +
+				'<div id="cdvContent">'
+			: '<div id="cdvContent">';
 
 		if (expandedCommit.loading) {
 			html += '<div id="cdvLoading" class="gg-loading-frame gg-loading-frame--compact">' + SVG_ICONS.loading + '<span>Loading ' + (expandedCommit.compareWithHash === null ? expandedCommit.commitHash !== UNCOMMITTED ? 'Commit Details' : 'Uncommitted Changes' : 'Commit Comparison') + '...</span></div>';
@@ -3288,8 +3384,9 @@ class GitGraphView {
 			}
 			html += '</div><div id="cdvFiles">' + generateFileViewHtml(expandedCommit.fileTree!, expandedCommit.fileChanges!, expandedCommit.lastViewedFile, expandedCommit.contextMenuOpen.fileView, this.getFileViewType(), commitOrder.to === UNCOMMITTED) + '</div><div id="cdvDivider"></div>';
 		}
-		html += '</div><div id="cdvControls"><div id="cdvClose" class="cdvControlBtn" title="Close">' + SVG_ICONS.close + '</div>' +
-			'</div>';
+		html += isDocked
+			? '</div></div>'
+			: '</div><div id="cdvControls"><div id="cdvClose" class="cdvControlBtn" title="Close">' + SVG_ICONS.close + '</div></div>';
 
 		elem.innerHTML = isDocked ? html : '<td><div class="cdvHeightResize"></div>' + html + '</td>';
 		if (!expandedCommit.loading) this.setCdvDivider();
@@ -3362,6 +3459,11 @@ class GitGraphView {
 	}
 
 	private setCdvHeight(elem: HTMLElement, isDocked: boolean) {
+		if (isDocked) {
+			elem.style.height = '';
+			this.scrollElem.style.marginBottom = '0px';
+			return;
+		}
 		let height = this.gitRepos[this.currentRepo].cdvHeight, windowHeight = window.innerHeight;
 		if (height > windowHeight - 40) {
 			height = Math.max(windowHeight - 40, 100);
@@ -3373,7 +3475,6 @@ class GitGraphView {
 
 		let heightPx = height + 'px';
 		elem.style.height = heightPx;
-		if (isDocked) this.scrollElem.style.marginBottom = heightPx;
 	}
 
 	private setCdvDivider() {

@@ -165,6 +165,9 @@ class StatsWidget {
 		this.panelElem.hidden = true;
 		this.btnElem.classList.remove('is-active');
 		this.btnElem.setAttribute('aria-expanded', 'false');
+		if (typeof this.view.clearHighlightedCommits === 'function') {
+			this.view.clearHighlightedCommits();
+		}
 	}
 
 	public refresh() {
@@ -256,8 +259,22 @@ class StatsWidget {
 		for (let i = 0; i < tabButtons.length; i++) {
 			tabButtons[i].addEventListener('click', () => {
 				const tab = <CommitStatsTab>tabButtons[i].dataset.tab;
-				if (tab && tab !== this.activeTab) {
+				if (!tab) return;
+				if (tab === 'pushed' || tab === 'unpushed') {
 					this.activeTab = tab;
+					const targetCommits = tab === 'pushed' ? stats.pushedCommits : stats.unpushedCommits;
+					const hashes = targetCommits.map((c) => c.hash);
+					this.close();
+					if (hashes.length > 0 && typeof this.view.highlightCommits === 'function') {
+						this.view.highlightCommits(hashes, true, 5000);
+					}
+					return;
+				}
+				if (tab !== this.activeTab) {
+					this.activeTab = tab;
+					if (typeof this.view.clearHighlightedCommits === 'function') {
+						this.view.clearHighlightedCommits();
+					}
 					this.render();
 				}
 			});
