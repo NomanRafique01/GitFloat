@@ -1,0 +1,100 @@
+/**
+ * GitFloat Tauri v2 Bridge — maps `window.gitfloat` to Tauri IPC (`__TAURI__`)
+ * when running inside Tauri, leaving Electron's preload untouched.
+ */
+(function () {
+	'use strict';
+
+	if (typeof window.gitfloat !== 'undefined') return;
+	var tauri = window.__TAURI__;
+	if (!tauri || !tauri.core || typeof tauri.core.invoke !== 'function') return;
+
+	var invoke = tauri.core.invoke;
+	var listen = tauri.event && typeof tauri.event.listen === 'function'
+		? tauri.event.listen
+		: function () { return Promise.resolve(function () {}); };
+
+	var allowedEvents = { 'session:state': true };
+
+	function subscribe(eventName, callback, transform) {
+		if (typeof callback !== 'function') return function () {};
+		var unlistenFn = null;
+		var disposed = false;
+
+		listen(eventName, function (event) {
+			if (disposed) return;
+			callback(transform ? transform(event.payload) : event.payload);
+		}).then(function (unlisten) {
+			if (disposed) {
+				unlisten();
+			} else {
+				unlistenFn = unlisten;
+			}
+		}).catch(function () {});
+
+		return function () {
+			disposed = true;
+			if (unlistenFn) {
+				unlistenFn();
+				unlistenFn = null;
+			}
+		};
+	}
+
+	window.gitfloat = {
+		getState: function () { return invoke('app_get_state'); },
+		getGitStatus: function () { return invoke('app_get_git_status'); },
+		chooseProject: function () { return invoke('project_choose'); },
+		openLastProject: function () { return invoke('project_open_last'); },
+		refreshProject: function () { return invoke('project_refresh'); },
+		getCommits: function (options) { return invoke('git_get_commits', { options: options }); },
+		loadMoreCommits: function () { return invoke('git_load_more'); },
+		setFilters: function (filters) { return invoke('git_set_filters', { filters: filters }); },
+		getCommitDetails: function (commitHash) { return invoke('git_get_commit_details', { commitHash: commitHash }); },
+		getFileDiff: function (commitHash, filePath, oldPath) {
+			return invoke('git_get_file_diff', { commitHash: commitHash, filePath: filePath, oldPath: oldPath });
+		},
+		fetchRemotes: function (prune) { return invoke('git_fetch', { prune: prune !== false }); },
+		checkoutTarget: function (target) { return invoke('git_checkout', { target: target }); },
+		createBranch: function (name, startPoint, checkout) {
+			return invoke('git_create_branch', { name: name, startPoint: startPoint, checkout: Boolean(checkout) });
+		},
+		deleteBranch: function (name, force) {
+			return invoke('git_delete_branch', { name: name, force: Boolean(force) });
+		},
+		cherryPickCommit: function (commitHash) { return invoke('git_cherry_pick', { commitHash: commitHash }); },
+		revertCommit: function (commitHash) { return invoke('git_revert', { commitHash: commitHash }); },
+		resetToCommit: function (commitHash, mode) {
+			return invoke('git_reset', { commitHash: commitHash, mode: mode || 'mixed' });
+		},
+		openProjectFolder: function (projectPath) { return invoke('shell_open_path', { projectPath: projectPath }); },
+		openExternalUrl: function (url) { return invoke('shell_open_external', { url: url }); },
+		openTerminal: function () { return invoke('shell_open_terminal'); },
+		copyText: function (text) { return invoke('clipboard_write', { text: text }); },
+		minimize: function () { return invoke('window_minimize'); },
+		toggleMaximize: function () { return invoke('window_toggle_maximize'); },
+		close: function () { return invoke('window_close'); },
+		onMaximizedChanged: function (callback) {
+			return subscribe('window:maximized-changed', callback, Boolean);
+		},
+		setWindowTheme: function (theme) { invoke('window_set_theme', { theme: theme }).catch(function () {}); },
+		toggleOverlay: function (enabled) { return invoke('window_toggle_overlay', { enabled: Boolean(enabled) }); },
+		setOverlayClickThrough: function (ignore) {
+			invoke('overlay_set_ignore_mouse', { ignore: Boolean(ignore) }).catch(function () {});
+		},
+		setOverlayWheelCapture: function (enabled) {
+			invoke('overlay_set_wheel_capture', { enabled: Boolean(enabled) }).catch(function () {});
+		},
+		onOverlayWheel: function (callback) { return subscribe('overlay:wheel', callback); },
+		getGGState: function () { return window.__GITFLOAT_INITIAL_GG_STATE__ || {}; },
+		sendGGRequest: function (msg) { return invoke('gg_request', { msg: msg }); },
+		setWebviewState: function (state) {
+			return invoke('gg_request', { msg: { command: '__setState', state: state } });
+		},
+		onGGResponse: function (callback) { return subscribe('gg:response', callback); },
+		on: function (eventName, callback) {
+			if (!allowedEvents[eventName]) return function () {};
+			return subscribe(eventName, callback);
+		}
+	};
+})();
