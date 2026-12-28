@@ -5,9 +5,9 @@
   "description": "A focused desktop commit history workspace.",
   "main": "electron/main.cjs",
   "scripts": {
-    "prestart": "npm run build:webview",
-    "start": "electron .",
-    "start:tauri": "npm run build:tauri-frontend && cd src-tauri && cargo run",
+    "start": "npm run start:tauri",
+    "start:electron": "npm run build:webview && electron .",
+    "start:tauri": "node tools/dev-tauri.cjs",
     "sync:shim": "node tools/sync-shim.cjs",
     "postinstall": "npm run sync:shim",
     "build:backend": "npm run sync:shim && tsc -p tsconfig.backend.json",
