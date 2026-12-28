@@ -52,7 +52,6 @@ class GitGraphView {
 	private readonly branchDropdown: Dropdown;
 
 	private readonly scrollElem: HTMLElement;
-	private readonly contentElem: HTMLElement | null;
 	private readonly controlsElem: HTMLElement;
 	private readonly badgesElem: HTMLElement;
 	private readonly tableElem: HTMLElement;
@@ -84,7 +83,6 @@ class GitGraphView {
 		};
 
 		this.controlsElem = document.getElementById('controls')!;
-		this.contentElem = document.getElementById('content');
 		this.badgesElem = document.getElementById('commitBadges')!;
 		this.tableElem = document.getElementById('commitTable')!;
 		this.footerElem = document.getElementById('footer')!;
@@ -129,7 +127,7 @@ class GitGraphView {
 		this.observeWindowSizeChanges();
 		this.observeWebviewStyleChanges();
 		this.observeViewScroll();
-		this.observeOverscrollStretch();
+		this.observeSmoothWheelScroll();
 		this.observeKeyboardEvents();
 		this.observeUrls();
 		this.observeTableEvents();
@@ -1921,166 +1919,122 @@ class GitGraphView {
 	}
 
 	private observeViewScroll() {
-		let active = this.scrollElem.scrollTop > 0, timeout: NodeJS.Timer | null = null;
+		let active = this.scrollElem.scrollTop > 0;
+		let timeout: NodeJS.Timer | null = null;
+		let rafScheduled = false;
+		let lastScrollTop = this.scrollElem.scrollTop;
 		this.scrollShadowElem.className = active ? CLASS_ACTIVE : '';
 		this.scrollElem.addEventListener('scroll', () => {
-			const scrollTop = this.scrollElem.scrollTop;
-			if (active !== scrollTop > 0) {
-				active = scrollTop > 0;
-				this.scrollShadowElem.className = active ? CLASS_ACTIVE : '';
-			}
+			if (!rafScheduled) {
+				rafScheduled = true;
+				window.requestAnimationFrame(() => {
+					rafScheduled = false;
+					const scrollTop = this.scrollElem.scrollTop;
+					const scrollingDown = scrollTop > lastScrollTop;
+					lastScrollTop = scrollTop;
 
-			if (this.config.loadMoreCommitsAutomatically && this.moreCommitsAvailable && !this.currentRepoRefreshState.inProgress) {
-				const viewHeight = this.scrollElem.clientHeight, contentHeight = this.scrollElem.scrollHeight;
-				if (scrollTop > 0 && viewHeight > 0 && contentHeight > 0 && (scrollTop + viewHeight) >= contentHeight - 25) {
-					// If the user has scrolled such that the bottom of the visible view is within 25px of the end of the content, load more commits.
-					this.loadMoreCommits();
-				}
-			}
+					if (active !== scrollTop > 0) {
+						active = scrollTop > 0;
+						this.scrollShadowElem.className = active ? CLASS_ACTIVE : '';
+					}
 
-			if (timeout !== null) clearTimeout(timeout);
-			timeout = setTimeout(() => {
-				this.scrollTop = scrollTop;
-				this.saveState();
-				timeout = null;
-			}, 250);
-		});
+					if (scrollingDown && this.config.loadMoreCommitsAutomatically && this.moreCommitsAvailable && !this.currentRepoRefreshState.inProgress) {
+						const viewHeight = this.scrollElem.clientHeight, contentHeight = this.scrollElem.scrollHeight;
+						if (scrollTop > 0 && viewHeight > 0 && contentHeight > 0 && (scrollTop + viewHeight) >= contentHeight - 25) {
+							this.loadMoreCommits();
+						}
+					}
+
+					if (timeout !== null) clearTimeout(timeout);
+					timeout = setTimeout(() => {
+						if (this.scrollTop !== scrollTop) {
+							this.scrollTop = scrollTop;
+							this.saveState();
+						}
+						timeout = null;
+					}, 600);
+				});
+			}
+		}, { passive: true });
 	}
 
-	private observeOverscrollStretch() {
-		const contentElem = this.contentElem;
-		if (!contentElem) return;
-
-		const MAX_TRANSLATE_PX = 20;
-		const MAX_SCALE_DELTA = 0.035;
-		const STIFFNESS = 220;
-		const RESET_DELAY_MS = 110;
-		const SETTLE_FALLBACK_MS = 380;
-
+	private observeSmoothWheelScroll() {
+		const scrollElem = this.scrollElem;
 		const prefersReducedMotion = typeof window.matchMedia === 'function'
 			? window.matchMedia('(prefers-reduced-motion: reduce)')
 			: null;
 
-		let rawPull = 0; // > 0 when pulled past top edge, < 0 when pulled past bottom edge
-		let resetTimer: number | null = null;
-		let clearTimer: number | null = null;
+		const FOLLOW_RATE = 24;
+		const SNAP_EPSILON = 0.35;
+
+		let currentY = scrollElem.scrollTop;
+		let targetY = currentY;
+		let lastDir = 0; // 1 = down, -1 = up, 0 = idle
+		let lastTime = 0;
 		let rafId: number | null = null;
 
-		const clearTimers = () => {
-			if (resetTimer !== null) {
-				window.clearTimeout(resetTimer);
-				resetTimer = null;
-			}
-			if (clearTimer !== null) {
-				window.clearTimeout(clearTimer);
-				clearTimer = null;
-			}
-		};
+		const step = (now: number) => {
+			const dt = lastTime === 0
+				? 1 / 60
+				: Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+			lastTime = now;
 
-		const cleanupStyles = () => {
-			contentElem.classList.remove('overscroll-stretching', 'overscroll-settling');
-			contentElem.style.transform = '';
-			contentElem.style.transformOrigin = '';
-			if (clearTimer !== null) {
-				window.clearTimeout(clearTimer);
-				clearTimer = null;
-			}
-		};
+			const maxScroll = Math.max(0, scrollElem.scrollHeight - scrollElem.clientHeight);
+			if (targetY < 0) targetY = 0;
+			else if (targetY > maxScroll) targetY = maxScroll;
 
-		const settle = () => {
-			if (resetTimer !== null) {
-				window.clearTimeout(resetTimer);
-				resetTimer = null;
-			}
-			if (rafId !== null) {
-				window.cancelAnimationFrame(rafId);
+			const diff = targetY - currentY;
+			if (Math.abs(diff) <= SNAP_EPSILON) {
+				currentY = targetY;
+				scrollElem.scrollTop = currentY;
+				lastDir = 0;
+				lastTime = 0;
 				rafId = null;
-			}
-			rawPull = 0;
-			if (!contentElem.style.transform) {
-				cleanupStyles();
 				return;
 			}
-			contentElem.classList.remove('overscroll-stretching');
-			contentElem.classList.add('overscroll-settling');
-			contentElem.style.transform = 'translate3d(0, 0, 0) scaleY(1)';
 
-			if (clearTimer !== null) window.clearTimeout(clearTimer);
-			clearTimer = window.setTimeout(cleanupStyles, SETTLE_FALLBACK_MS);
+			currentY += diff * (1 - Math.exp(-FOLLOW_RATE * dt));
+			scrollElem.scrollTop = currentY;
+			rafId = window.requestAnimationFrame(step);
 		};
 
-		const applyStretch = () => {
-			rafId = null;
-			if (rawPull === 0) {
-				settle();
-				return;
-			}
-			const dir = rawPull > 0 ? 1 : -1;
-			const progress = Math.tanh(Math.abs(rawPull) / STIFFNESS);
-			const translateY = dir * MAX_TRANSLATE_PX * progress;
-			const scaleY = 1 + MAX_SCALE_DELTA * progress;
-
-			contentElem.classList.remove('overscroll-settling');
-			contentElem.classList.add('overscroll-stretching');
-			contentElem.style.transformOrigin = dir > 0 ? 'center top' : 'center bottom';
-			contentElem.style.transform = `translate3d(0, ${translateY.toFixed(2)}px, 0) scaleY(${scaleY.toFixed(4)})`;
-		};
-
-		const scheduleApply = () => {
-			if (rafId === null) {
-				rafId = window.requestAnimationFrame(applyStretch);
-			}
-		};
-
-		contentElem.addEventListener('transitionend', (e) => {
-			if (e.target === contentElem && e.propertyName === 'transform' && rawPull === 0 && contentElem.classList.contains('overscroll-settling')) {
-				cleanupStyles();
-			}
-		});
-
-		this.scrollElem.addEventListener('wheel', (e) => {
+		scrollElem.addEventListener('wheel', (e) => {
 			if (prefersReducedMotion?.matches) return;
 			if (e.ctrlKey || e.metaKey) return;
 			if (Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.deltaY === 0) return;
+			if (e.target instanceof Element && e.target.closest('#cdv, .dialog, .contextMenu, .dropdownMenu')) return;
+
+			e.preventDefault();
 
 			const dy = e.deltaMode === WheelEvent.DOM_DELTA_LINE
-				? e.deltaY * 16
+				? e.deltaY * 18
 				: e.deltaMode === WheelEvent.DOM_DELTA_PAGE
-					? e.deltaY * this.scrollElem.clientHeight
+					? e.deltaY * scrollElem.clientHeight
 					: e.deltaY;
 
-			const scrollTop = this.scrollElem.scrollTop;
-			const maxScroll = Math.max(0, this.scrollElem.scrollHeight - this.scrollElem.clientHeight);
-			const atTop = scrollTop <= 0.5;
-			const atBottom = scrollTop >= maxScroll - 0.5;
-			const canStretchBottom = !this.moreCommitsAvailable && !this.currentRepoRefreshState.inProgress;
+			const maxScroll = Math.max(0, scrollElem.scrollHeight - scrollElem.clientHeight);
+			const dir = dy > 0 ? 1 : -1;
 
-			// If already stretched and user scrolls back the opposite way, unwind immediately.
-			if (rawPull > 0 && dy > 0) {
-				rawPull = Math.max(0, rawPull - dy);
-				if (rawPull === 0) {
-					settle();
-					return;
-				}
-			} else if (rawPull < 0 && dy < 0) {
-				rawPull = Math.min(0, rawPull - dy);
-				if (rawPull === 0) {
-					settle();
-					return;
-				}
-			} else if (atTop && dy < 0) {
-				rawPull = Math.min(STIFFNESS * 4, rawPull - dy);
-			} else if (atBottom && dy > 0 && canStretchBottom) {
-				rawPull = Math.max(-STIFFNESS * 4, rawPull - dy);
-			} else {
-				if (rawPull !== 0) settle();
-				return;
+			// Sync if external scroll (keyboard, scrollbar, commit jump) moved scrollTop while idle.
+			if (rafId === null) {
+				currentY = scrollElem.scrollTop;
+				targetY = currentY;
 			}
 
-			clearTimers();
-			scheduleApply();
-			resetTimer = window.setTimeout(settle, RESET_DELAY_MS);
-		}, { passive: true });
+			// Instant direction reversal: drop any residual momentum in the old direction.
+			if (lastDir !== 0 && dir !== lastDir) {
+				currentY = scrollElem.scrollTop;
+				targetY = currentY;
+			}
+			lastDir = dir;
+
+			targetY = Math.max(0, Math.min(maxScroll, targetY + dy));
+
+			if (rafId === null && Math.abs(targetY - currentY) > SNAP_EPSILON) {
+				lastTime = 0;
+				rafId = window.requestAnimationFrame(step);
+			}
+		}, { passive: false });
 	}
 
 	private observeKeyboardEvents() {
@@ -2612,7 +2566,7 @@ class GitGraphView {
 		}
 	}
 
-	private positionBadgeDetailsPopover() {
+	private positionBadgeDetailsPopover(allowScroll: boolean = true) {
 		const popover = this.badgeDetailsElem, anchorElem = this.badgeDetailsAnchorElem, contentElem = this.badgeDetailsContentElem;
 		if (popover === null || anchorElem === null || contentElem === null || !popover.isConnected || !anchorElem.isConnected) return;
 
@@ -2647,14 +2601,14 @@ class GitGraphView {
 		if (neededDown > 0) {
 			const scrollDelta = Math.min(neededDown, availableDown, maxDownWithoutHidingBadge);
 			if (neededDown <= scrollDelta + 1) {
-				if (scrollDelta > 1 && typeof this.scrollElem.scrollBy === 'function') {
+				if (allowScroll && scrollDelta > 1 && typeof this.scrollElem.scrollBy === 'function') {
 					const reduceMotion = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 					this.scrollElem.scrollBy({ top: scrollDelta, behavior: reduceMotion ? 'auto' : 'smooth' });
 				}
 			} else {
 				shouldOpenAbove = true;
 			}
-		} else if (anchorRect.top < viewRect.top + scrollMargin && typeof this.scrollElem.scrollBy === 'function') {
+		} else if (allowScroll && anchorRect.top < viewRect.top + scrollMargin && typeof this.scrollElem.scrollBy === 'function') {
 			const scrollDelta = anchorRect.top - (viewRect.top + scrollMargin);
 			if (Math.abs(scrollDelta) > 1) {
 				const reduceMotion = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -2669,7 +2623,7 @@ class GitGraphView {
 			const availableUp = Math.max(0, this.scrollElem.scrollTop);
 			const maxUpWithoutHidingBadge = Math.max(0, (viewRect.bottom - scrollMargin) - anchorRect.bottom);
 			const scrollDelta = -Math.min(neededUp, availableUp, maxUpWithoutHidingBadge);
-			if (Math.abs(scrollDelta) > 1 && typeof this.scrollElem.scrollBy === 'function') {
+			if (allowScroll && Math.abs(scrollDelta) > 1 && typeof this.scrollElem.scrollBy === 'function') {
 				const reduceMotion = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 				this.scrollElem.scrollBy({ top: scrollDelta, behavior: reduceMotion ? 'auto' : 'smooth' });
 			}
@@ -2683,7 +2637,7 @@ class GitGraphView {
 			const badge = <HTMLElement>badges[i];
 			if (parseInt(badge.dataset.id!) === this.badgeDetailsCommitIndex) {
 				this.badgeDetailsAnchorElem = badge;
-				this.positionBadgeDetailsPopover();
+				this.positionBadgeDetailsPopover(false);
 				return;
 			}
 		}
@@ -2739,7 +2693,9 @@ class GitGraphView {
 		if (this.badgeDetailsContentElem !== null) {
 			this.badgeDetailsContentElem.style.paddingBottom = this.badgeDetailsPreviousPaddingBottom;
 			const maxScrollTop = Math.max(0, this.scrollElem.scrollHeight - this.scrollElem.clientHeight);
-			this.scrollElem.scrollTop = Math.min(scrollTop, maxScrollTop);
+			if (scrollTop > maxScrollTop) {
+				this.scrollElem.scrollTop = maxScrollTop;
+			}
 		}
 		this.badgeDetailsAnchorElem = null;
 		this.badgeDetailsCommitIndex = null;
@@ -2754,7 +2710,7 @@ class GitGraphView {
 			const keepSelected = this.expandedCommit !== null && this.expandedCommit.index === bId;
 			alterClass(b, 'is-selected', keepSelected);
 			if (restoreFocus && bId === prevId) {
-				b.focus();
+				b.focus({ preventScroll: true });
 			}
 		}
 	}
