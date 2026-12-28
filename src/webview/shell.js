@@ -264,10 +264,7 @@
 	document.getElementById('choose-project').addEventListener('click', function () { openProject('choose'); });
 	document.getElementById('open-last').addEventListener('click', function () { openProject('last'); });
 
-	// Once the vendored view has rendered a repo, retire the welcome overlay and update statusbar.
-	var statusBranchName = document.getElementById('status-branch-name');
-	var statusSync = document.getElementById('status-sync');
-	var statusCommits = document.getElementById('status-commits');
+	// Once the vendored view has rendered a repo, retire the welcome overlay.
 	var topbarProjectBadge = document.getElementById('topbar-project-badge');
 	var topbarProjectName = document.getElementById('topbar-project-name');
 	var currentProjectRoot = null;
@@ -514,32 +511,10 @@
 		}).catch(function () {});
 	}
 
-	function updateStatusBar(msg) {
-		if (!msg) return;
-		if (statusCommits) {
-			if (typeof msg.totalCommits === 'number') {
-				statusCommits.textContent = 'Total Commits: ' + msg.totalCommits;
-			} else if (Array.isArray(msg.commits)) {
-				statusCommits.textContent = 'Total Commits: ' + msg.commits.length;
-			}
-		}
-		if (statusBranchName) {
-			var branchLabel = msg.head || '';
-			if (!branchLabel && msg.branches && msg.branches.length > 0) {
-				branchLabel = msg.branches[0];
-			}
-			if (branchLabel) statusBranchName.textContent = branchLabel;
-		}
-		if (statusSync) {
-			statusSync.textContent = 'Up to date';
-		}
-	}
-
 	window.addEventListener('message', function (event) {
 		var msg = event.data;
 		if (msg && msg.command === 'loadCommits' && hasProject()) {
 			setWelcomeVisible(false);
-			updateStatusBar(msg);
 		}
 	});
 
@@ -978,7 +953,194 @@
 		});
 	}
 
+	function initThemedTooltips() {
+		var tooltip = document.createElement('div');
+		tooltip.id = 'gg-tooltip';
+		tooltip.className = 'gg-tooltip';
+		tooltip.setAttribute('role', 'tooltip');
+		tooltip.setAttribute('aria-hidden', 'true');
+		document.body.appendChild(tooltip);
+
+		var activeTarget = null;
+		var showTimer = 0;
+		var lastPointerX = 0;
+		var lastPointerY = 0;
+		var hasPointer = false;
+		var usingPointer = false;
+
+		function promoteTitle(el) {
+			if (!el || el.nodeType !== 1) return '';
+			if (el.hasAttribute && el.hasAttribute('title')) {
+				var title = el.getAttribute('title');
+				if (title) {
+					el.setAttribute('data-tooltip', title);
+				} else {
+					el.removeAttribute('data-tooltip');
+				}
+				el.removeAttribute('title');
+				if (activeTarget === el && tooltip.classList.contains('is-visible')) {
+					if (title) {
+						tooltip.textContent = title;
+						positionTooltip(el, usingPointer);
+					} else {
+						hideTooltip();
+					}
+				}
+			}
+			return el.getAttribute ? (el.getAttribute('data-tooltip') || '') : '';
+		}
+
+		function stripTitlesInTree(root) {
+			if (!root || root.nodeType !== 1) return;
+			if (root.hasAttribute && root.hasAttribute('title')) {
+				promoteTitle(root);
+			}
+			if (root.querySelectorAll) {
+				var nodes = root.querySelectorAll('[title]');
+				for (var i = 0; i < nodes.length; i++) {
+					promoteTitle(nodes[i]);
+				}
+			}
+		}
+
+		function hideTooltip() {
+			if (showTimer) {
+				clearTimeout(showTimer);
+				showTimer = 0;
+			}
+			activeTarget = null;
+			tooltip.classList.remove('is-visible');
+			tooltip.setAttribute('aria-hidden', 'true');
+		}
+
+		function positionTooltip(target, preferPointer) {
+			var rect = target.getBoundingClientRect();
+			if (rect.width === 0 && rect.height === 0) return false;
+			var tipRect = tooltip.getBoundingClientRect();
+			var margin = 8;
+			var left;
+			var top;
+
+			if (preferPointer && hasPointer) {
+				left = lastPointerX + 12;
+				top = lastPointerY + 18;
+				if (left + tipRect.width > window.innerWidth - margin) {
+					left = Math.max(margin, lastPointerX - tipRect.width - 8);
+				}
+				if (top + tipRect.height > window.innerHeight - margin) {
+					top = Math.max(margin, lastPointerY - tipRect.height - 10);
+				}
+			} else {
+				var gap = 7;
+				left = rect.left + (rect.width - tipRect.width) / 2;
+				left = Math.max(margin, Math.min(window.innerWidth - tipRect.width - margin, left));
+				top = rect.bottom + gap;
+				if (top + tipRect.height > window.innerHeight - margin) {
+					top = Math.max(margin, rect.top - tipRect.height - gap);
+				}
+			}
+
+			tooltip.style.left = Math.round(left) + 'px';
+			tooltip.style.top = Math.round(top) + 'px';
+			return true;
+		}
+
+		function scheduleShow(target, delay, preferPointer) {
+			var text = promoteTitle(target);
+			if (!text) return;
+			if (activeTarget === target && tooltip.classList.contains('is-visible')) return;
+			if (showTimer) clearTimeout(showTimer);
+			activeTarget = target;
+			usingPointer = !!preferPointer;
+			showTimer = setTimeout(function () {
+				showTimer = 0;
+				if (activeTarget !== target || !target.isConnected) return;
+				var latest = promoteTitle(target);
+				if (!latest) {
+					hideTooltip();
+					return;
+				}
+				tooltip.textContent = latest;
+				tooltip.classList.remove('is-visible');
+				if (!positionTooltip(target, usingPointer)) {
+					hideTooltip();
+					return;
+				}
+				tooltip.setAttribute('aria-hidden', 'false');
+				tooltip.classList.add('is-visible');
+			}, delay);
+		}
+
+		stripTitlesInTree(document.body);
+		if (typeof MutationObserver === 'function') {
+			var titleObserver = new MutationObserver(function (mutations) {
+				for (var i = 0; i < mutations.length; i++) {
+					var m = mutations[i];
+					if (m.type === 'attributes' && m.attributeName === 'title') {
+						promoteTitle(m.target);
+					} else if (m.type === 'childList') {
+						for (var j = 0; j < m.addedNodes.length; j++) {
+							stripTitlesInTree(m.addedNodes[j]);
+						}
+					}
+				}
+			});
+			titleObserver.observe(document.body, {
+				subtree: true,
+				childList: true,
+				attributes: true,
+				attributeFilter: ['title']
+			});
+		}
+
+		document.addEventListener('mouseover', function (e) {
+			lastPointerX = e.clientX;
+			lastPointerY = e.clientY;
+			hasPointer = true;
+			var target = e.target && e.target.closest ? e.target.closest('[title], [data-tooltip]') : null;
+			if (!target) {
+				if (activeTarget) hideTooltip();
+				return;
+			}
+			scheduleShow(target, 160, true);
+		}, true);
+
+		document.addEventListener('mousemove', function (e) {
+			lastPointerX = e.clientX;
+			lastPointerY = e.clientY;
+			hasPointer = true;
+		}, true);
+
+		document.addEventListener('mouseout', function (e) {
+			if (!activeTarget) return;
+			if (e.relatedTarget && activeTarget.contains(e.relatedTarget)) return;
+			var nextTarget = e.relatedTarget && e.relatedTarget.closest ? e.relatedTarget.closest('[title], [data-tooltip]') : null;
+			if (nextTarget === activeTarget) return;
+			hideTooltip();
+		}, true);
+
+		document.addEventListener('focusin', function (e) {
+			var target = e.target && e.target.closest ? e.target.closest('[title], [data-tooltip]') : null;
+			if (!target) return;
+			try {
+				if (target.matches && !target.matches(':focus-visible')) return;
+			} catch (_) {
+				return;
+			}
+			scheduleShow(target, 120, false);
+		}, true);
+
+		document.addEventListener('focusout', hideTooltip, true);
+		document.addEventListener('pointerdown', hideTooltip, true);
+		document.addEventListener('scroll', hideTooltip, true);
+		window.addEventListener('blur', hideTooltip);
+		document.addEventListener('keydown', function (e) {
+			if (e.key === 'Escape') hideTooltip();
+		}, true);
+	}
+
 	initTheme();
+	initThemedTooltips();
 	initWindowControls();
 	initSidebarNav();
 	initOverlayControls();
