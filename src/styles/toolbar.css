@@ -60,7 +60,8 @@ body #gg-root #view {
   bottom: 6px;
   width: 34px;
   z-index: 25;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
+  box-sizing: border-box;
   user-select: none;
   cursor: pointer;
   opacity: 0;
@@ -75,12 +76,12 @@ body #gg-root #view {
 
 @media (hover: hover) {
   #gg-root #graph-scrollbar:hover {
-    background: color-mix(in srgb, var(--color-surface) 65%, transparent);
+    background: color-mix(in srgb, var(--color-surface-raised) 82%, transparent);
   }
 }
 
 #gg-root #graph-scrollbar.is-dragging {
-  background: color-mix(in srgb, var(--color-surface) 80%, transparent);
+  background: color-mix(in srgb, var(--color-surface-raised) 92%, transparent);
 }
 
 #gg-root #graph-scrollbar-ticks {
@@ -89,7 +90,7 @@ body #gg-root #view {
   width: 100%;
   height: 100%;
   pointer-events: none;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
 }
 
 #gg-root #graph-scrollbar-thumb {
@@ -99,8 +100,9 @@ body #gg-root #view {
   width: 7px;
   min-height: 34px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--color-ink) 34%, transparent);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  box-sizing: border-box;
+  border: 0;
+  background: color-mix(in srgb, var(--color-accent) 58%, var(--color-surface-raised));
   transition:
     width 140ms cubic-bezier(0.22, 1, 0.36, 1),
     right 140ms cubic-bezier(0.22, 1, 0.36, 1),
@@ -112,7 +114,7 @@ body #gg-root #view {
   #gg-root #graph-scrollbar:hover #graph-scrollbar-thumb {
     width: 10px;
     right: 2px;
-    background: color-mix(in srgb, var(--color-ink) 58%, transparent);
+    background: color-mix(in srgb, var(--color-accent) 85%, var(--color-surface-raised));
   }
 }
 
@@ -209,8 +211,8 @@ body #gg-root #view {
   display: flex;
   align-items: center;
   flex-wrap: nowrap;
-  gap: clamp(0.25rem, 0.5cqi, 0.5rem);
-  padding: clamp(0.35rem, 0.6cqi, 0.5rem) clamp(0.5rem, 1cqi, 0.85rem);
+  gap: clamp(0.3rem, 0.5cqi, 0.45rem);
+  padding: clamp(0.4rem, 0.65cqi, 0.55rem) clamp(0.75rem, 1.25cqi, 1.125rem);
   background: var(--color-surface);
   border-bottom: 1px solid var(--color-border);
   text-align: left;
@@ -222,7 +224,7 @@ body #gg-root #view {
 }
 
 #gg-root #controls.fetchSupported {
-  padding-right: clamp(0.5rem, 1cqi, 0.85rem);
+  padding-right: clamp(0.75rem, 1.25cqi, 1.125rem);
 }
 
 #gg-root #repoControl {
@@ -285,6 +287,15 @@ body #gg-root #view {
   margin: 0;
   padding: 0;
   box-sizing: border-box;
+}
+
+#gg-root #branchControl.toolbar-branch-control {
+  margin-left: auto;
+}
+
+#gg-root #branchControl .dropdownMenu {
+  left: auto;
+  right: 0;
 }
 
 #gg-root #branchControl.toolbar-branch-control.is-open,
@@ -635,7 +646,6 @@ body #gg-root #view {
 /* ─── Inline Header Search System (#findWidget) ────────────────────────── */
 #gg-root #findWidget.header-search {
   position: relative;
-  margin-left: auto;
   display: inline-flex;
   align-items: center;
   flex: 0 0 auto;
@@ -652,7 +662,7 @@ body #gg-root #view {
   content: attr(data-error);
   position: absolute;
   top: calc(100% + 6px);
-  right: 0;
+  left: 0;
   max-width: min(17.5rem, 80cqi);
   padding: 0.375rem 0.625rem;
   border-radius: var(--radius-sm);
@@ -709,7 +719,8 @@ body #gg-root #view {
 #gg-root .header-search-panel {
   display: none;
   position: absolute;
-  right: 0;
+  left: 0;
+  right: auto;
   top: 50%;
   transform: translateY(-50%);
   align-items: center;
@@ -827,7 +838,8 @@ body #gg-root #view {
   align-items: center;
   gap: clamp(0.3rem, 0.5cqi, 0.45rem);
   height: var(--control-height);
-  padding: 0 clamp(0.55rem, 0.9cqi, 0.85rem);
+  margin-left: clamp(0.2rem, 0.4cqi, 0.375rem);
+  padding: 0 clamp(0.6rem, 0.95cqi, 0.875rem);
   border-radius: var(--radius-md);
   border: 1px solid var(--color-accent-border);
   background: var(--color-accent);
@@ -953,6 +965,7 @@ html[data-theme="light"] #gg-root #findToggleBtn.header-search-toggle,
 html[data-theme="light"] #gg-root #fetchBtn,
 html[data-theme="light"] #gg-root #refreshBtn,
 html[data-theme="light"] #gg-root #terminalBtn,
+html[data-theme="light"] #gg-root #statsBtn,
 html[data-theme="light"] #gg-root #settingsBtn,
 html[data-theme="light"] #gg-root #header-theme-toggle.header-theme-toggle {
   background: var(--color-surface-raised);
@@ -978,6 +991,7 @@ html[data-theme="light"] #gg-root #settingsBtn svg {
   html[data-theme="light"] #gg-root #fetchBtn:hover,
   html[data-theme="light"] #gg-root #refreshBtn:hover:not(.refreshing),
   html[data-theme="light"] #gg-root #terminalBtn:hover,
+  html[data-theme="light"] #gg-root #statsBtn:hover,
   html[data-theme="light"] #gg-root #settingsBtn:hover,
   html[data-theme="light"] #gg-root #header-theme-toggle.header-theme-toggle:hover {
     background: var(--color-surface-hover);
@@ -1018,6 +1032,7 @@ html[data-theme="light"] #gg-root #settingsBtn svg {
 
 /* Toolbar Action Icon Buttons */
 #gg-root #terminalBtn,
+#gg-root #statsBtn,
 #gg-root #settingsBtn,
 #gg-root #fetchBtn,
 #gg-root #refreshBtn {
@@ -1096,6 +1111,7 @@ html[data-theme="light"] #gg-root #settingsBtn svg {
 }
 
 #gg-root #terminalBtn svg,
+#gg-root #statsBtn svg,
 #gg-root #settingsBtn svg,
 #gg-root #fetchBtn svg,
 #gg-root #refreshBtn svg,
@@ -1111,8 +1127,15 @@ html[data-theme="light"] #gg-root #settingsBtn svg {
   opacity: 1;
 }
 
+#gg-root #statsBtn.is-active {
+  background: var(--color-accent-tint);
+  border-color: var(--color-accent-border);
+  color: var(--color-accent);
+}
+
 #gg-root #refreshBtn:hover:not(.refreshing),
 #gg-root #terminalBtn:hover,
+#gg-root #statsBtn:hover,
 #gg-root #settingsBtn:hover,
 #gg-root #fetchBtn:hover {
   background: var(--color-surface-hover);

@@ -250,13 +250,24 @@ test('Header layout and commit highlight CSS use single-row header and branch-ow
 	assert.equal(indexHtml.includes('id="topbar-project-refresh"'), false);
 	assert.equal(indexHtml.includes('id="refreshBtn"'), true);
 
-	// Settings button moved to the end of #controls and settingsWidget docks below #controls
+	// Open Project, Branches, and Remote Branches on the right; Search & action tray on the left
 	const controlsBlock = indexHtml.match(/<div id="controls">[\s\S]*?<\/div>\s*<div id="graph-viewport">/)?.[0] || '';
+	const settingsIdx = controlsBlock.indexOf('id="settingsBtn"');
 	const fetchIdx = controlsBlock.indexOf('id="fetchBtn"');
 	const refreshIdx = controlsBlock.indexOf('id="refreshBtn"');
 	const terminalIdx = controlsBlock.indexOf('id="terminalBtn"');
-	const settingsIdx = controlsBlock.indexOf('id="settingsBtn"');
-	assert.ok(fetchIdx > -1 && refreshIdx > fetchIdx && terminalIdx > refreshIdx && settingsIdx > terminalIdx);
+	const statsIdx = controlsBlock.indexOf('id="statsBtn"');
+	const themeIdx = controlsBlock.indexOf('id="header-theme-toggle"');
+	const findIdx = controlsBlock.indexOf('id="findWidget"');
+	const branchIdx = controlsBlock.indexOf('id="branchControl"');
+	const remoteIdx = controlsBlock.indexOf('id="showRemoteBranchesControl"');
+	const openIdx = controlsBlock.indexOf('id="header-open-project"');
+	assert.ok(
+		settingsIdx > -1 && fetchIdx > settingsIdx && refreshIdx > fetchIdx &&
+		terminalIdx > refreshIdx && statsIdx > terminalIdx && themeIdx > statsIdx &&
+		findIdx > themeIdx && branchIdx > findIdx && remoteIdx > branchIdx && openIdx > remoteIdx,
+		'Expected left action tray (settings, fetch, refresh, terminal, stats, theme, find) followed by right group (branch, remote, open project)'
+	);
 
 	const overlaysCss = fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'styles', 'overlays-theme.css'), 'utf8');
 	assert.match(overlaysCss, /#settingsWidget\.active\s*\{[^}]*--control-height/s);
