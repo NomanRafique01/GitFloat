@@ -185,3 +185,40 @@ pub struct GitRepoConfigData {
     pub config: Option<GitRepoConfig>,
     pub error: Option<String>,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitDiffLine {
+    pub kind: String,
+    pub old_line: Option<u32>,
+    pub new_line: Option<u32>,
+    pub content: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitDiffHunk {
+    pub header: String,
+    pub old_start: u32,
+    pub old_lines: u32,
+    pub new_start: u32,
+    pub new_lines: u32,
+    pub lines: Vec<GitDiffLine>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitFileDiff {
+    pub kind: String,
+    pub old_file_path: String,
+    pub new_file_path: String,
+    pub status: String,
+    pub additions: u32,
+    pub deletions: u32,
+    pub hunks: Vec<GitDiffHunk>,
+    pub old_image_data_url: Option<String>,
+    pub new_image_data_url: Option<String>,
+    pub old_size: Option<u64>,
+    pub new_size: Option<u64>,
+    pub reason: Option<String>,
+}

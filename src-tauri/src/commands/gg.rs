@@ -694,7 +694,34 @@ pub async fn handle_gg_request(
             let err = remotes::prune_remote(&app, str_field(&msg, "repo"), str_field(&msg, "name")).await;
             let _ = app.emit("gg:response", json!({ "command": "pruneRemote", "error": err }));
         }
-        "openFile" | "viewScm" | "openExtensionSettings" | "viewDiff" | "viewDiffWithWorkingFile"
+        "viewDiff" => {
+            let repo = str_field(&msg, "repo");
+            let from_hash = str_field(&msg, "fromHash");
+            let to_hash = str_field(&msg, "toHash");
+            let old_file_path = str_field(&msg, "oldFilePath");
+            let new_file_path = str_field(&msg, "newFilePath");
+            let file_type = str_field(&msg, "type");
+            let force = bool_field(&msg, "force", false);
+            match details::get_file_diff(
+                &repo,
+                &from_hash,
+                &to_hash,
+                &old_file_path,
+                &new_file_path,
+                &file_type,
+                force,
+            )
+            .await
+            {
+                Ok(diff) => {
+                    let _ = app.emit("gg:response", json!({ "command": "viewDiff", "diff": diff, "error": null }));
+                }
+                Err(err) => {
+                    let _ = app.emit("gg:response", json!({ "command": "viewDiff", "diff": null, "error": err }));
+                }
+            }
+        }
+        "openFile" | "viewScm" | "openExtensionSettings" | "viewDiffWithWorkingFile"
         | "viewFileAtRevision" | "openExternalDirDiff" | "exportRepoConfig" | "createPullRequest"
         | "viewIssue" | "startCodeReview" | "updateCodeReview" => {
             let _ = app.emit("gg:response", json!({ "command": cmd_name, "error": NOT_AVAILABLE }));

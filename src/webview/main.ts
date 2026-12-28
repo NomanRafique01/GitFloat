@@ -73,6 +73,8 @@ class GitGraphView {
 	private commitRailColours: string[] = [];
 	private updateCustomScrollbarTicks: (() => void) | null = null;
 	private syncCustomScrollbarThumb: (() => void) | null = null;
+	private diffViewer: VirtualDiffViewer = new VirtualDiffViewer();
+	private activeDiffRequest: ActiveDiffRequest | null = null;
 
 	constructor(scrollElem: HTMLElement, prevState: WebViewState | null) {
 		this.gitRepos = initialState.repos;
@@ -2486,6 +2488,9 @@ class GitGraphView {
 				} else if (this.findWidget.isVisible()) {
 					this.findWidget.close();
 					handledEvent(e);
+				} else if (this.activeDiffRequest !== null) {
+					this.closeFileDiff();
+					handledEvent(e);
 				} else if (this.expandedCommit !== null) {
 					this.closeCommitDetails(true);
 					handledEvent(e);
@@ -3090,6 +3095,7 @@ class GitGraphView {
 		const expandedCommit = this.expandedCommit;
 		if (expandedCommit === null) return;
 
+		this.closeFileDiff();
 		const elem = document.getElementById('cdv'), isDocked = this.isCdvDocked();
 		if (elem !== null) {
 			elem.remove();
@@ -3111,6 +3117,78 @@ class GitGraphView {
 				this.renderGraph();
 			}
 		}
+	}
+
+	private getOrCreateDiffOverlay(): HTMLElement | null {
+		const contentElem = document.getElementById('cdvContent');
+		if (contentElem === null) return null;
+		contentElem.classList.add('cdv-diff-active');
+		let overlay = document.getElementById('cdvDiffOverlay');
+		if (overlay === null) {
+			overlay = document.createElement('div');
+			overlay.id = 'cdvDiffOverlay';
+			contentElem.appendChild(overlay);
+		}
+		return overlay;
+	}
+
+	public requestFileDiff(req: ActiveDiffRequest): void {
+		this.activeDiffRequest = req;
+		const cached = getCachedDiff(req);
+		if (cached !== null) {
+			this.showFileDiff(cached, req);
+			return;
+		}
+		const overlay = this.getOrCreateDiffOverlay();
+		if (overlay !== null) {
+			this.diffViewer.destroy();
+			overlay.innerHTML =
+				`<div class="cdvDiffRoot">` +
+					`<div class="cdvDiffHeader">` +
+						`<span class="cdvDiffFilePath">${escapeHtml(req.newFilePath || req.oldFilePath)}</span>` +
+					`</div>` +
+					`<div class="cdvDiffNotice"><div class="gg-loading-frame gg-loading-frame--compact">${SVG_ICONS.loading}<span>Loading diff...</span></div></div>` +
+				`</div>`;
+		}
+		sendMessage({
+			command: 'viewDiff',
+			repo: req.repo,
+			fromHash: req.fromHash,
+			toHash: req.toHash,
+			oldFilePath: req.oldFilePath,
+			newFilePath: req.newFilePath,
+			type: req.fileType,
+			force: req.force
+		});
+	}
+
+	public onFileDiffReceived(diff: GG.GitFileDiff): void {
+		const req = this.activeDiffRequest;
+		if (req === null) return;
+		if (req.oldFilePath !== diff.oldFilePath && req.newFilePath !== diff.newFilePath) return;
+		setCachedDiff(req, diff);
+		this.showFileDiff(diff, req);
+	}
+
+	public showFileDiff(diff: GG.GitFileDiff, req: ActiveDiffRequest): void {
+		const overlay = this.getOrCreateDiffOverlay();
+		if (overlay === null) return;
+		this.diffViewer.mount(
+			overlay,
+			diff,
+			req,
+			() => this.closeFileDiff(),
+			(forceReq) => this.requestFileDiff(forceReq)
+		);
+	}
+
+	public closeFileDiff(): void {
+		this.activeDiffRequest = null;
+		this.diffViewer.destroy();
+		const overlay = document.getElementById('cdvDiffOverlay');
+		if (overlay !== null) overlay.remove();
+		const contentElem = document.getElementById('cdvContent');
+		if (contentElem !== null) contentElem.classList.remove('cdv-diff-active');
 	}
 
 	public showCommitDetails(commitDetails: GG.GitCommitDetails, fileTree: FileTreeFolder, avatar: string | null, codeReview: GG.CodeReview | null, lastViewedFile: string | null, refresh: boolean) {
@@ -3303,7 +3381,6 @@ class GitGraphView {
 			? '<div id="cdvModal" class="cdv-modal">' +
 				'<header class="cdv-banner-header">' +
 					'<div class="cdv-banner-title-group">' +
-						'<span class="cdv-banner-dot" style="background-color:' + cdvBranchColour + ';"></span>' +
 						'<div class="cdv-banner-heading-wrap">' +
 							'<span class="cdv-banner-eyebrow">' + bannerEyebrow + '</span>' +
 							'<h2 class="cdv-banner-title">' + bannerTitle + '</h2>' +
@@ -3431,7 +3508,11 @@ class GitGraphView {
 			});
 		}
 		document.getElementById('cdvClose')!.addEventListener('click', () => {
-			this.closeCommitDetails(true);
+			if (this.activeDiffRequest !== null) {
+				this.closeFileDiff();
+			} else {
+				this.closeCommitDetails(true);
+			}
 		});
 
 		if (!expandedCommit.loading) {
@@ -3635,14 +3716,14 @@ class GitGraphView {
 			}
 
 			this.cdvUpdateFileState(file, fileElem, true, true);
-			sendMessage({
-				command: 'viewDiff',
+			this.requestFileDiff({
 				repo: this.currentRepo,
 				fromHash: fromHash,
 				toHash: toHash,
 				oldFilePath: file.oldFilePath,
 				newFilePath: file.newFilePath,
-				type: fileStatus
+				fileType: fileStatus,
+				force: false
 			});
 		};
 
@@ -3718,28 +3799,13 @@ class GitGraphView {
 			triggerViewFileDiff(getFileOfFileElem(expandedCommit.fileChanges, fileElem), fileElem);
 		});
 
-		addListenerToClass('copyGitFile', 'click', (e) => {
+		addListenerToClass('viewGitFileDiff', 'click', (e) => {
+			e.stopPropagation();
 			const expandedCommit = this.expandedCommit;
 			if (expandedCommit === null || expandedCommit.fileChanges === null || e.target === null) return;
 
 			const fileElem = getFileElemOfEventTarget(e.target);
-			triggerCopyFilePath(getFileOfFileElem(expandedCommit.fileChanges, fileElem), true);
-		});
-
-		addListenerToClass('viewGitFileAtRevision', 'click', (e) => {
-			const expandedCommit = this.expandedCommit;
-			if (expandedCommit === null || expandedCommit.fileChanges === null || e.target === null) return;
-
-			const fileElem = getFileElemOfEventTarget(e.target);
-			triggerViewFileAtRevision(getFileOfFileElem(expandedCommit.fileChanges, fileElem), fileElem);
-		});
-
-		addListenerToClass('openGitFile', 'click', (e) => {
-			const expandedCommit = this.expandedCommit;
-			if (expandedCommit === null || expandedCommit.fileChanges === null || e.target === null) return;
-
-			const fileElem = getFileElemOfEventTarget(e.target);
-			triggerOpenFile(getFileOfFileElem(expandedCommit.fileChanges, fileElem), fileElem);
+			triggerViewFileDiff(getFileOfFileElem(expandedCommit.fileChanges, fileElem), fileElem);
 		});
 
 		addListenerToClass('fileTreeFileRecord', 'contextmenu', (e: Event) => {
@@ -4115,7 +4181,12 @@ window.addEventListener('load', () => {
 				}
 				break;
 			case 'viewDiff':
-				finishOrDisplayError(msg.error, 'Unable to View Diff');
+				if (msg.error !== null) {
+					gitGraph.closeFileDiff();
+					finishOrDisplayError(msg.error, 'Unable to View Diff');
+				} else if (msg.diff !== null) {
+					gitGraph.onFileDiffReceived(msg.diff);
+				}
 				break;
 			case 'viewDiffWithWorkingFile':
 				finishOrDisplayError(msg.error, 'Unable to View Diff with Working File');
@@ -4293,23 +4364,19 @@ function generateFileListHtml(folder: FileTreeFolder, gitFiles: ReadonlyArray<GG
 	return '<ul class="fileTreeFolderContents">' + html + '</ul>';
 }
 
-function generateFileTreeLeafHtml(name: string, leaf: FileTreeLeaf, gitFiles: ReadonlyArray<GG.GitFileChange>, lastViewedFile: string | null, fileContextMenuOpen: number, isUncommitted: boolean) {
+function generateFileTreeLeafHtml(name: string, leaf: FileTreeLeaf, gitFiles: ReadonlyArray<GG.GitFileChange>, lastViewedFile: string | null, fileContextMenuOpen: number, _isUncommitted: boolean) {
 	let encodedName = encodeURIComponent(name), escapedName = escapeHtml(name);
 	if (leaf.type === 'file') {
 		const fileTreeFile = gitFiles[leaf.index];
 		const textFile = fileTreeFile.additions !== null && fileTreeFile.deletions !== null;
-		const diffPossible = fileTreeFile.type === GG.GitFileStatus.Untracked || textFile;
+		const diffPossible = true;
 		const changeTypeMessage = GIT_FILE_CHANGE_TYPES[fileTreeFile.type] + (fileTreeFile.type === GG.GitFileStatus.Renamed ? ' (' + escapeHtml(fileTreeFile.oldFilePath) + ' → ' + escapeHtml(fileTreeFile.newFilePath) + ')' : '');
 		return '<li data-pathseg="' + encodedName + '"><span class="fileTreeFileRecord' + (leaf.index === fileContextMenuOpen ? ' ' + CLASS_CONTEXT_MENU_ACTIVE : '') + '" data-index="' + leaf.index + '"><span class="fileTreeFile' + (diffPossible ? ' gitDiffPossible' : '') + (leaf.reviewed ? '' : ' ' + CLASS_PENDING_REVIEW) + '" title="' + (diffPossible ? 'Click to View Diff' : 'Unable to View Diff' + (fileTreeFile.type !== GG.GitFileStatus.Deleted ? ' (this is a binary file)' : '')) + ' • ' + changeTypeMessage + '"><span class="fileTreeFileIcon">' + SVG_ICONS.file + '</span><span class="gitFileName ' + fileTreeFile.type + '">' + escapedName + '</span></span>' +
 			(initialState.config.enhancedAccessibility ? '<span class="fileTreeFileType" title="' + changeTypeMessage + '">' + fileTreeFile.type + '</span>' : '') +
 			(fileTreeFile.type !== GG.GitFileStatus.Added && fileTreeFile.type !== GG.GitFileStatus.Untracked && fileTreeFile.type !== GG.GitFileStatus.Deleted && textFile ? '<span class="fileTreeFileAddDel">(<span class="fileTreeFileAdd" title="' + fileTreeFile.additions + ' addition' + (fileTreeFile.additions !== 1 ? 's' : '') + '">+' + fileTreeFile.additions + '</span>|<span class="fileTreeFileDel" title="' + fileTreeFile.deletions + ' deletion' + (fileTreeFile.deletions !== 1 ? 's' : '') + '">-' + fileTreeFile.deletions + '</span>)</span>' : '') +
 			(fileTreeFile.newFilePath === lastViewedFile ? '<span id="cdvLastFileViewed" title="Last File Viewed">' + SVG_ICONS.eyeOpen + '</span>' : '') +
-			'<span class="copyGitFile fileTreeFileAction" title="Copy Absolute File Path to Clipboard">' + SVG_ICONS.copy + '</span>' +
-			(fileTreeFile.type !== GG.GitFileStatus.Deleted
-				? (diffPossible && !isUncommitted ? '<span class="viewGitFileAtRevision fileTreeFileAction" title="View File at this Revision">' + SVG_ICONS.commit + '</span>' : '') +
-				'<span class="openGitFile fileTreeFileAction" title="Open File">' + SVG_ICONS.openFile + '</span>'
-				: ''
-			) + '</span></li>';
+			(diffPossible ? '<span class="viewGitFileDiff fileTreeFileAction" title="View Diff">' + SVG_ICONS.diff + '</span>' : '') +
+			'</span></li>';
 	} else {
 		return '<li data-pathseg="' + encodedName + '"><span class="fileTreeRepo" data-path="' + encodeURIComponent(leaf.path) + '" title="Click to View Repository"><span class="fileTreeRepoIcon">' + SVG_ICONS.closedFolder + '</span>' + escapedName + '</span></li>';
 	}

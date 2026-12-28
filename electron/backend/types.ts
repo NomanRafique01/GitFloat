@@ -1217,6 +1217,37 @@ export interface ResponseUpdateCodeReview extends ResponseWithErrorInfo {
 	readonly command: 'updateCodeReview';
 }
 
+export interface GitDiffLine {
+	readonly kind: 'add' | 'del' | 'ctx';
+	readonly oldLine: number | null;
+	readonly newLine: number | null;
+	readonly content: string;
+}
+
+export interface GitDiffHunk {
+	readonly header: string;
+	readonly oldStart: number;
+	readonly oldLines: number;
+	readonly newStart: number;
+	readonly newLines: number;
+	readonly lines: ReadonlyArray<GitDiffLine>;
+}
+
+export interface GitFileDiff {
+	readonly kind: 'text' | 'binary' | 'image' | 'too_large' | 'empty';
+	readonly oldFilePath: string;
+	readonly newFilePath: string;
+	readonly status: string;
+	readonly additions: number;
+	readonly deletions: number;
+	readonly hunks: ReadonlyArray<GitDiffHunk>;
+	readonly oldImageDataUrl: string | null;
+	readonly newImageDataUrl: string | null;
+	readonly oldSize: number | null;
+	readonly newSize: number | null;
+	readonly reason: string | null;
+}
+
 export interface RequestViewDiff extends RepoRequest {
 	readonly command: 'viewDiff';
 	readonly fromHash: string;
@@ -1224,9 +1255,11 @@ export interface RequestViewDiff extends RepoRequest {
 	readonly oldFilePath: string;
 	readonly newFilePath: string;
 	readonly type: GitFileStatus;
+	readonly force?: boolean;
 }
 export interface ResponseViewDiff extends ResponseWithErrorInfo {
 	readonly command: 'viewDiff';
+	readonly diff: GitFileDiff | null;
 }
 
 export interface RequestViewDiffWithWorkingFile extends RepoRequest {

@@ -1235,3 +1235,409 @@ svg.gg-spinner .gg-spinner-arc {
     stroke-dasharray: 30 48;
   }
 }
+
+/* ============================================================================
+ * Virtualized File Diff Viewer (Zero-Idle-CPU)
+ * ============================================================================ */
+
+#gg-root #cdvContent.cdv-diff-active > #cdvSummary,
+#gg-root #cdvContent.cdv-diff-active > #cdvFiles,
+#gg-root #cdvContent.cdv-diff-active > #cdvDivider {
+  display: none !important;
+}
+
+#gg-root #cdvDiffOverlay {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  background-color: var(--color-surface);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.cdvDiffRoot {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  background-color: var(--color-surface);
+  color: var(--color-ink);
+}
+
+.cdvDiffHeader {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  min-height: 36px;
+  box-sizing: border-box;
+  background-color: var(--color-surface-raised);
+  border-bottom: 1px solid var(--color-border);
+  flex-shrink: 0;
+}
+
+.cdvDiffBackBtn {
+  appearance: none;
+  border: 1px solid var(--color-border-strong);
+  background-color: var(--color-surface);
+  color: var(--color-ink);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 5px;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.cdvDiffBackBtn:hover {
+  background-color: var(--color-surface-hover);
+  border-color: var(--cdv-branch-colour, var(--color-accent));
+}
+
+.cdvDiffBadge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  flex-shrink: 0;
+}
+
+.cdvDiffBadge.added {
+  color: var(--color-success);
+  background-color: color-mix(in srgb, var(--color-success) 15%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-success) 35%, transparent);
+}
+
+.cdvDiffBadge.deleted {
+  color: var(--color-danger);
+  background-color: color-mix(in srgb, var(--color-danger) 15%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-danger) 35%, transparent);
+}
+
+.cdvDiffBadge.modified {
+  color: var(--color-warning);
+  background-color: color-mix(in srgb, var(--color-warning) 15%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-warning) 35%, transparent);
+}
+
+.cdvDiffBadge.renamed {
+  color: #60a5fa;
+  background-color: rgba(96, 165, 250, 0.14);
+  border: 1px solid rgba(96, 165, 250, 0.35);
+}
+
+.cdvDiffFilePath {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--color-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  min-width: 0;
+  user-select: text;
+}
+
+.cdvDiffArrow {
+  color: var(--color-ink-subtle);
+  margin: 0 4px;
+}
+
+.cdvDiffStats {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.cdvDiffStatAdd {
+  color: var(--color-success);
+  background-color: color-mix(in srgb, var(--color-success) 13%, transparent);
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.cdvDiffStatDel {
+  color: var(--color-danger);
+  background-color: color-mix(in srgb, var(--color-danger) 13%, transparent);
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.cdvDiffBody {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background-color: var(--color-ground);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  font-size: 12.5px;
+  line-height: 20px;
+  user-select: text;
+}
+
+.cdvDiffBody::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.cdvDiffBody::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.cdvDiffBody::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--color-border-strong) 70%, transparent);
+  border-radius: 999px;
+}
+
+.cdvDiffBody::-webkit-scrollbar-thumb:hover {
+  background: var(--color-border-strong);
+}
+
+.cdvDiffSpacer {
+  position: relative;
+  width: max-content;
+  min-width: 100%;
+}
+
+.cdvDiffViewport {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  will-change: transform;
+}
+
+.cdvDiffRow {
+  display: flex;
+  align-items: center;
+  height: 20px;
+  line-height: 20px;
+  white-space: pre;
+  box-sizing: border-box;
+  padding-right: 16px;
+}
+
+.cdvDiffRow.ctx {
+  background-color: transparent;
+  color: var(--color-ink);
+}
+
+.cdvDiffRow.add {
+  background-color: rgba(34, 197, 94, 0.12);
+  color: var(--color-ink);
+}
+
+.cdvDiffRow.del {
+  background-color: rgba(239, 68, 68, 0.12);
+  color: var(--color-ink);
+}
+
+.cdvDiffRow.hunk {
+  background-color: color-mix(in srgb, var(--color-surface-raised) 85%, #3b82f6 15%);
+  color: var(--color-ink-muted);
+  font-weight: 600;
+  border-top: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.cdvDiffLn {
+  display: inline-block;
+  width: 44px;
+  padding: 0 6px;
+  text-align: right;
+  color: var(--color-ink-subtle);
+  font-size: 11px;
+  flex-shrink: 0;
+  user-select: none;
+  box-sizing: border-box;
+}
+
+.cdvDiffRow.add .cdvDiffLn {
+  color: color-mix(in srgb, var(--color-success) 75%, var(--color-ink-subtle));
+}
+
+.cdvDiffRow.del .cdvDiffLn {
+  color: color-mix(in srgb, var(--color-danger) 75%, var(--color-ink-subtle));
+}
+
+.cdvDiffSign {
+  display: inline-block;
+  width: 22px;
+  text-align: center;
+  flex-shrink: 0;
+  font-weight: 700;
+  user-select: none;
+}
+
+.cdvDiffRow.add .cdvDiffSign {
+  color: var(--color-success);
+}
+
+.cdvDiffRow.del .cdvDiffSign {
+  color: var(--color-danger);
+}
+
+.cdvDiffRow.hunk .cdvDiffSign {
+  color: #60a5fa;
+  font-size: 11px;
+}
+
+.cdvDiffCode {
+  flex: 1;
+  min-width: 0;
+  padding-left: 4px;
+}
+
+.cdvDiffRow.add .cdvDiffIntraline {
+  background-color: rgba(34, 197, 94, 0.30);
+  color: inherit;
+  border-radius: 2px;
+}
+
+.cdvDiffRow.del .cdvDiffIntraline {
+  background-color: rgba(239, 68, 68, 0.32);
+  color: inherit;
+  border-radius: 2px;
+}
+
+/* Lightweight Visible-Only Syntax Tokens */
+.cdvDiffCode .tok-comment {
+  color: #6a9955;
+  font-style: italic;
+}
+
+.cdvDiffCode .tok-string {
+  color: #ce9178;
+}
+
+.cdvDiffCode .tok-keyword {
+  color: #c586c0;
+  font-weight: 600;
+}
+
+.cdvDiffCode .tok-number {
+  color: #b5cea8;
+}
+
+.cdvDiffCode .tok-type {
+  color: #4ec9b0;
+}
+
+.cdvDiffCode .tok-tag {
+  color: #569cd6;
+}
+
+[data-theme="light"] .cdvDiffCode .tok-comment {
+  color: #008000;
+}
+
+[data-theme="light"] .cdvDiffCode .tok-string {
+  color: #a31515;
+}
+
+[data-theme="light"] .cdvDiffCode .tok-keyword {
+  color: #af00db;
+}
+
+[data-theme="light"] .cdvDiffCode .tok-number {
+  color: #098658;
+}
+
+[data-theme="light"] .cdvDiffCode .tok-type {
+  color: #267f99;
+}
+
+[data-theme="light"] .cdvDiffCode .tok-tag {
+  color: #0000ff;
+}
+
+/* Image & Notice States */
+.cdvDiffImageGrid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 18px;
+  justify-content: center;
+  align-items: flex-start;
+}
+
+.cdvDiffImagePane {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 8px;
+  background-color: var(--color-surface-raised);
+  border: 1px solid var(--color-border);
+  max-width: 48%;
+}
+
+.cdvDiffImagePane img {
+  max-width: 100%;
+  max-height: 360px;
+  object-fit: contain;
+  border-radius: 4px;
+  background-image: linear-gradient(45deg, rgba(128,128,128,0.12) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(128,128,128,0.12) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(128,128,128,0.12) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(128,128,128,0.12) 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+}
+
+.cdvDiffImageMeta {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-ink-muted);
+}
+
+.cdvDiffNotice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 36px 20px;
+  text-align: center;
+  height: 100%;
+  box-sizing: border-box;
+}
+
+.cdvDiffNoticeTitle {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+.cdvDiffNoticeSub {
+  font-size: 12.5px;
+  color: var(--color-ink-muted);
+}
+
+.cdvDiffForceBtn {
+  margin-top: 6px;
+  appearance: none;
+  border: 1px solid var(--color-border-strong);
+  background-color: var(--color-surface-raised);
+  color: var(--color-ink);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 14px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.cdvDiffForceBtn:hover {
+  background-color: var(--color-surface-hover);
+  border-color: var(--color-accent);
+}

@@ -561,6 +561,9 @@ code{
 	margin-left:8px;
 	opacity:0;
 }
+.fileTreeFileAction.viewGitFileDiff{
+	opacity:0.55;
+}
 .fileTreeFileAction.viewGitFileAtRevision, .fileTreeFileAction.openGitFile{
 	margin-left:6px;
 }
