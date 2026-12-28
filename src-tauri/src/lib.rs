@@ -262,6 +262,7 @@ pub fn run() {
             });
 
             let _ = main_win.show();
+            let _ = main_win.set_focus();
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
