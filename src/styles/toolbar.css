@@ -85,9 +85,7 @@ body #gg-root #view {
   padding-right: 16px;
 }
 
-#gg-root #repoControl,
-#gg-root #branchControl,
-#gg-root #showRemoteBranchesControl {
+#gg-root #repoControl {
   display: inline-flex;
   align-items: center;
   gap: var(--space-xs);
@@ -105,57 +103,183 @@ body #gg-root #view {
   display: none;
 }
 
-/* Custom Checkbox in Red Accent */
-#gg-root #showRemoteBranchesControl {
-  cursor: pointer;
-  color: var(--color-ink);
+/* ─── Branch Selector Pill (#branchControl) ──────────────────────────────── */
+#gg-root #branchControl.toolbar-branch-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 3px 4px 3px 10px;
+  min-height: var(--control-height);
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  color: var(--color-ink-muted);
+  font-weight: 500;
+  box-sizing: border-box;
   transition: border-color 140ms ease, background-color 140ms ease;
 }
 
+#gg-root .toolbar-control-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  font-weight: 550;
+  color: var(--color-ink-muted);
+  white-space: nowrap;
+}
+
+#gg-root .toolbar-control-icon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  fill: currentColor;
+  opacity: 0.8;
+}
+
+/* ─── Remote Branches Toggle Pill (#showRemoteBranchesControl) ───────────── */
+#gg-root #showRemoteBranchesControl.toolbar-remote-toggle {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0 10px;
+  min-height: var(--control-height);
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  color: var(--color-ink-muted);
+  font-size: 0.78rem;
+  font-weight: 550;
+  cursor: pointer;
+  box-sizing: border-box;
+  transition: border-color 160ms ease, background-color 160ms ease, color 160ms ease;
+}
+
+#gg-root #showRemoteBranchesControl.toolbar-remote-toggle:has(#showRemoteBranchesCheckbox:focus-visible) {
+  outline: 1.5px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+#gg-root #showRemoteBranchesControl.toolbar-remote-toggle:has(#showRemoteBranchesCheckbox:checked) {
+  color: var(--color-ink);
+  border-color: var(--color-border-strong);
+}
+
+#gg-root #showRemoteBranchesControl.toolbar-remote-toggle:has(#showRemoteBranchesCheckbox:checked) .toolbar-control-icon {
+  color: var(--color-ink);
+  opacity: 0.95;
+}
+
 @media (hover: hover) {
-  #gg-root #showRemoteBranchesControl:hover {
+  #gg-root #showRemoteBranchesControl.toolbar-remote-toggle:hover {
     border-color: var(--color-border-strong);
     background: var(--color-surface-hover);
+    color: var(--color-ink);
   }
 }
 
-#gg-root #showRemoteBranchesControl > .customCheckbox {
+#gg-root #showRemoteBranchesControl > .remoteToggleTrack {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 16px;
-  margin-right: 2px;
-  border-radius: 4px;
+  width: 30px;
+  height: 17px;
+  padding: 2px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-ink) 12%, var(--color-surface));
   border: 1px solid var(--color-border-strong);
-  background: var(--color-surface);
-  transition: background-color 140ms ease, border-color 140ms ease;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  transition: background-color 200ms cubic-bezier(0.22, 1, 0.36, 1), border-color 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-#gg-root #showRemoteBranchesCheckbox:checked + .customCheckbox {
+#gg-root #showRemoteBranchesControl > .remoteToggleTrack > .remoteToggleThumb {
+  width: 11px;
+  height: 11px;
+  border-radius: 999px;
+  background: var(--color-ink-muted);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+  transition:
+    transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    width 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 180ms ease;
+}
+
+#gg-root #showRemoteBranchesControl:active > .remoteToggleTrack > .remoteToggleThumb {
+  width: 14px;
+}
+
+#gg-root #showRemoteBranchesCheckbox:checked ~ .remoteToggleTrack {
   background: var(--color-accent);
   border-color: var(--color-accent);
 }
 
-#gg-root #showRemoteBranchesCheckbox:checked + .customCheckbox::after {
-  border-color: var(--color-accent-ink);
+#gg-root #showRemoteBranchesCheckbox:checked ~ .remoteToggleTrack > .remoteToggleThumb {
+  transform: translateX(13px);
+  background: var(--color-accent-ink);
 }
 
-/* Dropdowns inside Toolbar */
+#gg-root #showRemoteBranchesControl:active #showRemoteBranchesCheckbox:checked ~ .remoteToggleTrack > .remoteToggleThumb {
+  transform: translateX(10px);
+}
+
+/* ─── Dropdowns inside Toolbar ───────────────────────────────────────────── */
 #gg-root .dropdown {
   margin-top: 0;
   font-size: 0.8125rem;
 }
 
 #gg-root .dropdownCurrentValue {
-  height: calc(var(--control-height) - 0.625rem);
-  line-height: calc(var(--control-height) - 0.75rem);
-  padding: 0 22px 0 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: calc(var(--control-height) - 8px);
+  line-height: 1;
+  padding: 0 8px 0 10px;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
   color: var(--color-ink);
+  font-family: inherit;
+  font-size: 0.8rem;
   font-weight: 600;
+  text-align: left;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+#gg-root .dropdownCurrentValueText {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#gg-root .dropdownChevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--color-ink-muted);
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), color 140ms ease;
+}
+
+#gg-root .dropdown.dropdownOpen .dropdownChevron {
+  transform: rotate(180deg);
+  color: var(--color-ink);
+}
+
+#gg-root .dropdownCurrentValue::after {
+  display: none;
+}
+
+#gg-root .dropdownCurrentValue:focus-visible {
+  outline: 1.5px solid var(--color-accent);
+  outline-offset: 2px;
 }
 
 @media (hover: hover) {
@@ -165,32 +289,150 @@ body #gg-root #view {
   }
 }
 
-#gg-root .dropdownCurrentValue::after {
-  top: 50%;
-  transform: translateY(-50%);
-  border-color: var(--color-ink-muted) transparent transparent transparent;
-}
-
-#gg-root .dropdown.dropdownOpen .dropdownCurrentValue::after {
-  top: 50%;
-  transform: translateY(-50%);
-  border-color: transparent transparent var(--color-accent) transparent;
+#gg-root .dropdown.dropdownOpen .dropdownCurrentValue {
+  border-color: var(--color-border-strong);
+  background: var(--color-surface-hover);
+  border-radius: var(--radius-sm);
 }
 
 #gg-root .dropdownMenu {
+  min-width: 240px;
+  max-width: 340px;
+  padding: 6px;
   background: var(--color-surface);
   color: var(--color-ink);
   border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  margin-top: 6px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.36);
+}
+
+#gg-root .dropdownFilter {
+  padding: 0 0 6px 0;
+}
+
+#gg-root .dropdownFilterInput {
+  background: var(--color-ground);
+  color: var(--color-ink);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
-  margin-top: 4px;
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+  padding: 5px 8px;
+  font-size: 0.78rem;
+  transition: border-color 140ms ease;
+}
+
+#gg-root .dropdownFilterInput::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+}
+
+#gg-root .dropdownFilterInput:focus {
+  border-color: var(--color-border-strong);
+}
+
+#gg-root .dropdownOptions {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+#gg-root .dropdownOption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  font-size: 0.8rem;
+  line-height: 1.3;
+  color: var(--color-ink-muted);
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+#gg-root .dropdown.multi .dropdownOption {
+  padding-left: 8px;
+}
+
+#gg-root .dropdown.multi .dropdownOption[data-id="0"] {
+  margin-bottom: 4px;
+  position: relative;
+}
+
+#gg-root .dropdown.multi .dropdownOption[data-id="0"]::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  bottom: -3px;
+  height: 1px;
+  background: var(--color-border);
+  pointer-events: none;
+}
+
+#gg-root .dropdownOptionMultiSelected {
+  position: static;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  border-radius: 4px;
+  border: 1px solid var(--color-border-strong);
+  background: var(--color-ground);
+  transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1), border-color 150ms ease, transform 120ms ease;
+}
+
+#gg-root .dropdownOptionMultiSelected svg {
+  width: 9px;
+  height: 9px;
+  fill: var(--color-accent-ink);
+  opacity: 0;
+  transform: scale(0.6);
+  transition: opacity 120ms ease, transform 160ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+#gg-root .dropdownOption.selected .dropdownOptionMultiSelected {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+}
+
+#gg-root .dropdownOption.selected .dropdownOptionMultiSelected svg {
+  opacity: 1;
+  transform: scale(1);
+}
+
+#gg-root .dropdownOptionLabel {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#gg-root .dropdownOptionHint {
+  flex-shrink: 0;
+  margin-left: auto;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border);
+  color: var(--color-ink-muted);
+  font-size: 0.68rem;
+  font-weight: 500;
+  opacity: 0.85;
 }
 
 #gg-root .dropdownOption.selected {
-  background: var(--color-accent-tint);
+  background: color-mix(in srgb, var(--color-ink) 6%, transparent);
+  color: var(--color-ink);
+  font-weight: 550;
+}
+
+#gg-root .dropdownOption.selected .dropdownOptionHint {
+  border-color: var(--color-border-strong);
   color: var(--color-ink);
 }
 
+#gg-root .dropdownOption.is-active,
 #gg-root .dropdownOption:hover {
   background: var(--color-surface-hover);
   color: var(--color-ink);
