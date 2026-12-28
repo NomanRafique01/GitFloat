@@ -126,35 +126,6 @@
   background-color: color-mix(in srgb, var(--dialog-branch-colour, var(--color-accent)) 28%, var(--color-surface-raised));
 }
 
-/* Find Widget (docked cleanly below .topbar) */
-.findWidget {
-  box-sizing: border-box;
-  max-width: min(20rem, calc(100vw - var(--widget-safe-offset) - var(--widget-safe-offset)));
-  background-color: var(--color-surface);
-  color: var(--color-ink);
-  fill: var(--color-ink-muted);
-  fill-opacity: 1;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
-}
-
-.findWidget.active {
-  top: calc(var(--topbar-height) + 6px);
-}
-
-#findInput {
-  background-color: var(--color-surface-raised);
-  color: var(--color-ink);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-}
-
-#findInput:focus {
-  border-color: var(--color-accent);
-  outline: none;
-}
-
 .findModifier.active,
 #findOpenCdv.active {
   outline: 1px solid var(--color-accent-border);
@@ -163,9 +134,10 @@
   border-radius: 3px;
 }
 
-/* Settings Widget (docked cleanly below .topbar) */
+/* Settings Widget (docked cleanly below #controls header) */
 #settingsWidget {
   box-sizing: border-box;
+  right: 16px;
   max-width: min(25rem, calc(100vw - var(--widget-safe-offset) - var(--widget-safe-offset)));
   background-color: var(--color-surface);
   color: var(--color-ink);
@@ -177,7 +149,7 @@
 }
 
 #settingsWidget.active {
-  top: calc(var(--topbar-height) + 6px);
+  top: calc(var(--topbar-height) + var(--control-height) + 18px);
 }
 
 #settingsWidget h2,
