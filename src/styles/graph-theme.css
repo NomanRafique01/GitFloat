@@ -87,12 +87,12 @@
 }
 
 #gg-root .commitBadge:focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--badge-branch-colour, var(--color-accent));
   outline-offset: 1px;
 }
 
 #gg-root .commitBadge.is-selected {
-  background-color: var(--color-accent-tint);
+  background-color: color-mix(in srgb, var(--badge-branch-colour, var(--color-accent)) 18%, var(--color-surface));
   border-color: var(--badge-branch-colour, var(--color-accent));
 }
 
