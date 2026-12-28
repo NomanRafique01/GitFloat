@@ -27,6 +27,17 @@ body #gg-root #view {
   color: var(--color-ink);
 }
 
+#gg-root #graph-viewport {
+  flex: 1 1 0;
+  width: 100%;
+  height: 0;
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
 #gg-root #graph-scroll {
   flex: 1 1 0;
   width: 100%;
@@ -39,6 +50,130 @@ body #gg-root #view {
   position: relative;
   scrollbar-width: none;
   -ms-overflow-style: none;
+}
+
+/* ─── Custom Commit-Rail Scrollbar ──────────────────────────────────────── */
+#gg-root #graph-scrollbar {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  bottom: 6px;
+  width: 26px;
+  z-index: 25;
+  border-radius: 999px;
+  user-select: none;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms ease, background-color 160ms ease;
+}
+
+#gg-root #graph-scrollbar.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (hover: hover) {
+  #gg-root #graph-scrollbar:hover {
+    background: color-mix(in srgb, var(--color-surface) 65%, transparent);
+  }
+}
+
+#gg-root #graph-scrollbar.is-dragging {
+  background: color-mix(in srgb, var(--color-surface) 80%, transparent);
+}
+
+#gg-root #graph-scrollbar-ticks {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  border-radius: 999px;
+}
+
+#gg-root #graph-scrollbar-thumb {
+  position: absolute;
+  top: 0;
+  right: 3px;
+  width: 8px;
+  min-height: 34px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-ink) 34%, transparent);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  transition:
+    width 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    right 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 140ms ease;
+  will-change: transform;
+}
+
+@media (hover: hover) {
+  #gg-root #graph-scrollbar:hover #graph-scrollbar-thumb {
+    width: 11px;
+    right: 2px;
+    background: color-mix(in srgb, var(--color-ink) 58%, transparent);
+  }
+}
+
+#gg-root #graph-scrollbar.is-dragging #graph-scrollbar-thumb {
+  width: 11px;
+  right: 2px;
+  background: var(--color-accent);
+}
+
+#gg-root #graph-scrollbar-tooltip {
+  position: absolute;
+  right: 34px;
+  top: 0;
+  transform: translateY(-50%);
+  max-width: 250px;
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  color: var(--color-ink);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  opacity: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.32);
+  transition: opacity 110ms ease;
+}
+
+#gg-root #graph-scrollbar-tooltip.is-visible {
+  opacity: 1;
+}
+
+#gg-root .graph-scrollbar-tooltip-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+#gg-root .graph-scrollbar-tooltip-ref {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border);
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--color-ink);
+  flex-shrink: 0;
+}
+
+#gg-root .graph-scrollbar-tooltip-msg {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 #gg-root #graph-scroll::-webkit-scrollbar,
