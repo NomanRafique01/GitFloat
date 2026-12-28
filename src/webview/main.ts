@@ -540,16 +540,22 @@ class GitGraphView {
 		return this.gitBranches;
 	}
 
-	public getBranchOptions(includeShowAll?: boolean): ReadonlyArray<DialogSelectInputOption> {
-		const options: DialogSelectInputOption[] = [];
+	public getBranchOptions(includeShowAll?: boolean): ReadonlyArray<DropdownOption> {
+		const options: DropdownOption[] = [];
 		if (includeShowAll) {
-			options.push({ name: 'Show All', value: SHOW_ALL_BRANCHES });
+			options.push({ name: 'All Branches', value: SHOW_ALL_BRANCHES, hint: 'All' });
 		}
 		for (let i = 0; i < this.config.customBranchGlobPatterns.length; i++) {
-			options.push({ name: 'Glob: ' + this.config.customBranchGlobPatterns[i].name, value: this.config.customBranchGlobPatterns[i].glob });
+			options.push({ name: 'Glob: ' + this.config.customBranchGlobPatterns[i].name, value: this.config.customBranchGlobPatterns[i].glob, hint: 'Glob' });
 		}
 		for (let i = 0; i < this.gitBranches.length; i++) {
-			options.push({ name: this.gitBranches[i].indexOf('remotes/') === 0 ? this.gitBranches[i].substring(8) : this.gitBranches[i], value: this.gitBranches[i] });
+			const branch = this.gitBranches[i];
+			const isRemote = branch.indexOf('remotes/') === 0;
+			options.push({
+				name: isRemote ? branch.substring(8) : branch,
+				value: branch,
+				hint: isRemote ? 'Remote' : (branch === this.gitBranchHead ? 'HEAD' : 'Local')
+			});
 		}
 		return options;
 	}
@@ -849,26 +855,79 @@ class GitGraphView {
 			markdown: this.config.markdown
 		});
 
-		const badgeFontSize = parseFloat(getComputedStyle(this.badgesElem).fontSize) || 12.5;
-		const rootFontSize = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-		const characterWidth = badgeFontSize * 0.56;
-		const workspaceWidth = Math.max(240, this.graph.getWorkspaceWidth());
-		const minBadgeWidth = Math.min(107, Math.max(67, Math.floor(workspaceWidth * 0.18) + 3));
-		const maxBadgeWidth = Math.min(463, Math.max(243, Math.round(workspaceWidth * 0.46) + 3));
-		const nodes = this.graph.getCommitNodeLayouts(this.commits, (commit) => {
-			const refCount = commit.heads.length + commit.remotes.length + commit.tags.length + (commit.stash !== null ? 1 : 0);
-			if (refCount === 0) {
-				return Math.max(67, Math.min(323, Math.round(commit.message.length * characterWidth + rootFontSize * 1.5) + 3));
+		const computedBadgesStyle = getComputedStyle(this.badgesElem);
+		const badgeFontSize = parseFloat(computedBadgesStyle.fontSize) || 12.5;
+		const badgeFontFamily = computedBadgesStyle.fontFamily || 'sans-serif';
+		const fallbackCharWidth = badgeFontSize * 0.5;
+		const measureCanvas = document.createElement('canvas');
+		const measureCtx = measureCanvas.getContext('2d');
+		if (measureCtx) {
+			measureCtx.font = `500 ${badgeFontSize}px ${badgeFontFamily}`;
+		}
+		const measureText = (text: string, weight?: string): number => {
+			if (!text) return 0;
+			if (!measureCtx) return text.length * fallbackCharWidth;
+			if (weight) {
+				measureCtx.font = `${weight} ${badgeFontSize}px ${badgeFontFamily}`;
 			}
-			let refChars = 0;
-			for (let r = 0; r < commit.heads.length; r++) refChars += commit.heads[r].length;
-			for (let r = 0; r < commit.remotes.length; r++) refChars += commit.remotes[r].name.length;
-			for (let r = 0; r < commit.tags.length; r++) refChars += commit.tags[r].name.length;
-			if (commit.stash !== null) refChars += Math.max(0, commit.stash.selector.length - 5);
+			const w = measureCtx.measureText(text).width;
+			if (weight) {
+				measureCtx.font = `500 ${badgeFontSize}px ${badgeFontFamily}`;
+			}
+			return w;
+		};
+		const refMeasureFont = `500 11px ${badgeFontFamily}`;
+		const measureRefText = (text: string): number => {
+			if (!text) return 0;
+			if (!measureCtx) return text.length * 11 * 0.52;
+			measureCtx.font = refMeasureFont;
+			const w = measureCtx.measureText(text).width;
+			measureCtx.font = `500 ${badgeFontSize}px ${badgeFontFamily}`;
+			return w;
+		};
 
-			const refWidth = Math.min(230, refChars * characterWidth + refCount * rootFontSize * 1.5);
-			const subjectTarget = Math.min(215, Math.max(105, commit.message.length * characterWidth));
-			return Math.max(minBadgeWidth, Math.min(maxBadgeWidth, Math.round(refWidth + subjectTarget + rootFontSize * 1.5) + 3));
+		const workspaceWidth = Math.max(240, this.graph.getWorkspaceWidth());
+		const minBadgeWidth = 48;
+		const maxBadgeWidth = Math.min(460, Math.max(240, Math.round(workspaceWidth * 0.46)));
+		const nodes = this.graph.getCommitNodeLayouts(this.commits, (commit) => {
+			const isCurrent = commit.hash === currentHash;
+			const subjectWidth = measureText(commit.message, isCurrent ? '600' : undefined);
+			const branchLabels = getBranchLabels(commit.heads, commit.remotes);
+
+			let refsWidth = 0;
+			let itemCount = 1; // subject
+			if (commit.hash === this.commitHead) {
+				refsWidth += 8; // .commitHeadDot
+				itemCount++;
+			}
+			for (let r = 0; r < branchLabels.heads.length; r++) {
+				const head = branchLabels.heads[r];
+				let pillW = 14 + Math.min(170, measureRefText(head.name)) + 10;
+				for (let k = 0; k < head.remotes.length; k++) {
+					pillW += Math.min(170, measureRefText(head.remotes[k])) + 9;
+				}
+				refsWidth += Math.min(195, pillW);
+				itemCount++;
+			}
+			for (let r = 0; r < branchLabels.remotes.length; r++) {
+				const name = branchLabels.remotes[r].name;
+				refsWidth += Math.min(195, 14 + Math.min(170, measureRefText(name)) + 10);
+				itemCount++;
+			}
+			for (let r = 0; r < commit.tags.length; r++) {
+				refsWidth += Math.min(195, 14 + Math.min(170, measureRefText(commit.tags[r].name)) + 10);
+				itemCount++;
+			}
+			if (commit.stash !== null) {
+				const stashLabel = commit.stash.selector.substring(5);
+				refsWidth += Math.min(195, 14 + Math.min(170, measureRefText(stashLabel)) + 10);
+				itemCount++;
+			}
+
+			const gaps = Math.max(0, itemCount - 1) * 5;
+			const chromePadding = 20; // 8px*2 padding + 2px border + 2px subpixel buffer
+			const exactWidth = Math.ceil(subjectWidth + refsWidth + gaps + chromePadding);
+			return Math.max(minBadgeWidth, Math.min(maxBadgeWidth, exactWidth));
 		}, badgeHeight);
 		const placedBadges = computeBadgeLayout({
 			workspaceWidth,
@@ -923,11 +982,15 @@ class GitGraphView {
 				? (this.config.referenceLabels.tagLabelsOnRight ? messageHtml + refTags : refTags + messageHtml) + refBranches + commitDot
 				: commitDot + refBranches + (this.config.referenceLabels.tagLabelsOnRight ? messageHtml + refTags : refTags + messageHtml);
 
+			const posStyle = sideStr === 'left'
+				? 'left:' + (b.x + b.width).toFixed(1) + 'px;transform:translateX(-100%);'
+				: 'left:' + b.x.toFixed(1) + 'px;';
+
 			html += '<button type="button" class="commitBadge' +
 				(commit.hash === currentHash ? ' current' : '') +
 				(mutedCommits[b.index] ? ' mute' : '') +
 				(isSelected ? ' is-selected' : '') +
-				'" data-id="' + b.index + '" data-side="' + sideStr + '" style="left:' + b.x.toFixed(1) + 'px;top:' + b.y.toFixed(1) + 'px;width:' + b.width.toFixed(1) + 'px;height:' + b.height + 'px;--badge-branch-colour:' + b.colour + ';" aria-label="' + escapeHtml(commit.message) + '">' +
+				'" data-id="' + b.index + '" data-side="' + sideStr + '" style="' + posStyle + 'top:' + b.y.toFixed(1) + 'px;width:fit-content;max-width:' + b.width.toFixed(1) + 'px;height:' + b.height + 'px;--badge-branch-colour:' + b.colour + ';" aria-label="' + escapeHtml(commit.message) + '">' +
 				innerHtml +
 				'</button>';
 		}
@@ -2575,15 +2638,17 @@ class GitGraphView {
 
 		const contentWidth = contentElem.clientWidth || this.scrollElem.clientWidth;
 		const popWidth = popover.offsetWidth;
-		const badgeLeft = anchorElem.offsetLeft;
+		const contentRect = contentElem.getBoundingClientRect();
+		const anchorRect = anchorElem.getBoundingClientRect();
+		const badgeLeft = anchorRect.left - contentRect.left;
+		const badgeRight = anchorRect.right - contentRect.left;
 		const badgeTop = anchorElem.offsetTop;
-		const badgeWidth = anchorElem.offsetWidth;
 		const badgeHeight = anchorElem.offsetHeight;
 		const margin = 8;
 		const side = anchorElem.dataset.side === 'left' ? 'left' : 'right';
 
 		let left = side === 'left'
-			? (badgeLeft + badgeWidth - popWidth)
+			? (badgeRight - popWidth)
 			: badgeLeft;
 		left = Math.max(margin, Math.min(left, contentWidth - popWidth - margin));
 
@@ -2592,7 +2657,6 @@ class GitGraphView {
 
 		const viewRect = this.scrollElem.getBoundingClientRect();
 		const popRect = popover.getBoundingClientRect();
-		const anchorRect = anchorElem.getBoundingClientRect();
 		const availableDown = Math.max(0, this.scrollElem.scrollHeight - this.scrollElem.clientHeight - this.scrollElem.scrollTop);
 		const maxDownWithoutHidingBadge = Math.max(0, anchorRect.top - (viewRect.top + scrollMargin));
 		const neededDown = Math.max(0, popRect.bottom - (viewRect.bottom - scrollMargin));
