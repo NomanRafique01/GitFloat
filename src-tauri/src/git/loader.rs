@@ -82,7 +82,7 @@ async fn get_branches(
         if line.len() < 2 {
             continue;
         }
-        let name = line[2..].split(" -> ").next().unwrap_or("");
+        let name = line[2..].split(" -> ").next().unwrap_or("").trim();
         if is_invalid_branch(name)
             || hide_patterns.iter().any(|p| name.starts_with(p))
             || is_remote_head_branch(name)
@@ -171,7 +171,7 @@ fn build_log_scope_args(
             } else {
                 for r in remotes {
                     if !hide_remotes.iter().any(|h| h == r) {
-                        args.push(format!("--remotes={r}"));
+                        args.push(format!("--glob=refs/remotes/{r}/*"));
                     }
                 }
             }
@@ -179,11 +179,15 @@ fn build_log_scope_args(
         if include_reflogs {
             args.push("--reflog".to_string());
         }
-        args.push("HEAD".to_string());
+        let mut seen_base_hashes = HashSet::new();
         for s in stashes {
-            args.push(s.hash.clone());
+            if seen_base_hashes.insert(s.base_hash.as_str()) {
+                args.push(s.base_hash.clone());
+            }
         }
+        args.push("HEAD".to_string());
     }
+    args.push("--".to_string());
     args
 }
 
@@ -237,7 +241,11 @@ async fn get_log(
     let stdout = match spawn_git_lossy(&arg_refs, Some(repo)).await {
         Ok(out) => out,
         Err(err) => {
-            if err.contains("does not have any commits yet") || err.contains("bad default revision 'HEAD'") {
+            if err.contains("does not have any commits yet")
+                || err.contains("bad default revision 'HEAD'")
+                || err.contains("bad revision 'HEAD'")
+                || err.contains("ambiguous argument 'HEAD'")
+            {
                 return Ok(Vec::new());
             }
             return Err(err);
@@ -330,7 +338,17 @@ async fn get_refs(
     args.push("-d");
     args.push("--head");
 
-    let stdout = spawn_git_lossy(&args, Some(repo)).await?;
+    let stdout = match spawn_git_lossy(&args, Some(repo)).await {
+        Ok(out) => out,
+        Err(_) => {
+            return Ok(RefData {
+                head: None,
+                heads: Vec::new(),
+                tags: Vec::new(),
+                remotes: Vec::new(),
+            });
+        }
+    };
     let hide_patterns: Vec<String> = hide_remotes.iter().map(|r| format!("refs/remotes/{r}/")).collect();
 
     let mut data = RefData {
@@ -359,7 +377,7 @@ async fn get_refs(
                 annotated,
             });
         } else if let Some(name) = r.strip_prefix("refs/remotes/") {
-            if !hide_patterns.iter().any(|p| r.starts_with(p)) && !r.ends_with("/HEAD") {
+            if !r.ends_with("/HEAD") && !hide_patterns.iter().any(|p| r.starts_with(p)) {
                 data.remotes.push(RefRemote {
                     hash: hash.to_string(),
                     name: name.to_string(),
@@ -608,6 +626,96 @@ pub async fn get_commits(
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn verify_graph_loader_on_gitfloat_repo() {
+        let repo = std::env::current_dir()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .to_string_lossy()
+            .replace('\\', "/");
+        let info = get_repo_info(&repo, true, true, &[]).await;
+        assert!(info.error.is_none(), "repo info error: {:?}", info.error);
+        let data = get_commits(
+            &repo,
+            None,
+            300,
+            true,
+            true,
+            false,
+            false,
+            "date",
+            &info.remotes,
+            &[],
+            &info.stashes,
+        )
+        .await;
+        assert!(data.error.is_none(), "commits error: {:?}", data.error);
+        assert!(!data.commits.is_empty(), "commits should not be empty");
+        println!(
+            "RUST_CHECK head={:?} branches={} commits={} total={} first_hash={} first_parents={:?}",
+            info.head,
+            info.branches.len(),
+            data.commits.len(),
+            data.total_commits,
+            data.commits[0].hash,
+            data.commits[0].parents
+        );
+        for c in data.commits.iter().take(6) {
+            println!(
+                "  {} parents={:?} heads={:?} remotes={:?} msg={}",
+                &c.hash[..c.hash.len().min(7)],
+                c.parents.iter().map(|p| &p[..p.len().min(7)]).collect::<Vec<_>>(),
+                c.heads,
+                c.remotes.iter().map(|r| &r.name).collect::<Vec<_>>(),
+                &c.message[..c.message.len().min(40)]
+            );
+        }
+
+        let toolceo = "C:/Users/pc/Desktop/My Projects/ToolCEO";
+        if std::path::Path::new(toolceo).exists() {
+            let t_info = get_repo_info(toolceo, true, true, &[]).await;
+            assert!(t_info.error.is_none());
+            let t_data = get_commits(
+                toolceo,
+                None,
+                300,
+                true,
+                true,
+                false,
+                false,
+                "date",
+                &t_info.remotes,
+                &[],
+                &t_info.stashes,
+            )
+            .await;
+            assert!(t_data.error.is_none());
+            println!(
+                "RUST_TOOLCEO commits={} head={:?} stashes={} tags={}",
+                t_data.commits.len(),
+                t_data.head,
+                t_info.stashes.len(),
+                t_data.tags.len()
+            );
+            for (i, c) in t_data.commits.iter().take(5).enumerate() {
+                println!(
+                    "  {} {} p={:?} h={:?} r={:?}",
+                    i,
+                    &c.hash[..c.hash.len().min(7)],
+                    c.parents.iter().map(|p| &p[..p.len().min(7)]).collect::<Vec<_>>(),
+                    c.heads,
+                    c.remotes.iter().map(|r| &r.name).collect::<Vec<_>>()
+                );
+            }
+        }
+    }
+}
+
 async fn get_config_list(repo: &str, location: Option<&str>) -> HashMap<String, String> {
     let mut args = vec!["--no-pager", "config", "--list", "-z", "--includes"];
     let loc_flag;
@@ -686,5 +794,228 @@ pub async fn get_config(repo: &str, remotes: &[String]) -> GitRepoConfigData {
             },
         }),
         error: None,
+    }
+}
+
+#[cfg(test)]
+mod remote_tests {
+    use super::*;
+    use std::process::Command;
+
+    fn run_git(cwd: &std::path::Path, args: &[&str]) -> String {
+        let out = Command::new("git")
+            .args(args)
+            .current_dir(cwd)
+            .output()
+            .expect("git command failed");
+        assert!(
+            out.status.success(),
+            "git {:?} failed: {}",
+            args,
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8_lossy(&out.stdout).to_string()
+    }
+
+    #[tokio::test]
+    async fn show_remote_branches_works_across_remotes_and_empty_repo() {
+        let base = std::env::temp_dir().join(format!(
+            "gitfloat_remote_test_{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let empty_repo = base.join("empty");
+        let remote_origin = base.join("origin.git");
+        let remote_upstream = base.join("upstream.git");
+        let work_repo = base.join("work");
+        std::fs::create_dir_all(&empty_repo).unwrap();
+        std::fs::create_dir_all(&remote_origin).unwrap();
+        std::fs::create_dir_all(&remote_upstream).unwrap();
+        std::fs::create_dir_all(&work_repo).unwrap();
+
+        // 1. Empty repository should not error with show_remote_branches toggled
+        run_git(&empty_repo, &["init"]);
+        let empty_path = empty_repo.to_string_lossy().to_string();
+        let empty_info = get_repo_info(&empty_path, true, false, &[]).await;
+        assert!(empty_info.error.is_none());
+        let empty_commits = get_commits(
+            &empty_path,
+            None,
+            50,
+            true,
+            true,
+            false,
+            false,
+            "date",
+            &[],
+            &[],
+            &[],
+        )
+        .await;
+        assert!(empty_commits.error.is_none(), "empty_commits error: {:?}", empty_commits.error);
+
+        // 2. Repository with origin + upstream remote-only branch
+        run_git(&remote_origin, &["init", "--bare"]);
+        run_git(&remote_upstream, &["init", "--bare"]);
+        run_git(&work_repo, &["init", "-b", "main"]);
+        run_git(&work_repo, &["config", "user.name", "Test"]);
+        run_git(&work_repo, &["config", "user.email", "test@example.com"]);
+        std::fs::write(work_repo.join("a.txt"), "one\n").unwrap();
+        run_git(&work_repo, &["add", "."]);
+        run_git(&work_repo, &["commit", "-m", "init"]);
+
+        run_git(
+            &work_repo,
+            &["remote", "add", "origin", remote_origin.to_str().unwrap()],
+        );
+        run_git(
+            &work_repo,
+            &[
+                "remote",
+                "add",
+                "upstream",
+                remote_upstream.to_str().unwrap(),
+            ],
+        );
+        run_git(&work_repo, &["push", "origin", "main"]);
+
+        // Create a commit only on upstream/feature-up
+        run_git(&work_repo, &["checkout", "-b", "feature-up"]);
+        std::fs::write(work_repo.join("b.txt"), "two\n").unwrap();
+        run_git(&work_repo, &["add", "."]);
+        run_git(&work_repo, &["commit", "-m", "upstream only"]);
+        run_git(&work_repo, &["push", "upstream", "feature-up"]);
+        run_git(&work_repo, &["checkout", "main"]);
+        run_git(&work_repo, &["branch", "-D", "feature-up"]);
+        run_git(&work_repo, &["fetch", "--all"]);
+
+        let work_path = work_repo.to_string_lossy().to_string();
+
+        // show_remote_branches = true -> includes remotes/origin/main & remotes/upstream/feature-up
+        let info_on = get_repo_info(&work_path, true, false, &[]).await;
+        assert!(info_on.branches.iter().any(|b| b == "remotes/origin/main"));
+        assert!(info_on
+            .branches
+            .iter()
+            .any(|b| b == "remotes/upstream/feature-up"));
+
+        // show_remote_branches = false -> excludes remote branches
+        let info_off = get_repo_info(&work_path, false, false, &[]).await;
+        assert!(!info_off.branches.iter().any(|b| b.starts_with("remotes/")));
+
+        // get_commits with show_remote_branches = true & hide_remotes = ["origin"]
+        // must still show upstream/feature-up commit via --glob=refs/remotes/upstream/*
+        let commits_filtered = get_commits(
+            &work_path,
+            None,
+            50,
+            true,
+            true,
+            false,
+            false,
+            "date",
+            &info_on.remotes,
+            &["origin".to_string()],
+            &[],
+        )
+        .await;
+        assert!(commits_filtered
+            .commits
+            .iter()
+            .any(|c| c.message == "upstream only"));
+
+        // get_commits with show_remote_branches = false -> excludes remote-only commit
+        let commits_off = get_commits(
+            &work_path,
+            None,
+            50,
+            true,
+            false,
+            false,
+            false,
+            "date",
+            &info_on.remotes,
+            &[],
+            &[],
+        )
+        .await;
+        assert!(!commits_off
+            .commits
+            .iter()
+            .any(|c| c.message == "upstream only"));
+
+        // 3. Local-only repository (no remotes) with show_remote_branches = true/false
+        let local_only_repo = base.join("local_only");
+        std::fs::create_dir_all(&local_only_repo).unwrap();
+        run_git(&local_only_repo, &["init", "-b", "main"]);
+        run_git(&local_only_repo, &["config", "user.name", "Test"]);
+        run_git(&local_only_repo, &["config", "user.email", "test@example.com"]);
+        std::fs::write(local_only_repo.join("l.txt"), "local\n").unwrap();
+        run_git(&local_only_repo, &["add", "."]);
+        run_git(&local_only_repo, &["commit", "-m", "local init"]);
+        let local_path = local_only_repo.to_string_lossy().to_string();
+        let local_info = get_repo_info(&local_path, true, false, &[]).await;
+        assert!(local_info.error.is_none());
+        assert!(local_info.remotes.is_empty());
+        assert_eq!(local_info.branches, vec!["main".to_string()]);
+        let local_commits = get_commits(
+            &local_path,
+            None,
+            50,
+            true,
+            true,
+            false,
+            false,
+            "date",
+            &local_info.remotes,
+            &[],
+            &[],
+        )
+        .await;
+        assert!(local_commits.error.is_none());
+        assert_eq!(local_commits.commits.len(), 1);
+
+        // 4. Symbolic remote HEAD (origin/HEAD) must be filtered out of branches & commit.remotes
+        run_git(&work_repo, &["remote", "set-head", "origin", "main"]);
+        let info_with_sym = get_repo_info(&work_path, true, false, &[]).await;
+        assert!(!info_with_sym.branches.iter().any(|b| b.ends_with("/HEAD")));
+
+        // 5. Selecting a specific remote branch loads its commits and remote ref badges
+        let selected_remote = vec!["remotes/upstream/feature-up".to_string()];
+        let commits_specific = get_commits(
+            &work_path,
+            Some(&selected_remote),
+            50,
+            true,
+            true,
+            false,
+            false,
+            "date",
+            &info_on.remotes,
+            &[],
+            &[],
+        )
+        .await;
+        assert!(commits_specific.error.is_none());
+        let up_commit = commits_specific
+            .commits
+            .iter()
+            .find(|c| c.message == "upstream only")
+            .expect("upstream only commit missing");
+        assert!(up_commit
+            .remotes
+            .iter()
+            .any(|r| r.name == "upstream/feature-up"));
+        assert!(!up_commit.remotes.iter().any(|r| r.name.ends_with("/HEAD")));
+
+        // 6. When show_remote_branches = false, no remote ref badges appear on commits
+        assert!(commits_off
+            .commits
+            .iter()
+            .all(|c| c.remotes.is_empty()));
+
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

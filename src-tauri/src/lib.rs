@@ -149,40 +149,9 @@ fn clamp_initial_bounds(monitor: &Monitor) -> (PhysicalPosition<i32>, PhysicalSi
 }
 
 #[tauri::command]
-fn window_toggle_maximize(window: tauri::Window, state: tauri::State<AppRuntime>) {
-    let is_max = state.last_maximized.lock().map(|g| *g).unwrap_or(false);
-    if is_max {
+fn window_toggle_maximize(window: tauri::Window) {
+    if window.is_maximized().unwrap_or(false) {
         let _ = window.unmaximize();
-        let restored = state.restore_bounds.lock().ok().and_then(|mut g| g.take());
-        if let Some((pos, size)) = restored {
-            let _ = window.set_size(size);
-            let _ = window.set_position(pos);
-        } else if let Ok(Some(mon)) = window.current_monitor().or_else(|_| window.primary_monitor()) {
-            let (pos, size) = clamp_initial_bounds(&mon);
-            let _ = window.set_size(size);
-            let _ = window.set_position(pos);
-        }
-        if let Ok(mut prev) = state.last_maximized.lock() {
-            *prev = false;
-        }
-        let _ = window.emit("window:maximized-changed", false);
-        return;
-    }
-
-    if let (Ok(pos), Ok(size)) = (window.outer_position(), window.outer_size()) {
-        if let Ok(mut guard) = state.restore_bounds.lock() {
-            *guard = Some((pos, size));
-        }
-    }
-
-    if let Ok(Some(mon)) = window.current_monitor().or_else(|_| window.primary_monitor()) {
-        let (pos, size) = taskbar_safe_work_area(&mon);
-        let _ = window.set_position(pos);
-        let _ = window.set_size(size);
-        if let Ok(mut prev) = state.last_maximized.lock() {
-            *prev = true;
-        }
-        let _ = window.emit("window:maximized-changed", true);
     } else {
         let _ = window.maximize();
     }
@@ -332,18 +301,12 @@ pub fn run() {
             let win_clone = main_win.clone();
             main_win.on_window_event(move |event| {
                 if let WindowEvent::Resized(_) = event {
-                    if win_clone.is_maximized().unwrap_or(false) {
-                        let _ = win_clone.unmaximize();
-                        if let Ok(Some(mon)) = win_clone.current_monitor().or_else(|_| win_clone.primary_monitor()) {
-                            let (pos, size) = taskbar_safe_work_area(&mon);
-                            let _ = win_clone.set_position(pos);
-                            let _ = win_clone.set_size(size);
-                        }
+                    if let Ok(is_max) = win_clone.is_maximized() {
                         let runtime = win_clone.state::<AppRuntime>();
                         if let Ok(mut prev) = runtime.last_maximized.lock() {
-                            if !*prev {
-                                *prev = true;
-                                let _ = win_clone.emit("window:maximized-changed", true);
+                            if *prev != is_max {
+                                *prev = is_max;
+                                let _ = win_clone.emit("window:maximized-changed", is_max);
                             }
                         };
                     }

@@ -12,7 +12,7 @@ use tokio::process::Command;
 #[cfg(target_os = "windows")]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
-pub const UNCOMMITTED: &str = "UNCOMMITTED";
+pub const UNCOMMITTED: &str = "*";
 pub const GIT_LOG_SEPARATOR: &str = "XX7Nal-YARtTpjCikii9nJxER19D6diSyk-AWkPb";
 
 pub async fn spawn_git(args: &[&str], repo: Option<&str>) -> Result<Vec<u8>, String> {

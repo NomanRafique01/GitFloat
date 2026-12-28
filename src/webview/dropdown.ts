@@ -20,11 +20,13 @@ class Dropdown {
 	private doubleClickTimeout: NodeJS.Timer | null = null;
 
 	private readonly elem: HTMLElement;
-	private readonly currentValueElem: HTMLDivElement;
+	private readonly currentValueElem: HTMLButtonElement;
+	private readonly currentValueTextElem: HTMLSpanElement;
 	private readonly menuElem: HTMLDivElement;
 	private readonly optionsElem: HTMLDivElement;
 	private readonly noResultsElem: HTMLDivElement;
 	private readonly filterInput: HTMLInputElement;
+	private activeOptionIndex: number = -1;
 
 	/**
 	 * Constructs a Dropdown instance.
@@ -49,36 +51,56 @@ class Dropdown {
 
 		this.filterInput = filter.appendChild(document.createElement('input'));
 		this.filterInput.className = 'dropdownFilterInput';
-		this.filterInput.placeholder = 'Filter ' + dropdownType + '...';
+		this.filterInput.type = 'search';
+		this.filterInput.placeholder = 'Filter ' + dropdownType.toLowerCase() + '...';
 
 		this.optionsElem = this.menuElem.appendChild(document.createElement('div'));
 		this.optionsElem.className = 'dropdownOptions';
+		this.optionsElem.setAttribute('role', 'listbox');
+		if (multipleAllowed) this.optionsElem.setAttribute('aria-multiselectable', 'true');
 
 		this.noResultsElem = this.menuElem.appendChild(document.createElement('div'));
 		this.noResultsElem.className = 'dropdownNoResults';
-		this.noResultsElem.innerHTML = 'No results found.';
+		this.noResultsElem.innerHTML = 'No matching ' + dropdownType.toLowerCase() + '.';
 
-		this.currentValueElem = this.elem.appendChild(document.createElement('div'));
+		this.currentValueElem = document.createElement('button');
+		this.currentValueElem.type = 'button';
 		this.currentValueElem.className = 'dropdownCurrentValue';
+		this.currentValueElem.setAttribute('aria-haspopup', 'listbox');
+		this.currentValueElem.setAttribute('aria-expanded', 'false');
+
+		this.currentValueTextElem = document.createElement('span');
+		this.currentValueTextElem.className = 'dropdownCurrentValueText';
+		this.currentValueElem.appendChild(this.currentValueTextElem);
+
+		const chevron = document.createElement('span');
+		chevron.className = 'dropdownChevron';
+		chevron.setAttribute('aria-hidden', 'true');
+		chevron.innerHTML = '<svg viewBox="0 0 12 12" width="12" height="12"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M3 4.5L6 7.5L9 4.5"/></svg>';
+		this.currentValueElem.appendChild(chevron);
+
+		this.elem.appendChild(this.currentValueElem);
 
 		alterClass(this.elem, 'multi', multipleAllowed);
 		this.elem.appendChild(this.menuElem);
 
 		document.addEventListener('click', (e) => {
 			if (!e.target) return;
-			if (e.target === this.currentValueElem) {
+			const target = <HTMLElement>e.target;
+			if (target === this.currentValueElem || target.closest('.dropdownCurrentValue') === this.currentValueElem) {
 				this.dropdownVisible = !this.dropdownVisible;
 				if (this.dropdownVisible) {
 					this.filterInput.value = '';
 					this.filter();
 				}
-				this.elem.classList.toggle('dropdownOpen');
+				this.elem.classList.toggle('dropdownOpen', this.dropdownVisible);
+				this.currentValueElem.setAttribute('aria-expanded', this.dropdownVisible ? 'true' : 'false');
 				if (this.dropdownVisible) this.filterInput.focus();
 			} else if (this.dropdownVisible) {
-				if ((<HTMLElement>e.target).closest('.dropdown') !== this.elem) {
+				if (target.closest('.dropdown') !== this.elem) {
 					this.close();
 				} else {
-					const option = <HTMLElement | null>(<HTMLElement>e.target).closest('.dropdownOption');
+					const option = <HTMLElement | null>target.closest('.dropdownOption');
 					if (option !== null && option.parentNode === this.optionsElem && typeof option.dataset.id !== 'undefined') {
 						this.onOptionClick(parseInt(option.dataset.id!));
 					}
@@ -86,7 +108,35 @@ class Dropdown {
 			}
 		}, true);
 		document.addEventListener('contextmenu', () => this.close(), true);
-		this.filterInput.addEventListener('keyup', () => this.filter());
+		this.filterInput.addEventListener('input', () => this.filter());
+		this.elem.addEventListener('keydown', (e) => {
+			if (!this.dropdownVisible) {
+				if ((e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ') && document.activeElement === this.currentValueElem) {
+					e.preventDefault();
+					this.dropdownVisible = true;
+					this.filterInput.value = '';
+					this.filter();
+					this.elem.classList.add('dropdownOpen');
+					this.currentValueElem.setAttribute('aria-expanded', 'true');
+					this.filterInput.focus();
+				}
+				return;
+			}
+			if (e.key === 'Escape') {
+				e.preventDefault();
+				this.close();
+				this.currentValueElem.focus();
+			} else if (e.key === 'ArrowDown') {
+				e.preventDefault();
+				this.moveActiveOption(1);
+			} else if (e.key === 'ArrowUp') {
+				e.preventDefault();
+				this.moveActiveOption(-1);
+			} else if (e.key === 'Enter' && this.activeOptionIndex >= 0) {
+				e.preventDefault();
+				this.onOptionClick(this.activeOptionIndex);
+			}
+		});
 	}
 
 	/**
@@ -203,12 +253,50 @@ class Dropdown {
 	}
 
 	/**
+	 * Open the dropdown.
+	 */
+	public open() {
+		if (this.dropdownVisible) return;
+		this.dropdownVisible = true;
+		this.filterInput.value = '';
+		this.filter();
+		this.elem.classList.add('dropdownOpen');
+		this.currentValueElem.setAttribute('aria-expanded', 'true');
+		this.filterInput.focus();
+	}
+
+	/**
 	 * Close the dropdown.
 	 */
 	public close() {
 		this.elem.classList.remove('dropdownOpen');
+		this.currentValueElem.setAttribute('aria-expanded', 'false');
 		this.dropdownVisible = false;
+		this.activeOptionIndex = -1;
 		this.clearDoubleClickTimeout();
+	}
+
+	private moveActiveOption(delta: number) {
+		const visibleIndices: number[] = [];
+		for (let i = 0; i < this.optionsElem.children.length; i++) {
+			const el = <HTMLElement>this.optionsElem.children[i];
+			if (el.style.display !== 'none') visibleIndices.push(i);
+		}
+		if (visibleIndices.length === 0) {
+			this.activeOptionIndex = -1;
+			return;
+		}
+		const pos = visibleIndices.indexOf(this.activeOptionIndex);
+		const nextPos = pos === -1
+			? (delta > 0 ? 0 : visibleIndices.length - 1)
+			: (pos + delta + visibleIndices.length) % visibleIndices.length;
+		this.activeOptionIndex = visibleIndices[nextPos];
+		for (let i = 0; i < this.optionsElem.children.length; i++) {
+			const el = <HTMLElement>this.optionsElem.children[i];
+			const isActive = i === this.activeOptionIndex;
+			el.classList.toggle('is-active', isActive);
+			if (isActive) el.scrollIntoView({ block: 'nearest' });
+		}
 	}
 
 	/**
@@ -219,14 +307,16 @@ class Dropdown {
 
 		const curValueText = formatCommaSeparatedList(this.getSelectedOptions(true));
 		this.currentValueElem.title = curValueText;
-		this.currentValueElem.innerHTML = escapeHtml(curValueText);
+		this.currentValueTextElem.textContent = curValueText;
 
 		let html = '';
 		for (let i = 0; i < this.options.length; i++) {
 			const escapedName = escapeHtml(this.options[i].name);
-			html += '<div class="dropdownOption' + (this.optionsSelected[i] ? ' ' + CLASS_SELECTED : '') + '" data-id="' + i + '" title="' + escapedName + '">' +
-				(this.multipleAllowed && this.optionsSelected[i] ? '<div class="dropdownOptionMultiSelected">' + SVG_ICONS.check + '</div>' : '') +
-				escapedName + (typeof this.options[i].hint === 'string' && this.options[i].hint !== '' ? '<span class="dropdownOptionHint">' + escapeHtml(this.options[i].hint!) + '</span>' : '') +
+			const isSelected = this.optionsSelected[i];
+			html += '<div class="dropdownOption' + (isSelected ? ' ' + CLASS_SELECTED : '') + '" data-id="' + i + '" role="option" aria-selected="' + (isSelected ? 'true' : 'false') + '" title="' + escapedName + '">' +
+				(this.multipleAllowed ? '<span class="dropdownOptionMultiSelected">' + SVG_ICONS.check + '</span>' : '') +
+				'<span class="dropdownOptionLabel">' + escapedName + '</span>' +
+				(typeof this.options[i].hint === 'string' && this.options[i].hint !== '' ? '<span class="dropdownOptionHint">' + escapeHtml(this.options[i].hint!) + '</span>' : '') +
 				(this.showInfo ? '<div class="dropdownOptionInfo" title="' + escapeHtml(this.options[i].value) + '">' + SVG_ICONS.info + '</div>' : '') +
 				'</div>';
 		}
@@ -235,11 +325,9 @@ class Dropdown {
 		this.filterInput.style.display = 'none';
 		this.noResultsElem.style.display = 'none';
 		this.menuElem.style.cssText = 'opacity:0; display:block;';
-		// Width must be at least 138px for the filter element.
-		// Don't need to add 12px if showing (info icons or multi checkboxes) and the scrollbar isn't needed. The scrollbar isn't needed if: menuElem height + filter input (25px) < 297px
 		const menuElemRect = this.menuElem.getBoundingClientRect();
-		this.currentValueElem.style.width = Math.max(Math.ceil(menuElemRect.width) + ((this.showInfo || this.multipleAllowed) && menuElemRect.height < 272 ? 0 : 12), 138) + 'px';
-		this.menuElem.style.cssText = 'right:0; overflow-y:auto; max-height:297px;'; // Max height for the dropdown is [filter (31px) + 9.5 * dropdown item (28px) = 297px]
+		this.currentValueElem.style.width = Math.max(Math.min(Math.ceil(menuElemRect.width) + 12, 260), 132) + 'px';
+		this.menuElem.style.cssText = 'left:0; overflow-y:auto; max-height:312px;';
 		if (this.dropdownVisible) this.filter();
 	}
 
@@ -250,9 +338,10 @@ class Dropdown {
 		let val = this.filterInput.value.toLowerCase(), match, matches = false;
 		for (let i = 0; i < this.options.length; i++) {
 			match = this.options[i].name.toLowerCase().indexOf(val) > -1;
-			(<HTMLElement>this.optionsElem.children[i]).style.display = match ? 'block' : 'none';
+			(<HTMLElement>this.optionsElem.children[i]).style.display = match ? 'flex' : 'none';
 			if (match) matches = true;
 		}
+		this.activeOptionIndex = -1;
 		this.filterInput.style.display = 'block';
 		this.noResultsElem.style.display = matches ? 'none' : 'block';
 	}

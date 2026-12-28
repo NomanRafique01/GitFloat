@@ -222,3 +222,174 @@ test('Graph grows all branches on right side and places all badges including mai
 	assert.equal(normalLayouts.length, 4);
 	assert.notEqual(normalLayouts[1].side, normalLayouts[2].side, 'normal mode branches should alternate sides');
 });
+
+test('Graph accurately visualizes complex commit history (uncommitted, stash, merge, branches, mute, first-parent) with zero badge overlaps', () => {
+	const { Graph } = loadGraphModule();
+	const { computeBadgeLayout } = loadBadgeLayoutModule();
+	const config = {
+		colours: ['#e5141f', '#3b82f6', '#22c55e', '#f59e0b'],
+		grid: { x: 16, y: 28, offsetX: 16, offsetY: 14, expandY: 200 },
+		style: 0,
+		uncommittedChanges: 2
+	};
+
+	// Realistic topology:
+	// 0: * (uncommitted) -> c1
+	// 1: c1 (main HEAD, merge of c2 and c4) -> [c2, c4]
+	// 2: c2 (stash on c3) -> [c3]
+	// 3: c3 (main) -> [c6]
+	// 4: c4 (feature/ui) -> [c5]
+	// 5: c5 (feature/ui base) -> [c6]
+	// 6: c6 (root) -> []
+	const commits = [
+		{ hash: '*', parents: ['c1'], author: '*', email: '', date: 170, message: 'Uncommitted Changes (2)', heads: [], remotes: [], tags: [], stash: null },
+		{ hash: 'c1', parents: ['c2', 'c4'], author: 'A', email: 'a@b', date: 160, message: 'Merge pull request #12 from feature/ui', heads: ['main'], remotes: [{ name: 'origin/main', remote: 'origin' }], tags: [], stash: null },
+		{ hash: 'c2', parents: ['c3'], author: 'A', email: 'a@b', date: 150, message: 'WIP on main: temp work', heads: [], remotes: [], tags: [], stash: { selector: 'refs/stash@{0}', baseHash: 'c3', untrackedFilesHash: null } },
+		{ hash: 'c3', parents: ['c6'], author: 'A', email: 'a@b', date: 140, message: 'feat: core layout', heads: [], remotes: [], tags: [{ name: 'v1.0.0', annotated: true }], stash: null },
+		{ hash: 'c4', parents: ['c5'], author: 'B', email: 'b@b', date: 130, message: 'style: refine badges', heads: ['feature/ui'], remotes: [{ name: 'origin/feature/ui', remote: 'origin' }], tags: [], stash: null },
+		{ hash: 'c5', parents: ['c6'], author: 'B', email: 'b@b', date: 120, message: 'feat: add badges', heads: [], remotes: [], tags: [], stash: null },
+		{ hash: 'c6', parents: [], author: 'A', email: 'a@b', date: 110, message: 'chore: initial commit', heads: [], remotes: [], tags: [], stash: null }
+	];
+	const lookup = { '*': 0, c1: 1, c2: 2, c3: 3, c4: 4, c5: 5, c6: 6 };
+
+	const graph = new Graph('commitGraph', { clientHeight: 800, clientWidth: 1200 }, config, { mergeCommits: true, commitsNotAncestorsOfHead: true });
+	graph.loadCommits(commits, 'c1', lookup, false);
+	graph.render(null);
+
+	// 1. Parent / child navigation matches commit history
+	assert.equal(graph.getFirstParentIndex(1), 2);
+	assert.equal(graph.getAlternativeParentIndex(1), 4);
+	assert.equal(graph.getFirstParentIndex(6), -1);
+
+	// 2. Mute logic: merge commit c1 is muted when mergeCommits=true; root c6 is ancestor of HEAD so not muted
+	const muted = graph.getMutedCommits('c1');
+	assert.equal(muted.length, commits.length);
+	assert.equal(muted[1], true, 'merge commit should be muted when muteConfig.mergeCommits is true');
+	assert.equal(muted[6], false, 'root ancestor of HEAD should not be muted');
+
+	// 3. Node layouts & badge placement have finite geometry and zero overlaps
+	const nodes = graph.getCommitNodeLayouts(commits, (c) => Math.max(80, Math.min(240, c.message.length * 7)));
+	assert.equal(nodes.length, commits.length);
+	for (const n of nodes) {
+		assert.ok(Number.isFinite(n.x) && n.x > 0);
+		assert.ok(Number.isFinite(n.y) && n.y > 0);
+		assert.ok(n.side === -1 || n.side === 1);
+	}
+
+	const placed = computeBadgeLayout({
+		workspaceWidth: 1200,
+		centerX: graph.getCenterX(),
+		nodes
+	});
+	assert.equal(placed.length, commits.length);
+	for (let i = 0; i < placed.length; i++) {
+		assert.ok(placed[i].stemPath.startsWith('M'), `badge ${i} must have a valid SVG stem path`);
+		for (let j = i + 1; j < placed.length; j++) {
+			assert.equal(overlap(placed[i], placed[j]), false, `badges ${i} and ${j} must not overlap`);
+		}
+	}
+
+	// 4. First-parent mode renders cleanly without errors
+	graph.loadCommits(commits, 'c1', lookup, true);
+	graph.render(null);
+	const firstParentNodes = graph.getCommitNodeLayouts(commits, () => 120);
+	assert.equal(firstParentNodes.length, commits.length);
+});
+
+test('computeBadgeLayout scales linearly on 2000 commits without heavy CPU or overlaps', () => {
+	const { computeBadgeLayout } = loadBadgeLayoutModule();
+	const nodes = [];
+	const total = 2000;
+	for (let i = 0; i < total; i++) {
+		const side = i % 2 === 0 ? 1 : -1;
+		nodes.push({
+			index: i,
+			x: 600 + side * 16,
+			y: 14 + i * 30,
+			side,
+			colour: side === 1 ? '#e51d36' : '#159b68',
+			minPathX: 584,
+			maxPathX: 616,
+			estimatedWidth: 160 + (i % 5) * 20,
+			height: 26
+		});
+	}
+
+	const start = performance.now();
+	const placed = computeBadgeLayout({
+		workspaceWidth: 1200,
+		centerX: 600,
+		nodes
+	});
+	const elapsedMs = performance.now() - start;
+
+	assert.equal(placed.length, total);
+	assert.ok(elapsedMs < 250, `expected 2000-commit layout under 250ms, took ${elapsedMs.toFixed(1)}ms`);
+	for (let i = 1; i < placed.length; i++) {
+		// Verify nearby placed badges never overlap
+		for (let j = Math.max(0, i - 12); j < i; j++) {
+			assert.equal(overlap(placed[i], placed[j]), false, `badges ${i} and ${j} must not overlap`);
+		}
+	}
+});
+
+test('findMatchingCommitIndices searches all types accurately with near-zero CPU on 2000 commits', () => {
+	const findSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'dist', 'webview', 'findWidget.js'), 'utf8');
+	const ctx = vm.createContext({
+		UNCOMMITTED: '*',
+		document: { createElement: () => ({}), getElementById: () => null },
+		formatShortDate: () => ({ formatted: '28 Dec 2026', title: '28 Dec 2026' })
+	});
+	vm.runInContext(findSrc + '\nthis.findMatchingCommitIndices = findMatchingCommitIndices;', ctx);
+	const { findMatchingCommitIndices } = ctx;
+
+	const sample = [
+		{ hash: '*', parents: ['a1'], author: '*', email: '', date: 100, message: 'Uncommitted Changes (1)', heads: [], remotes: [], tags: [], stash: null },
+		{ hash: 'a1b2c3d4e5f60000000000000000000000000001', parents: ['b2'], author: 'Alice Dev', email: 'alice@example.com', date: 90, message: 'feat(auth): add OAuth login', heads: ['main'], remotes: [{ name: 'origin/main', remote: 'origin' }], tags: [{ name: 'v2.1.0', annotated: true }], stash: null },
+		{ hash: 'b2c3d4e5f6000000000000000000000000000002', parents: [], author: 'Bob Ops', email: 'bob@corp.io', date: 80, message: 'WIP temp fix', heads: ['hotfix/db'], remotes: [], tags: [], stash: { selector: 'refs/stash@{0}', baseHash: 'b2', untrackedFilesHash: null } }
+	];
+
+	// 1. Excludes UNCOMMITTED even if query matches its message
+	assert.deepEqual(findMatchingCommitIndices(sample, 'Uncommitted', false, false).indices, []);
+	// 2. Subject search (case-insensitive & case-sensitive)
+	assert.deepEqual(findMatchingCommitIndices(sample, 'oauth', false, false).indices, [1]);
+	assert.deepEqual(findMatchingCommitIndices(sample, 'oauth', true, false).indices, []);
+	assert.deepEqual(findMatchingCommitIndices(sample, 'OAuth', true, false).indices, [1]);
+	// 3. Full and short hash search
+	assert.deepEqual(findMatchingCommitIndices(sample, 'b2c3d4e5', false, false).indices, [2]);
+	// 4. Author & email search
+	assert.deepEqual(findMatchingCommitIndices(sample, 'alice@example', false, false).indices, [1]);
+	assert.deepEqual(findMatchingCommitIndices(sample, 'Bob Ops', false, false).indices, [2]);
+	// 5. Branch, remote, tag, and stash search
+	assert.deepEqual(findMatchingCommitIndices(sample, 'origin/main', false, false).indices, [1]);
+	assert.deepEqual(findMatchingCommitIndices(sample, 'v2.1.0', false, false).indices, [1]);
+	assert.deepEqual(findMatchingCommitIndices(sample, 'hotfix/db', false, false).indices, [2]);
+	assert.deepEqual(findMatchingCommitIndices(sample, 'stash@{0}', false, false).indices, [2]);
+	// 6. Regex search + invalid & zero-length regex error handling
+	assert.deepEqual(findMatchingCommitIndices(sample, '^feat\\(auth\\):', false, true).indices, [1]);
+	assert.ok(findMatchingCommitIndices(sample, '[invalid', false, true).error !== null);
+	assert.ok(findMatchingCommitIndices(sample, '.*', false, true).error !== null);
+
+	// 7. 2000-commit CPU benchmark
+	const large = [];
+	for (let i = 0; i < 2000; i++) {
+		large.push({
+			hash: ('0000000' + i.toString(16)).padStart(40, 'a'),
+			parents: [],
+			author: i === 1500 ? 'Target Author' : 'User ' + (i % 20),
+			email: 'u@example.com',
+			date: 1700000000 - i * 60,
+			message: i % 50 === 0 ? 'fix(perf): optimize graph pipeline' : 'chore: commit #' + i,
+			heads: i === 0 ? ['main'] : [],
+			remotes: [],
+			tags: [],
+			stash: null
+		});
+	}
+	const start = performance.now();
+	const res = findMatchingCommitIndices(large, 'optimize graph', false, false);
+	const elapsed = performance.now() - start;
+	assert.equal(res.error, null);
+	assert.equal(res.indices.length, 40);
+	assert.ok(elapsed < 25, `expected 2000-commit search under 25ms, took ${elapsed.toFixed(2)}ms`);
+});

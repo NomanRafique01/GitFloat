@@ -80,6 +80,13 @@ html[data-mode="overlay"] #gg-root .commitBadge:hover {
     rgba(255, 255, 255, 0.35)) !important;
 }
 
+html[data-mode="overlay"] #gg-root .commitBadge.is-selected {
+  background: color-mix(in srgb,
+    var(--badge-branch-colour, var(--color-accent)) 26%,
+    rgba(18, 20, 28, 0.68)) !important;
+  border-color: var(--badge-branch-colour, var(--color-accent)) !important;
+}
+
 /* ── Commit text: solid white — fully readable over any background ── */
 html[data-mode="overlay"] #gg-root .commitBadge,
 html[data-mode="overlay"] #gg-root .commitBadge .commitBadgeSubject {
@@ -87,6 +94,11 @@ html[data-mode="overlay"] #gg-root .commitBadge .commitBadgeSubject {
   font-weight: 500;
   letter-spacing: 0.01em;
   opacity: 1 !important;
+}
+
+html[data-mode="overlay"] #gg-root .commitBadge.current {
+  border-width: 1.5px !important;
+  border-color: var(--badge-branch-colour, rgba(255, 255, 255, 0.75)) !important;
 }
 
 html[data-mode="overlay"] #gg-root .commitBadge.current .commitBadgeSubject {
@@ -120,6 +132,13 @@ html[data-mode="overlay"][data-theme="light"] #gg-root .commitBadge {
 
 html[data-mode="overlay"][data-theme="light"] #gg-root .commitBadge:hover {
   background: rgba(255, 255, 255, 0.64) !important;
+}
+
+html[data-mode="overlay"][data-theme="light"] #gg-root .commitBadge.is-selected {
+  background: color-mix(in srgb,
+    var(--badge-branch-colour, var(--color-accent)) 22%,
+    rgba(255, 255, 255, 0.72)) !important;
+  border-color: var(--badge-branch-colour, var(--color-accent)) !important;
 }
 
 html[data-mode="overlay"][data-theme="light"] #gg-root .commitBadge,

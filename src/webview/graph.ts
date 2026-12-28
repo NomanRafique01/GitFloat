@@ -1,6 +1,10 @@
 const CLASS_GRAPH_VERTEX_ACTIVE = 'graphVertexActive';
 const NULL_VERTEX_ID = -1;
-const snap = (v: number) => Math.round(v * window.devicePixelRatio) / window.devicePixelRatio;
+const getDpr = () => (typeof window !== 'undefined' && typeof window.devicePixelRatio === 'number' && window.devicePixelRatio > 0 ? window.devicePixelRatio : 1);
+const snap = (v: number) => {
+	const dpr = getDpr();
+	return Math.round(v * dpr) / dpr;
+};
 
 
 /* Types */
@@ -81,7 +85,7 @@ class Branch {
 	/* Rendering */
 
 	public draw(svg: SVGElement, config: GG.GraphConfig, expandAt: number, centerX: number, gridX: number) {
-		let colour = config.colours[this.colour % config.colours.length], i, x1, y1, x2, y2, lines: PlacedLine[] = [], curPath = '', d = config.grid.y * (config.style === GG.GraphStyle.Angular ? 0.38 : 0.8), line, nextLine;
+		let colour = config.colours[this.colour % config.colours.length], i, x1, y1, x2, y2, lines: PlacedLine[] = [], d = config.grid.y * (config.style === GG.GraphStyle.Angular ? 0.38 : 0.8), line, nextLine;
 
 		// Convert branch lines into pixel coordinates, respecting expanded commit extensions
 		for (i = 0; i < this.lines.length; i++) {
@@ -123,41 +127,55 @@ class Branch {
 			}
 		}
 
-		// Iterate through all lines, producing and adding the svg paths to the DOM
+		// Separate straight vertical segments (crispEdges) from curved/bent transitions (geometricPrecision)
+		let straightPath = '', curvePath = '';
+		let straightPrevX = NaN, straightPrevY = NaN, straightPrevCommitted = false;
+		let curvePrevX = NaN, curvePrevY = NaN, curvePrevCommitted = false;
+
 		for (i = 0; i < lines.length; i++) {
 			line = lines[i];
 			x1 = line.p1.x; y1 = line.p1.y;
 			x2 = line.p2.x; y2 = line.p2.y;
 
-			// If the new point belongs to a different path, render the current path and reset it for the new path
-			if (curPath !== '' && i > 0 && line.isCommitted !== lines[i - 1].isCommitted) {
-				Branch.drawPath(svg, curPath, lines[i - 1].isCommitted, colour, config.uncommittedChanges);
-				curPath = '';
-			}
-
-			// If the path hasn't been started or the new point belongs to a different path, move to p1
-			if (curPath === '' || (i > 0 && (x1 !== lines[i - 1].p2.x || y1 !== lines[i - 1].p2.y))) curPath += 'M' + snap(x1).toFixed(3) + ',' + snap(y1).toFixed(3);
-
-			if (x1 === x2) { // If the path is vertical, draw a straight line
-				curPath += 'L' + snap(x2).toFixed(3) + ',' + snap(y2).toFixed(3);
-			} else { // If the path moves horizontal, draw the appropriate transition
-				if (config.style === GG.GraphStyle.Angular) {
-					curPath += 'L' + (line.lockedFirst ? (snap(x2).toFixed(3) + ',' + snap(y2 - d).toFixed(3)) : (snap(x1).toFixed(3) + ',' + snap(y1 + d).toFixed(3))) + 'L' + snap(x2).toFixed(3) + ',' + snap(y2).toFixed(3);
-				} else {
-					curPath += 'C' + snap(x1).toFixed(3) + ',' + snap(y1 + d).toFixed(3) + ' ' + snap(x2).toFixed(3) + ',' + snap(y2 - d).toFixed(3) + ' ' + snap(x2).toFixed(3) + ',' + snap(y2).toFixed(3);
+			if (x1 === x2) {
+				if (straightPath !== '' && line.isCommitted !== straightPrevCommitted) {
+					Branch.drawPath(svg, straightPath, straightPrevCommitted, colour, config.uncommittedChanges, false);
+					straightPath = '';
 				}
+				if (straightPath === '' || x1 !== straightPrevX || y1 !== straightPrevY) {
+					straightPath += 'M' + snap(x1).toFixed(3) + ',' + snap(y1).toFixed(3);
+				}
+				straightPath += 'L' + snap(x2).toFixed(3) + ',' + snap(y2).toFixed(3);
+				straightPrevX = x2; straightPrevY = y2; straightPrevCommitted = line.isCommitted;
+			} else {
+				if (curvePath !== '' && line.isCommitted !== curvePrevCommitted) {
+					Branch.drawPath(svg, curvePath, curvePrevCommitted, colour, config.uncommittedChanges, true);
+					curvePath = '';
+				}
+				if (curvePath === '' || x1 !== curvePrevX || y1 !== curvePrevY) {
+					curvePath += 'M' + snap(x1).toFixed(3) + ',' + snap(y1).toFixed(3);
+				}
+				if (config.style === GG.GraphStyle.Angular) {
+					curvePath += 'L' + (line.lockedFirst ? (snap(x2).toFixed(3) + ',' + snap(y2 - d).toFixed(3)) : (snap(x1).toFixed(3) + ',' + snap(y1 + d).toFixed(3))) + 'L' + snap(x2).toFixed(3) + ',' + snap(y2).toFixed(3);
+				} else {
+					curvePath += 'C' + snap(x1).toFixed(3) + ',' + snap(y1 + d).toFixed(3) + ' ' + snap(x2).toFixed(3) + ',' + snap(y2 - d).toFixed(3) + ' ' + snap(x2).toFixed(3) + ',' + snap(y2).toFixed(3);
+				}
+				curvePrevX = x2; curvePrevY = y2; curvePrevCommitted = line.isCommitted;
 			}
 		}
 
-		if (curPath !== '') {
-			Branch.drawPath(svg, curPath, lines[lines.length - 1].isCommitted, colour, config.uncommittedChanges); // Draw the remaining path
+		if (straightPath !== '') {
+			Branch.drawPath(svg, straightPath, straightPrevCommitted, colour, config.uncommittedChanges, false);
+		}
+		if (curvePath !== '') {
+			Branch.drawPath(svg, curvePath, curvePrevCommitted, colour, config.uncommittedChanges, true);
 		}
 	}
 
-	private static drawPath(svg: SVGElement, path: string, isCommitted: boolean, colour: string, uncommittedChanges: GG.GraphUncommittedChangesStyle) {
+	private static drawPath(svg: SVGElement, path: string, isCommitted: boolean, colour: string, uncommittedChanges: GG.GraphUncommittedChangesStyle, isCurve: boolean = false) {
 		const line = svg.appendChild(document.createElementNS(SVG_NAMESPACE, 'path'));
-		const dpr = window.devicePixelRatio;
-		line.setAttribute('class', 'line');
+		const dpr = getDpr();
+		line.setAttribute('class', isCurve ? 'line curve' : 'line');
 		line.setAttribute('d', path);
 		line.setAttribute('stroke', isCommitted ? colour : '#808080');
 		line.setAttribute('stroke-width', (Math.max(1, Math.round(2 * dpr)) / dpr).toString());

@@ -38,6 +38,7 @@ class GitGraphView {
 	private moreCommitsAvailable: boolean = false;
 	private expandedCommit: ExpandedCommit | null = null;
 	private maxCommits: number;
+	private totalRepoCommits = 0;
 	private scrollTop = 0;
 	private renderedGitBranchHead: string | null = null;
 
@@ -47,6 +48,7 @@ class GitGraphView {
 	} = { time: 0, hash: null };
 
 	private readonly findWidget: FindWidget;
+	private readonly statsWidget: StatsWidget;
 	private readonly settingsWidget: SettingsWidget;
 	private readonly repoDropdown: Dropdown;
 	private readonly branchDropdown: Dropdown;
@@ -57,7 +59,8 @@ class GitGraphView {
 	private readonly tableElem: HTMLElement;
 	private readonly footerElem: HTMLElement;
 	private readonly showRemoteBranchesElem: HTMLInputElement;
-	private readonly refreshBtnElem: HTMLElement;
+	private readonly refreshBtnElem: HTMLElement | null;
+	private readonly topbarProjectBadgeElem: HTMLElement | null;
 	private readonly scrollShadowElem: HTMLElement;
 	private badgeDetailsElem: HTMLElement | null = null;
 	private badgeDetailsAnchorElem: HTMLElement | null = null;
@@ -65,6 +68,11 @@ class GitGraphView {
 	private badgeDetailsContentElem: HTMLElement | null = null;
 	private badgeDetailsPreviousPaddingBottom = '';
 	private selectedBadgeId: number = -1;
+	private highlightedCommitHashes: Set<string> = new Set();
+	private highlightClearTimer: number | null = null;
+	private commitRailColours: string[] = [];
+	private updateCustomScrollbarTicks: (() => void) | null = null;
+	private syncCustomScrollbarThumb: (() => void) | null = null;
 
 	constructor(scrollElem: HTMLElement, prevState: WebViewState | null) {
 		this.gitRepos = initialState.repos;
@@ -110,15 +118,68 @@ class GitGraphView {
 			this.refresh(true);
 		});
 
-		this.refreshBtnElem = document.getElementById('refreshBtn')!;
-		this.refreshBtnElem.addEventListener('click', () => {
-			if (!this.refreshBtnElem.classList.contains(CLASS_REFRESHING)) {
-				this.refresh(true, true);
+		const branchControl = document.getElementById('branchControl');
+		const branchToggleBtn = document.getElementById('branchToggleBtn');
+		const remoteControl = document.getElementById('showRemoteBranchesControl');
+		const remoteToggleBtn = document.getElementById('remoteToggleBtn');
+		const setToolbarPanelOpen = (panel: HTMLElement | null, btn: HTMLElement | null, open: boolean) => {
+			if (!panel || !btn) return;
+			panel.classList.toggle('is-open', open);
+			btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+		};
+		if (branchControl && branchToggleBtn) {
+			branchToggleBtn.addEventListener('click', (e) => {
+				e.stopPropagation();
+				const next = !branchControl.classList.contains('is-open');
+				setToolbarPanelOpen(branchControl, branchToggleBtn, next);
+				if (next) {
+					setToolbarPanelOpen(remoteControl, remoteToggleBtn, false);
+					this.branchDropdown.open();
+				} else {
+					this.branchDropdown.close();
+				}
+			});
+		}
+		if (remoteControl && remoteToggleBtn) {
+			remoteToggleBtn.addEventListener('click', (e) => {
+				e.stopPropagation();
+				const next = !remoteControl.classList.contains('is-open');
+				setToolbarPanelOpen(remoteControl, remoteToggleBtn, next);
+				if (next) {
+					setToolbarPanelOpen(branchControl, branchToggleBtn, false);
+					this.branchDropdown.close();
+				}
+			});
+		}
+		document.addEventListener('click', (e) => {
+			const target = <Node | null>e.target;
+			if (branchControl && branchControl.classList.contains('is-open') && (!target || !branchControl.contains(target)) && !this.branchDropdown.isOpen()) {
+				setToolbarPanelOpen(branchControl, branchToggleBtn, false);
+			}
+			if (remoteControl && remoteControl.classList.contains('is-open') && (!target || !remoteControl.contains(target))) {
+				setToolbarPanelOpen(remoteControl, remoteToggleBtn, false);
 			}
 		});
+		document.addEventListener('keydown', (e) => {
+			if (e.key === 'Escape' && !this.branchDropdown.isOpen()) {
+				setToolbarPanelOpen(branchControl, branchToggleBtn, false);
+				setToolbarPanelOpen(remoteControl, remoteToggleBtn, false);
+			}
+		});
+
+		this.refreshBtnElem = document.getElementById('refreshBtn');
+		this.topbarProjectBadgeElem = document.getElementById('topbar-project-badge');
+		if (this.refreshBtnElem) {
+			this.refreshBtnElem.addEventListener('click', () => {
+				if (!this.refreshBtnElem!.classList.contains(CLASS_REFRESHING)) {
+					this.refresh(true, true);
+				}
+			});
+		}
 		this.renderRefreshButton();
 
 		this.findWidget = new FindWidget(this);
+		this.statsWidget = new StatsWidget(this);
 		this.settingsWidget = new SettingsWidget(this);
 
 		alterClass(document.body, CLASS_BRANCH_LABELS_ALIGNED_TO_GRAPH, this.config.referenceLabels.branchLabelsAlignedToGraph);
@@ -128,6 +189,7 @@ class GitGraphView {
 		this.observeWebviewStyleChanges();
 		this.observeViewScroll();
 		this.observeSmoothWheelScroll();
+		this.initCustomScrollbar();
 		this.observeKeyboardEvents();
 		this.observeUrls();
 		this.observeTableEvents();
@@ -159,12 +221,10 @@ class GitGraphView {
 			this.requestLoadRepoInfoAndCommits(false, false);
 		}
 
-		const fetchBtn = document.getElementById('fetchBtn')!, findBtn = document.getElementById('findBtn')!, settingsBtn = document.getElementById('settingsBtn')!, terminalBtn = document.getElementById('terminalBtn')!;
+		const fetchBtn = document.getElementById('fetchBtn')!, settingsBtn = document.getElementById('settingsBtn')!, terminalBtn = document.getElementById('terminalBtn')!;
 		fetchBtn.title = 'Fetch' + (this.config.fetchAndPrune ? ' & Prune' : '') + ' from Remote(s)';
-		fetchBtn.innerHTML = SVG_ICONS.download;
+		fetchBtn.innerHTML = SVG_ICONS.fetchBranch;
 		fetchBtn.addEventListener('click', () => this.fetchFromRemotesAction());
-		findBtn.innerHTML = SVG_ICONS.search;
-		findBtn.addEventListener('click', () => this.findWidget.show(true));
 		settingsBtn.innerHTML = SVG_ICONS.gear;
 		settingsBtn.addEventListener('click', () => this.settingsWidget.show(this.currentRepo));
 		terminalBtn.innerHTML = SVG_ICONS.terminal;
@@ -384,9 +444,8 @@ class GitGraphView {
 			this.closeCommitDetails(false);
 		}
 
-		this.saveState();
-
 		this.graph.loadCommits(this.commits, this.commitHead, this.commitLookup, this.onlyFollowFirstParent);
+		this.statsWidget.refresh();
 		this.render();
 
 		if (currentRepoLoading && this.config.onRepoLoad.scrollToHead && this.commitHead !== null) {
@@ -395,6 +454,7 @@ class GitGraphView {
 
 		this.finaliseLoadCommits();
 		this.requestAvatars(avatarsNeeded);
+		window.setTimeout(() => this.saveState(), 0);
 	}
 
 	private finaliseLoadCommits() {
@@ -469,6 +529,7 @@ class GitGraphView {
 		this.closeBadgeDetailsPopover(false);
 		this.saveState();
 		this.graph.loadCommits(this.commits, this.commitHead, this.commitLookup, this.onlyFollowFirstParent);
+		this.statsWidget.refresh();
 		this.badgesElem.innerHTML = '';
 		this.tableElem.innerHTML = '';
 		this.footerElem.innerHTML = '';
@@ -491,6 +552,8 @@ class GitGraphView {
 		if (msg.error === null) {
 			const refreshState = this.currentRepoRefreshState;
 			if (refreshState.inProgress && refreshState.loadCommitsRefreshId === msg.refreshId) {
+				const backendTotal = (<{ totalCommits?: number }><unknown>msg).totalCommits;
+				this.totalRepoCommits = typeof backendTotal === 'number' ? backendTotal : msg.commits.length;
 				this.loadCommits(msg.commits, msg.head, msg.tags, msg.moreCommitsAvailable, msg.onlyFollowFirstParent);
 			}
 		} else {
@@ -540,16 +603,22 @@ class GitGraphView {
 		return this.gitBranches;
 	}
 
-	public getBranchOptions(includeShowAll?: boolean): ReadonlyArray<DialogSelectInputOption> {
-		const options: DialogSelectInputOption[] = [];
+	public getBranchOptions(includeShowAll?: boolean): ReadonlyArray<DropdownOption> {
+		const options: DropdownOption[] = [];
 		if (includeShowAll) {
-			options.push({ name: 'Show All', value: SHOW_ALL_BRANCHES });
+			options.push({ name: 'All Branches', value: SHOW_ALL_BRANCHES, hint: 'All' });
 		}
 		for (let i = 0; i < this.config.customBranchGlobPatterns.length; i++) {
-			options.push({ name: 'Glob: ' + this.config.customBranchGlobPatterns[i].name, value: this.config.customBranchGlobPatterns[i].glob });
+			options.push({ name: 'Glob: ' + this.config.customBranchGlobPatterns[i].name, value: this.config.customBranchGlobPatterns[i].glob, hint: 'Glob' });
 		}
 		for (let i = 0; i < this.gitBranches.length; i++) {
-			options.push({ name: this.gitBranches[i].indexOf('remotes/') === 0 ? this.gitBranches[i].substring(8) : this.gitBranches[i], value: this.gitBranches[i] });
+			const branch = this.gitBranches[i];
+			const isRemote = branch.indexOf('remotes/') === 0;
+			options.push({
+				name: isRemote ? branch.substring(8) : branch,
+				value: branch,
+				hint: isRemote ? 'Remote' : (branch === this.gitBranchHead ? 'HEAD' : 'Local')
+			});
 		}
 		return options;
 	}
@@ -565,6 +634,22 @@ class GitGraphView {
 
 	public getCommits(): ReadonlyArray<GG.GitCommit> {
 		return this.commits;
+	}
+
+	public getCommitHeadHash(): string | null {
+		return this.commitHead;
+	}
+
+	public getBranchHeadName(): string | null {
+		return this.gitBranchHead;
+	}
+
+	public getTotalRepoCommits(): number {
+		return this.totalRepoCommits;
+	}
+
+	public isMoreCommitsAvailable(): boolean {
+		return this.moreCommitsAvailable;
 	}
 
 	private getPushRemote(branch: string | null = null) {
@@ -849,35 +934,91 @@ class GitGraphView {
 			markdown: this.config.markdown
 		});
 
-		const badgeFontSize = parseFloat(getComputedStyle(this.badgesElem).fontSize) || 12.5;
-		const rootFontSize = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-		const characterWidth = badgeFontSize * 0.56;
-		const workspaceWidth = Math.max(240, this.graph.getWorkspaceWidth());
-		const minBadgeWidth = Math.min(107, Math.max(67, Math.floor(workspaceWidth * 0.18) + 3));
-		const maxBadgeWidth = Math.min(463, Math.max(243, Math.round(workspaceWidth * 0.46) + 3));
-		const nodes = this.graph.getCommitNodeLayouts(this.commits, (commit) => {
-			const refCount = commit.heads.length + commit.remotes.length + commit.tags.length + (commit.stash !== null ? 1 : 0);
-			if (refCount === 0) {
-				return Math.max(67, Math.min(323, Math.round(commit.message.length * characterWidth + rootFontSize * 1.5) + 3));
+		const computedBadgesStyle = getComputedStyle(this.badgesElem);
+		const badgeFontSize = parseFloat(computedBadgesStyle.fontSize) || 12.5;
+		const badgeFontFamily = computedBadgesStyle.fontFamily || 'sans-serif';
+		const fallbackCharWidth = badgeFontSize * 0.5;
+		const measureCanvas = document.createElement('canvas');
+		const measureCtx = measureCanvas.getContext('2d');
+		if (measureCtx) {
+			measureCtx.font = `500 ${badgeFontSize}px ${badgeFontFamily}`;
+		}
+		const measureText = (text: string, weight?: string): number => {
+			if (!text) return 0;
+			if (!measureCtx) return text.length * fallbackCharWidth;
+			if (weight) {
+				measureCtx.font = `${weight} ${badgeFontSize}px ${badgeFontFamily}`;
 			}
-			let refChars = 0;
-			for (let r = 0; r < commit.heads.length; r++) refChars += commit.heads[r].length;
-			for (let r = 0; r < commit.remotes.length; r++) refChars += commit.remotes[r].name.length;
-			for (let r = 0; r < commit.tags.length; r++) refChars += commit.tags[r].name.length;
-			if (commit.stash !== null) refChars += Math.max(0, commit.stash.selector.length - 5);
+			const w = measureCtx.measureText(text).width;
+			if (weight) {
+				measureCtx.font = `500 ${badgeFontSize}px ${badgeFontFamily}`;
+			}
+			return w;
+		};
+		const refMeasureFont = `500 11px ${badgeFontFamily}`;
+		const measureRefText = (text: string): number => {
+			if (!text) return 0;
+			if (!measureCtx) return text.length * 11 * 0.52;
+			measureCtx.font = refMeasureFont;
+			const w = measureCtx.measureText(text).width;
+			measureCtx.font = `500 ${badgeFontSize}px ${badgeFontFamily}`;
+			return w;
+		};
 
-			const refWidth = Math.min(230, refChars * characterWidth + refCount * rootFontSize * 1.5);
-			const subjectTarget = Math.min(215, Math.max(105, commit.message.length * characterWidth));
-			return Math.max(minBadgeWidth, Math.min(maxBadgeWidth, Math.round(refWidth + subjectTarget + rootFontSize * 1.5) + 3));
+		const rawWorkspaceWidth = Math.max(240, this.graph.getWorkspaceWidth());
+		const scrollbarReservedRight = this.scrollElem.scrollHeight > this.scrollElem.clientHeight ? 38 : 0;
+		const badgeWorkspaceWidth = Math.max(240, rawWorkspaceWidth - scrollbarReservedRight);
+		const minBadgeWidth = 48;
+		const maxBadgeWidth = Math.min(460, Math.max(240, Math.round(badgeWorkspaceWidth * 0.46)));
+		const nodes = this.graph.getCommitNodeLayouts(this.commits, (commit) => {
+			const isCurrent = commit.hash === currentHash;
+			const subjectWidth = measureText(commit.message, isCurrent ? '600' : undefined);
+			const branchLabels = getBranchLabels(commit.heads, commit.remotes);
+
+			let refsWidth = 0;
+			let itemCount = 1; // subject
+			if (commit.hash === this.commitHead) {
+				refsWidth += Math.ceil(measureRefText('HEAD') + 14); // .commitHeadBadge
+				itemCount++;
+			}
+			for (let r = 0; r < branchLabels.heads.length; r++) {
+				const head = branchLabels.heads[r];
+				let pillW = 14 + Math.min(170, measureRefText(head.name)) + 10;
+				for (let k = 0; k < head.remotes.length; k++) {
+					pillW += Math.min(170, measureRefText(head.remotes[k])) + 9;
+				}
+				refsWidth += Math.min(195, pillW);
+				itemCount++;
+			}
+			for (let r = 0; r < branchLabels.remotes.length; r++) {
+				const name = branchLabels.remotes[r].name;
+				refsWidth += Math.min(195, 14 + Math.min(170, measureRefText(name)) + 10);
+				itemCount++;
+			}
+			for (let r = 0; r < commit.tags.length; r++) {
+				refsWidth += Math.min(195, 14 + Math.min(170, measureRefText(commit.tags[r].name)) + 10);
+				itemCount++;
+			}
+			if (commit.stash !== null) {
+				const stashLabel = commit.stash.selector.substring(5);
+				refsWidth += Math.min(195, 14 + Math.min(170, measureRefText(stashLabel)) + 10);
+				itemCount++;
+			}
+
+			const gaps = Math.max(0, itemCount - 1) * 5;
+			const chromePadding = 20; // 8px*2 padding + 2px border + 2px subpixel buffer
+			const exactWidth = Math.ceil(subjectWidth + refsWidth + gaps + chromePadding);
+			return Math.max(minBadgeWidth, Math.min(maxBadgeWidth, exactWidth));
 		}, badgeHeight);
 		const placedBadges = computeBadgeLayout({
-			workspaceWidth,
+			workspaceWidth: badgeWorkspaceWidth,
 			centerX: this.graph.getCenterX(),
 			nodes,
 			minBadgeWidth,
 			maxBadgeWidth,
 			lockSide: isOverlayMode()
 		});
+		this.commitRailColours = nodes.map((n) => n.colour);
 		this.graph.renderBadgeStems(placedBadges);
 		this.badgesElem.style.height = this.graph.getHeight(expandedCommit) + 'px';
 
@@ -912,26 +1053,34 @@ class GitGraphView {
 				refBranches = '<span class="gitRef stash" data-name="' + refName + '">' + SVG_ICONS.stash + '<span class="gitRefName" data-fullref="' + refName + '">' + escapeHtml(commit.stash.selector.substring(5)) + '</span></span>' + refBranches;
 			}
 
-			const commitDot = commit.hash === this.commitHead
-				? '<span class="commitHeadDot"></span>'
+			const commitHeadBadge = commit.hash === this.commitHead
+				? '<span class="commitHeadBadge">HEAD</span>'
 				: '';
 
 			const sideStr = b.side === -1 ? 'left' : 'right';
 			const isSelected = this.selectedBadgeId === b.index || (this.expandedCommit !== null && this.expandedCommit.index === b.index);
+			const isHighlighted = this.highlightedCommitHashes.has(commit.hash);
 			const messageHtml = '<span class="commitBadgeSubject">' + textFormatter.format(commit.message) + '</span>';
 			const innerHtml = sideStr === 'left'
-				? (this.config.referenceLabels.tagLabelsOnRight ? messageHtml + refTags : refTags + messageHtml) + refBranches + commitDot
-				: commitDot + refBranches + (this.config.referenceLabels.tagLabelsOnRight ? messageHtml + refTags : refTags + messageHtml);
+				? (this.config.referenceLabels.tagLabelsOnRight ? messageHtml + refTags : refTags + messageHtml) + refBranches + commitHeadBadge
+				: commitHeadBadge + refBranches + (this.config.referenceLabels.tagLabelsOnRight ? messageHtml + refTags : refTags + messageHtml);
+
+			const posStyle = sideStr === 'left'
+				? 'left:' + (b.x + b.width).toFixed(1) + 'px;transform:translateX(-100%);'
+				: 'left:' + b.x.toFixed(1) + 'px;';
 
 			html += '<button type="button" class="commitBadge' +
 				(commit.hash === currentHash ? ' current' : '') +
 				(mutedCommits[b.index] ? ' mute' : '') +
 				(isSelected ? ' is-selected' : '') +
-				'" data-id="' + b.index + '" data-side="' + sideStr + '" style="left:' + b.x.toFixed(1) + 'px;top:' + b.y.toFixed(1) + 'px;width:' + b.width.toFixed(1) + 'px;height:' + b.height + 'px;--badge-branch-colour:' + b.colour + ';" aria-label="' + escapeHtml(commit.message) + '">' +
+				(isHighlighted ? ' is-highlighted' : '') +
+				'" data-id="' + b.index + '" data-side="' + sideStr + '" style="' + posStyle + 'top:' + b.y.toFixed(1) + 'px;width:fit-content;max-width:' + b.width.toFixed(1) + 'px;height:' + b.height + 'px;--badge-branch-colour:' + b.colour + ';" aria-label="' + escapeHtml(commit.message) + '">' +
 				innerHtml +
 				'</button>';
 		}
 		this.badgesElem.innerHTML = html;
+		if (this.updateCustomScrollbarTicks) this.updateCustomScrollbarTicks();
+		if (this.syncCustomScrollbarThumb) this.syncCustomScrollbarThumb();
 	}
 
 	private renderTable() {
@@ -1007,9 +1156,14 @@ class GitGraphView {
 
 	public renderRefreshButton() {
 		const enabled = !this.currentRepoRefreshState.inProgress;
-		this.refreshBtnElem.title = enabled ? 'Refresh' : 'Refreshing';
-		this.refreshBtnElem.innerHTML = enabled ? SVG_ICONS.refresh : SVG_ICONS.loading;
-		alterClass(this.refreshBtnElem, CLASS_REFRESHING, !enabled);
+		if (this.topbarProjectBadgeElem) {
+			this.topbarProjectBadgeElem.classList.toggle('is-refreshing', !enabled);
+		}
+		if (this.refreshBtnElem) {
+			this.refreshBtnElem.title = enabled ? 'Refresh Repository (Ctrl+R)' : 'Refreshing...';
+			this.refreshBtnElem.innerHTML = enabled ? SVG_ICONS.refresh : SVG_ICONS.loading;
+			alterClass(this.refreshBtnElem, CLASS_REFRESHING, !enabled);
+		}
 	}
 
 	public renderTagDetails(tagName: string, commitHash: string, details: GG.GitTagDetails) {
@@ -1813,6 +1967,59 @@ class GitGraphView {
 	 * @param alwaysCenterCommit TRUE => Always scroll the view to be centered on the commit. FALSE => Don't scroll the view if the commit is already within the visible portion of commits.
 	 * @param flash Should the commit flash after it has been scrolled to.
 	 */
+	public clearHighlightedCommits() {
+		if (this.highlightClearTimer !== null) {
+			window.clearTimeout(this.highlightClearTimer);
+			this.highlightClearTimer = null;
+		}
+		this.highlightedCommitHashes.clear();
+		const prev = this.badgesElem.querySelectorAll('.commitBadge.is-highlighted');
+		for (let i = 0; i < prev.length; i++) {
+			prev[i].classList.remove('is-highlighted');
+		}
+	}
+
+	public highlightCommits(hashes: ReadonlyArray<string>, scrollToFirst: boolean = false, durationMs?: number) {
+		this.clearHighlightedCommits();
+		let firstVisibleHash: string | null = null;
+		for (let i = 0; i < hashes.length; i++) {
+			const hash = hashes[i];
+			const id = this.getCommitId(hash);
+			if (id === null || id < 0) continue;
+			this.highlightedCommitHashes.add(hash);
+			if (firstVisibleHash === null) {
+				firstVisibleHash = hash;
+			}
+			const badge = <HTMLElement | null>this.badgesElem.querySelector('.commitBadge[data-id="' + id + '"]');
+			if (badge) {
+				badge.classList.add('is-highlighted');
+			}
+		}
+		if (scrollToFirst && firstVisibleHash !== null) {
+			this.scrollToCommit(firstVisibleHash, false, false);
+		}
+		if (typeof durationMs === 'number' && durationMs > 0 && this.highlightedCommitHashes.size > 0) {
+			this.highlightClearTimer = window.setTimeout(() => {
+				this.clearHighlightedCommits();
+			}, durationMs);
+		}
+	}
+
+	public highlightCommit(hash: string) {
+		const id = this.getCommitId(hash);
+		if (id === null || id < 0) return;
+		this.clearHighlightedCommits();
+		this.scrollToCommit(hash, true, true);
+		this.highlightedCommitHashes.add(hash);
+		const badge = <HTMLElement | null>this.badgesElem.querySelector('.commitBadge[data-id="' + id + '"]');
+		if (badge) {
+			badge.classList.add('is-highlighted');
+		}
+		this.highlightClearTimer = window.setTimeout(() => {
+			this.clearHighlightedCommits();
+		}, 2200);
+	}
+
 	public scrollToCommit(hash: string, alwaysCenterCommit: boolean, flash: boolean = false) {
 		const elem = findCommitElemWithId(getCommitElems(), this.getCommitId(hash));
 		if (elem === null) return;
@@ -1940,10 +2147,13 @@ class GitGraphView {
 
 					if (scrollingDown && this.config.loadMoreCommitsAutomatically && this.moreCommitsAvailable && !this.currentRepoRefreshState.inProgress) {
 						const viewHeight = this.scrollElem.clientHeight, contentHeight = this.scrollElem.scrollHeight;
-						if (scrollTop > 0 && viewHeight > 0 && contentHeight > 0 && (scrollTop + viewHeight) >= contentHeight - 25) {
+						const prefetchThreshold = Math.max(1200, viewHeight * 1.5);
+						if (scrollTop > 0 && viewHeight > 0 && contentHeight > 0 && (scrollTop + viewHeight) >= contentHeight - prefetchThreshold) {
 							this.loadMoreCommits();
 						}
 					}
+
+					if (this.syncCustomScrollbarThumb) this.syncCustomScrollbarThumb();
 
 					if (timeout !== null) clearTimeout(timeout);
 					timeout = setTimeout(() => {
@@ -2037,6 +2247,161 @@ class GitGraphView {
 		}, { passive: false });
 	}
 
+	private initCustomScrollbar() {
+		const track = document.getElementById('graph-scrollbar');
+		const thumb = document.getElementById('graph-scrollbar-thumb');
+		const canvas = <HTMLCanvasElement | null>document.getElementById('graph-scrollbar-ticks');
+		const tooltip = document.getElementById('graph-scrollbar-tooltip');
+		if (!track || !thumb || !canvas || !tooltip) return;
+
+		const scrollElem = this.scrollElem;
+		let isDragging = false;
+		let dragStartY = 0;
+		let dragStartScrollTop = 0;
+		let thumbTop = 0;
+		let thumbHeight = 32;
+
+		const syncThumb = () => {
+			const clientH = scrollElem.clientHeight;
+			const scrollH = scrollElem.scrollHeight;
+			const maxScroll = Math.max(0, scrollH - clientH);
+			if (maxScroll <= 1 || clientH <= 0) {
+				track.classList.remove('is-visible');
+				return;
+			}
+			track.classList.add('is-visible');
+			const trackH = track.clientHeight || clientH;
+			thumbHeight = Math.max(28, Math.min(trackH, (clientH / scrollH) * trackH));
+			const maxThumbTop = Math.max(0, trackH - thumbHeight);
+			thumbTop = (scrollElem.scrollTop / maxScroll) * maxThumbTop;
+			thumb.style.height = thumbHeight.toFixed(1) + 'px';
+			thumb.style.transform = `translate3d(0, ${thumbTop.toFixed(1)}px, 0)`;
+		};
+
+		const drawTicks = () => {
+			const trackW = track.clientWidth || 34;
+			const trackH = track.clientHeight || scrollElem.clientHeight;
+			if (trackW <= 0 || trackH <= 0) return;
+			const dpr = window.devicePixelRatio || 1;
+			canvas.width = Math.round(trackW * dpr);
+			canvas.height = Math.round(trackH * dpr);
+			const ctx = canvas.getContext('2d');
+			if (!ctx) return;
+			ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+			ctx.clearRect(0, 0, trackW, trackH);
+
+			const total = this.commits.length;
+			if (total === 0) return;
+			const padY = 6;
+			const usableH = Math.max(1, trackH - padY * 2);
+			for (let i = 0; i < total; i++) {
+				const c = this.commits[i];
+				const isHead = c.hash === this.commitHead;
+				const hasRef = c.heads.length > 0 || c.remotes.length > 0 || c.tags.length > 0 || c.stash !== null;
+				if (!isHead && !hasRef && total > 180 && i % 3 !== 0) continue;
+
+				const y = padY + (total <= 1 ? usableH / 2 : (i / (total - 1)) * usableH);
+				const colour = this.commitRailColours[i] || '#888888';
+				ctx.fillStyle = colour;
+				if (isHead) {
+					ctx.globalAlpha = 1;
+					ctx.fillRect(3, y - 2, 16, 4);
+				} else if (hasRef) {
+					ctx.globalAlpha = 0.94;
+					ctx.fillRect(3, y - 1.5, 14, 3);
+				} else {
+					ctx.globalAlpha = 0.32;
+					ctx.fillRect(6, y - 0.75, 8, 1.5);
+				}
+			}
+			ctx.globalAlpha = 1;
+		};
+
+		const showTooltipAt = (clientY: number) => {
+			if (this.commits.length === 0) {
+				tooltip.classList.remove('is-visible');
+				return;
+			}
+			const rect = track.getBoundingClientRect();
+			const localY = Math.max(0, Math.min(rect.height, clientY - rect.top));
+			const ratio = rect.height > 0 ? localY / rect.height : 0;
+			const idx = Math.min(this.commits.length - 1, Math.max(0, Math.floor(ratio * this.commits.length)));
+			const commit = this.commits[idx];
+			const colour = this.commitRailColours[idx] || 'var(--color-accent)';
+			const refLabel = commit.heads[0] || (commit.stash ? commit.stash.selector.substring(5) : '') || (commit.tags[0]?.name || '') || (commit.remotes[0]?.name || '');
+			tooltip.innerHTML =
+				'<span class="graph-scrollbar-tooltip-dot" style="background:' + colour + ';"></span>' +
+				(refLabel ? '<span class="graph-scrollbar-tooltip-ref">' + escapeHtml(refLabel) + '</span>' : '') +
+				'<span class="graph-scrollbar-tooltip-msg">' + escapeHtml(commit.message) + '</span>';
+			tooltip.style.top = Math.max(14, Math.min(rect.height - 14, localY)).toFixed(1) + 'px';
+			tooltip.classList.add('is-visible');
+		};
+
+		track.addEventListener('pointerdown', (e) => {
+			if (e.button !== 0) return;
+			const maxScroll = Math.max(0, scrollElem.scrollHeight - scrollElem.clientHeight);
+			if (maxScroll <= 0) return;
+
+			isDragging = true;
+			track.classList.add('is-dragging');
+			track.setPointerCapture(e.pointerId);
+
+			const rect = track.getBoundingClientRect();
+			const localY = e.clientY - rect.top;
+			const onThumb = localY >= thumbTop && localY <= thumbTop + thumbHeight;
+			if (!onThumb) {
+				const maxThumbTop = Math.max(1, rect.height - thumbHeight);
+				const targetTop = Math.max(0, Math.min(maxThumbTop, localY - thumbHeight / 2));
+				scrollElem.scrollTop = (targetTop / maxThumbTop) * maxScroll;
+				syncThumb();
+			}
+			dragStartY = e.clientY;
+			dragStartScrollTop = scrollElem.scrollTop;
+			showTooltipAt(e.clientY);
+			e.preventDefault();
+		});
+
+		track.addEventListener('pointermove', (e) => {
+			if (!isDragging) {
+				showTooltipAt(e.clientY);
+				return;
+			}
+			const maxScroll = Math.max(0, scrollElem.scrollHeight - scrollElem.clientHeight);
+			const trackH = track.clientHeight || scrollElem.clientHeight;
+			const maxThumbTop = Math.max(1, trackH - thumbHeight);
+			const deltaY = e.clientY - dragStartY;
+			scrollElem.scrollTop = Math.max(0, Math.min(maxScroll, dragStartScrollTop + (deltaY / maxThumbTop) * maxScroll));
+			syncThumb();
+			showTooltipAt(e.clientY);
+		});
+
+		const endDrag = (e: PointerEvent) => {
+			if (!isDragging) return;
+			isDragging = false;
+			track.classList.remove('is-dragging');
+			if (track.hasPointerCapture(e.pointerId)) {
+				track.releasePointerCapture(e.pointerId);
+			}
+		};
+
+		track.addEventListener('pointerup', endDrag);
+		track.addEventListener('pointercancel', endDrag);
+		track.addEventListener('pointerleave', () => {
+			if (!isDragging) tooltip.classList.remove('is-visible');
+		});
+
+		if (typeof ResizeObserver !== 'undefined') {
+			const ro = new ResizeObserver(() => {
+				drawTicks();
+				syncThumb();
+			});
+			ro.observe(scrollElem);
+		}
+
+		this.updateCustomScrollbarTicks = drawTicks;
+		this.syncCustomScrollbarThumb = syncThumb;
+	}
+
 	private observeKeyboardEvents() {
 		document.addEventListener('keydown', (e) => {
 			if (contextMenu.isOpen()) {
@@ -2114,6 +2479,9 @@ class GitGraphView {
 					handledEvent(e);
 				} else if (this.settingsWidget.isVisible()) {
 					this.settingsWidget.close();
+					handledEvent(e);
+				} else if (this.statsWidget.isVisible()) {
+					this.statsWidget.close();
 					handledEvent(e);
 				} else if (this.findWidget.isVisible()) {
 					this.findWidget.close();
@@ -2575,24 +2943,27 @@ class GitGraphView {
 
 		const contentWidth = contentElem.clientWidth || this.scrollElem.clientWidth;
 		const popWidth = popover.offsetWidth;
-		const badgeLeft = anchorElem.offsetLeft;
+		const contentRect = contentElem.getBoundingClientRect();
+		const anchorRect = anchorElem.getBoundingClientRect();
+		const badgeLeft = anchorRect.left - contentRect.left;
+		const badgeRight = anchorRect.right - contentRect.left;
 		const badgeTop = anchorElem.offsetTop;
-		const badgeWidth = anchorElem.offsetWidth;
 		const badgeHeight = anchorElem.offsetHeight;
 		const margin = 8;
 		const side = anchorElem.dataset.side === 'left' ? 'left' : 'right';
 
+		const rightMargin = this.scrollElem.scrollHeight > this.scrollElem.clientHeight ? 50 : margin;
+
 		let left = side === 'left'
-			? (badgeLeft + badgeWidth - popWidth)
+			? (badgeRight - popWidth)
 			: badgeLeft;
-		left = Math.max(margin, Math.min(left, contentWidth - popWidth - margin));
+		left = Math.max(margin, Math.min(left, contentWidth - popWidth - rightMargin));
 
 		popover.style.left = left + 'px';
 		popover.style.top = (badgeTop + badgeHeight + gap) + 'px';
 
 		const viewRect = this.scrollElem.getBoundingClientRect();
 		const popRect = popover.getBoundingClientRect();
-		const anchorRect = anchorElem.getBoundingClientRect();
 		const availableDown = Math.max(0, this.scrollElem.scrollHeight - this.scrollElem.clientHeight - this.scrollElem.scrollTop);
 		const maxDownWithoutHidingBadge = Math.max(0, anchorRect.top - (viewRect.top + scrollMargin));
 		const neededDown = Math.max(0, popRect.bottom - (viewRect.bottom - scrollMargin));
@@ -2870,7 +3241,7 @@ class GitGraphView {
 		const expandedCommit = this.expandedCommit;
 		if (expandedCommit === null || expandedCommit.commitElem === null) return;
 
-		let elem = document.getElementById('cdv'), html = '<div id="cdvContent">', isDocked = this.isCdvDocked();
+		let elem = document.getElementById('cdv'), isDocked = this.isCdvDocked();
 		const commitOrder = this.getCommitOrder(expandedCommit.commitHash, expandedCommit.compareWithHash === null ? expandedCommit.commitHash : expandedCommit.compareWithHash);
 
 		if (elem === null) {
@@ -2879,8 +3250,21 @@ class GitGraphView {
 			elem.className = isDocked ? 'docked' : 'inline';
 			this.setCdvHeight(elem, isDocked);
 			if (isDocked) {
+				elem.setAttribute('role', 'dialog');
+				elem.setAttribute('aria-modal', 'true');
+				elem.setAttribute('aria-label', 'Commit Details');
 				const ggRoot = document.getElementById('gg-root');
 				(ggRoot !== null ? ggRoot : document.body).appendChild(elem);
+				let backdropMouseDown = false;
+				elem.addEventListener('mousedown', (e) => {
+					backdropMouseDown = e.target === elem;
+				});
+				elem.addEventListener('click', (e) => {
+					if (backdropMouseDown && e.target === elem) {
+						this.closeCommitDetails(true);
+					}
+					backdropMouseDown = false;
+				});
 			} else {
 				insertAfter(elem, expandedCommit.commitElem);
 			}
@@ -2891,6 +3275,47 @@ class GitGraphView {
 			? '#808080'
 			: this.config.graph.colours[cdvColourIdx % this.config.graph.colours.length];
 		elem.style.setProperty('--cdv-branch-colour', cdvBranchColour);
+
+		const commitRecord = expandedCommit.index >= 0 && expandedCommit.index < this.commits.length ? this.commits[expandedCommit.index] : null;
+		const headerFormatter = new TextFormatter(this.commits, this.gitRepos[this.currentRepo].issueLinkingConfig, {
+			emoji: true,
+			issueLinking: true,
+			markdown: this.config.markdown
+		});
+		const bannerEyebrow = expandedCommit.compareWithHash !== null
+			? 'Commit Comparison'
+			: expandedCommit.commitHash === UNCOMMITTED
+				? 'Working Tree'
+				: 'Commit Details';
+		const bannerTitle = expandedCommit.compareWithHash !== null
+			? escapeHtml(commitOrder.from.substring(0, 7)) + ' \u2192 ' + escapeHtml(commitOrder.to !== UNCOMMITTED ? commitOrder.to.substring(0, 7) : 'Uncommitted')
+			: expandedCommit.commitHash === UNCOMMITTED
+				? 'Uncommitted Changes'
+				: commitRecord !== null && commitRecord.message !== ''
+					? headerFormatter.format(commitRecord.message)
+					: escapeHtml(expandedCommit.commitHash.substring(0, 7));
+		const filesCount = !expandedCommit.loading && expandedCommit.fileChanges !== null ? expandedCommit.fileChanges.length : null;
+		const filesPillHtml = filesCount !== null
+			? '<span class="cdv-banner-files-pill">' + filesCount + (filesCount === 1 ? ' file' : ' files') + '</span>'
+			: '';
+
+		let html = isDocked
+			? '<div id="cdvModal" class="cdv-modal">' +
+				'<header class="cdv-banner-header">' +
+					'<div class="cdv-banner-title-group">' +
+						'<span class="cdv-banner-dot" style="background-color:' + cdvBranchColour + ';"></span>' +
+						'<div class="cdv-banner-heading-wrap">' +
+							'<span class="cdv-banner-eyebrow">' + bannerEyebrow + '</span>' +
+							'<h2 class="cdv-banner-title">' + bannerTitle + '</h2>' +
+						'</div>' +
+					'</div>' +
+					'<div class="cdv-banner-actions">' +
+						filesPillHtml +
+						'<button type="button" id="cdvClose" class="cdvControlBtn cdv-close-btn" title="Close (Esc)" aria-label="Close commit details">' + SVG_ICONS.close + '</button>' +
+					'</div>' +
+				'</header>' +
+				'<div id="cdvContent">'
+			: '<div id="cdvContent">';
 
 		if (expandedCommit.loading) {
 			html += '<div id="cdvLoading" class="gg-loading-frame gg-loading-frame--compact">' + SVG_ICONS.loading + '<span>Loading ' + (expandedCommit.compareWithHash === null ? expandedCommit.commitHash !== UNCOMMITTED ? 'Commit Details' : 'Uncommitted Changes' : 'Commit Comparison') + '...</span></div>';
@@ -2959,8 +3384,9 @@ class GitGraphView {
 			}
 			html += '</div><div id="cdvFiles">' + generateFileViewHtml(expandedCommit.fileTree!, expandedCommit.fileChanges!, expandedCommit.lastViewedFile, expandedCommit.contextMenuOpen.fileView, this.getFileViewType(), commitOrder.to === UNCOMMITTED) + '</div><div id="cdvDivider"></div>';
 		}
-		html += '</div><div id="cdvControls"><div id="cdvClose" class="cdvControlBtn" title="Close">' + SVG_ICONS.close + '</div>' +
-			'</div>';
+		html += isDocked
+			? '</div></div>'
+			: '</div><div id="cdvControls"><div id="cdvClose" class="cdvControlBtn" title="Close">' + SVG_ICONS.close + '</div></div>';
 
 		elem.innerHTML = isDocked ? html : '<td><div class="cdvHeightResize"></div>' + html + '</td>';
 		if (!expandedCommit.loading) this.setCdvDivider();
@@ -3033,6 +3459,11 @@ class GitGraphView {
 	}
 
 	private setCdvHeight(elem: HTMLElement, isDocked: boolean) {
+		if (isDocked) {
+			elem.style.height = '';
+			this.scrollElem.style.marginBottom = '0px';
+			return;
+		}
 		let height = this.gitRepos[this.currentRepo].cdvHeight, windowHeight = window.innerHeight;
 		if (height > windowHeight - 40) {
 			height = Math.max(windowHeight - 40, 100);
@@ -3044,7 +3475,6 @@ class GitGraphView {
 
 		let heightPx = height + 'px';
 		elem.style.height = heightPx;
-		if (isDocked) this.scrollElem.style.marginBottom = heightPx;
 	}
 
 	private setCdvDivider() {

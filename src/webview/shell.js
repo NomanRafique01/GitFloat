@@ -9,8 +9,7 @@
 	var payload = window.__ggPayload;
 	var welcome = document.getElementById('welcome-overlay');
 	var gitStatus = document.getElementById('git-status');
-	var themeToggle = document.getElementById('theme-toggle');
-	var themeToggleLabel = document.getElementById('theme-toggle-label');
+	var headerThemeToggle = document.getElementById('header-theme-toggle');
 	var overlayToggle = document.getElementById('overlay-toggle');
 	var isOverlayMode = new URLSearchParams(window.location.search).get('mode') === 'overlay';
 	if (isOverlayMode) {
@@ -82,10 +81,11 @@
 			}
 		}
 
-		if (themeToggle) {
-			var label = next === 'dark' ? 'Light' : 'Dark';
-			themeToggle.setAttribute('aria-label', 'Switch to ' + label.toLowerCase() + ' theme');
-			if (themeToggleLabel) themeToggleLabel.textContent = label;
+		var nextLabel = next === 'dark' ? 'Light' : 'Dark';
+		var switchLabel = 'Switch to ' + nextLabel.toLowerCase() + ' theme';
+		if (headerThemeToggle) {
+			headerThemeToggle.setAttribute('aria-label', switchLabel);
+			headerThemeToggle.setAttribute('title', switchLabel);
 		}
 		if (window.gitfloat && typeof window.gitfloat.setWindowTheme === 'function') {
 			window.gitfloat.setWindowTheme(next);
@@ -136,11 +136,12 @@
 			saved = 'dark';
 		}
 		applyTheme(saved);
-		if (themeToggle) {
-			themeToggle.addEventListener('click', function () {
-				var current = document.documentElement.getAttribute('data-theme');
-				transitionTheme(current === 'light' ? 'dark' : 'light');
-			});
+		var toggleTheme = function () {
+			var current = document.documentElement.getAttribute('data-theme');
+			transitionTheme(current === 'light' ? 'dark' : 'light');
+		};
+		if (headerThemeToggle) {
+			headerThemeToggle.addEventListener('click', toggleTheme);
 		}
 	}
 
@@ -231,48 +232,289 @@
 		});
 	}
 
+	var isOpeningProject = false;
+	var headerOpenProject = document.getElementById('header-open-project');
+
+	function setOpenProjectLoading(loading) {
+		isOpeningProject = loading;
+		if (!headerOpenProject) return;
+		headerOpenProject.classList.toggle('is-loading', loading);
+		headerOpenProject.disabled = loading;
+		headerOpenProject.setAttribute('aria-busy', loading ? 'true' : 'false');
+	}
+
 	function openProject(kind) {
+		if (isOpeningProject) return;
+		setOpenProjectLoading(true);
 		var p = kind === 'last' ? window.gitfloat.openLastProject() : window.gitfloat.chooseProject();
 		p.then(function (result) {
-			if (result && result.root) window.location.reload();
+			if (result && result.root) {
+				window.location.reload();
+			} else {
+				setOpenProjectLoading(false);
+			}
+		}, function () {
+			setOpenProjectLoading(false);
 		});
 	}
 
-	document.getElementById('open-project').addEventListener('click', function () { openProject('choose'); });
+	if (headerOpenProject) {
+		headerOpenProject.addEventListener('click', function () { openProject('choose'); });
+	}
 	document.getElementById('choose-project').addEventListener('click', function () { openProject('choose'); });
 	document.getElementById('open-last').addEventListener('click', function () { openProject('last'); });
 
-	// Once the vendored view has rendered a repo, retire the welcome overlay and update statusbar.
-	var statusBranchName = document.getElementById('status-branch-name');
-	var statusSync = document.getElementById('status-sync');
-	var statusCommits = document.getElementById('status-commits');
+	// Once the vendored view has rendered a repo, retire the welcome overlay.
+	var topbarProjectBadge = document.getElementById('topbar-project-badge');
+	var topbarProjectName = document.getElementById('topbar-project-name');
+	var currentProjectRoot = null;
 
-	function updateStatusBar(msg) {
-		if (!msg) return;
-		if (statusCommits) {
-			if (typeof msg.totalCommits === 'number') {
-				statusCommits.textContent = 'Total Commits: ' + msg.totalCommits;
-			} else if (Array.isArray(msg.commits)) {
-				statusCommits.textContent = 'Total Commits: ' + msg.commits.length;
+	function updateProjectBadge(rootPath) {
+		currentProjectRoot = rootPath || null;
+		if (!topbarProjectBadge || !topbarProjectName) return;
+		if (!rootPath || typeof rootPath !== 'string') {
+			topbarProjectBadge.hidden = true;
+			return;
+		}
+		var cleaned = rootPath.replace(/[\\/]+$/, '');
+		var parts = cleaned.split(/[\\/]/);
+		var name = parts[parts.length - 1] || cleaned;
+		topbarProjectName.textContent = name;
+		topbarProjectBadge.title = rootPath;
+		topbarProjectBadge.hidden = false;
+	}
+
+	function initTopbarMenus() {
+		var menuButtons = Array.prototype.slice.call(document.querySelectorAll('.topbar-menu-item[data-menu]'));
+		if (menuButtons.length === 0) return;
+
+		var dropdown = document.createElement('div');
+		dropdown.className = 'topbar-menu-dropdown';
+		dropdown.setAttribute('role', 'menu');
+		dropdown.hidden = true;
+		document.body.appendChild(dropdown);
+
+		var activeMenuKey = null;
+		var focusedIndex = -1;
+
+		function getMenuItems(key) {
+			var hasRepo = Boolean(currentProjectRoot);
+			switch (key) {
+				case 'file':
+					return [
+						{ label: 'Open Project...', shortcut: 'Ctrl+O', action: function () { openProject('choose'); } },
+						{ label: 'Open Last Project', action: function () { openProject('last'); } },
+						{ separator: true },
+						{ label: 'Open Folder in Explorer', disabled: !hasRepo, action: function () { if (currentProjectRoot && window.gitfloat && window.gitfloat.openProjectFolder) window.gitfloat.openProjectFolder(currentProjectRoot); } },
+						{ label: 'Open Terminal Here', disabled: !hasRepo, action: function () { if (window.gitfloat && window.gitfloat.openTerminal) window.gitfloat.openTerminal(); } },
+						{ separator: true },
+						{ label: 'Refresh Repository', shortcut: 'Ctrl+R', disabled: !hasRepo, action: function () { var btn = document.getElementById('refreshBtn'); if (btn) btn.click(); else if (window.gitfloat && window.gitfloat.refreshProject) window.gitfloat.refreshProject(); } },
+						{ separator: true },
+						{ label: 'Exit', shortcut: 'Alt+F4', action: function () { if (window.gitfloat && window.gitfloat.close) window.gitfloat.close(); } }
+					];
+				case 'edit':
+					return [
+						{ label: 'Undo', shortcut: 'Ctrl+Z', action: function () { document.execCommand('undo'); } },
+						{ label: 'Redo', shortcut: 'Ctrl+Y', action: function () { document.execCommand('redo'); } },
+						{ separator: true },
+						{ label: 'Cut', shortcut: 'Ctrl+X', action: function () { document.execCommand('cut'); } },
+						{
+							label: 'Copy',
+							shortcut: 'Ctrl+C',
+							action: function () {
+								var sel = window.getSelection ? window.getSelection().toString() : '';
+								if (sel && window.gitfloat && window.gitfloat.copyText) {
+									window.gitfloat.copyText(sel);
+								} else {
+									document.execCommand('copy');
+								}
+							}
+						},
+						{ label: 'Paste', shortcut: 'Ctrl+V', action: function () { document.execCommand('paste'); } },
+						{ label: 'Select All', shortcut: 'Ctrl+A', action: function () { document.execCommand('selectAll'); } },
+						{ separator: true },
+						{ label: 'Find in Commits', shortcut: 'Ctrl+F', disabled: !hasRepo, action: function () { var input = document.getElementById('findInput'); if (input) { input.focus(); input.select(); } } }
+					];
+				case 'view':
+					return [
+						{ label: 'Reload Window', shortcut: 'F5', action: function () { window.location.reload(); } },
+						{ label: 'Toggle Theme', action: function () { if (headerThemeToggle) headerThemeToggle.click(); } },
+						{ label: 'Toggle Float Overlay', action: function () { if (overlayToggle) overlayToggle.click(); } },
+						{ separator: true },
+						{ label: 'Scroll to HEAD', shortcut: 'H', disabled: !hasRepo, action: function () { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'h', bubbles: true })); } },
+						{ label: 'Repository Settings', disabled: !hasRepo, action: function () { var btn = document.getElementById('settingsBtn'); if (btn) btn.click(); } }
+					];
+				case 'window':
+					return [
+						{ label: 'Minimize', action: function () { if (window.gitfloat && window.gitfloat.minimize) window.gitfloat.minimize(); } },
+						{ label: 'Maximize / Restore', action: function () { if (window.gitfloat && window.gitfloat.toggleMaximize) window.gitfloat.toggleMaximize(); } },
+						{ separator: true },
+						{ label: 'Close Window', shortcut: 'Alt+F4', action: function () { if (window.gitfloat && window.gitfloat.close) window.gitfloat.close(); } }
+					];
+				case 'help':
+					return [
+						{ label: 'GitFloat on GitHub', action: function () { if (window.gitfloat && window.gitfloat.openExternalUrl) window.gitfloat.openExternalUrl('https://github.com/NomanRafique01/GitFloat'); } },
+						{ label: 'Report an Issue', action: function () { if (window.gitfloat && window.gitfloat.openExternalUrl) window.gitfloat.openExternalUrl('https://github.com/NomanRafique01/GitFloat/issues'); } },
+						{ separator: true },
+						{
+							label: 'About GitFloat',
+							action: function () {
+								var ver = gitStatus && gitStatus.textContent ? gitStatus.textContent : 'Git';
+								window.alert('GitFloat v0.1.0\nFocused desktop commit history workspace\n' + ver);
+							}
+						}
+					];
+				default:
+					return [];
 			}
 		}
-		if (statusBranchName) {
-			var branchLabel = msg.head || '';
-			if (!branchLabel && msg.branches && msg.branches.length > 0) {
-				branchLabel = msg.branches[0];
+
+		function closeMenu() {
+			activeMenuKey = null;
+			focusedIndex = -1;
+			dropdown.hidden = true;
+			dropdown.innerHTML = '';
+			menuButtons.forEach(function (b) { b.classList.remove('is-open'); });
+		}
+
+		function openMenu(btn) {
+			var key = btn.getAttribute('data-menu');
+			if (!key) return;
+			activeMenuKey = key;
+			focusedIndex = -1;
+			menuButtons.forEach(function (b) { b.classList.toggle('is-open', b === btn); });
+
+			var items = getMenuItems(key);
+			dropdown.innerHTML = '';
+			items.forEach(function (item) {
+				if (item.separator) {
+					var sep = document.createElement('div');
+					sep.className = 'topbar-menu-separator';
+					sep.setAttribute('role', 'separator');
+					dropdown.appendChild(sep);
+					return;
+				}
+				var el = document.createElement('button');
+				el.type = 'button';
+				el.className = 'topbar-menu-action';
+				el.setAttribute('role', 'menuitem');
+				if (item.disabled) el.disabled = true;
+
+				var lbl = document.createElement('span');
+				lbl.textContent = item.label;
+				el.appendChild(lbl);
+
+				if (item.shortcut) {
+					var sc = document.createElement('span');
+					sc.className = 'topbar-menu-shortcut';
+					sc.textContent = item.shortcut;
+					el.appendChild(sc);
+				}
+
+				el.addEventListener('click', function () {
+					closeMenu();
+					item.action();
+				});
+				dropdown.appendChild(el);
+			});
+
+			var rect = btn.getBoundingClientRect();
+			dropdown.style.left = Math.max(6, Math.round(rect.left)) + 'px';
+			dropdown.style.top = Math.round(rect.bottom + 2) + 'px';
+			dropdown.hidden = false;
+		}
+
+		menuButtons.forEach(function (btn) {
+			btn.addEventListener('click', function (e) {
+				e.stopPropagation();
+				var key = btn.getAttribute('data-menu');
+				if (activeMenuKey === key) {
+					closeMenu();
+				} else {
+					openMenu(btn);
+				}
+			});
+			btn.addEventListener('mouseenter', function () {
+				if (activeMenuKey !== null && activeMenuKey !== btn.getAttribute('data-menu')) {
+					openMenu(btn);
+				}
+			});
+		});
+
+		document.addEventListener('click', function (e) {
+			if (activeMenuKey === null) return;
+			if (dropdown.contains(e.target)) return;
+			closeMenu();
+		});
+
+		document.addEventListener('keydown', function (e) {
+			if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
+				var lower = e.key.toLowerCase();
+				if (lower === 'o') {
+					e.preventDefault();
+					closeMenu();
+					openProject('choose');
+					return;
+				}
+				if (lower === 'r' && currentProjectRoot) {
+					e.preventDefault();
+					closeMenu();
+					var rBtn = document.getElementById('refreshBtn');
+					if (rBtn) rBtn.click();
+					return;
+				}
+				if (lower === 'f' && currentProjectRoot) {
+					e.preventDefault();
+					closeMenu();
+					var fToggle = document.getElementById('findToggleBtn');
+					var fInput = document.getElementById('findInput');
+					if (fToggle) fToggle.click();
+					else if (fInput) { fInput.focus(); fInput.select(); }
+					return;
+				}
 			}
-			if (branchLabel) statusBranchName.textContent = branchLabel;
-		}
-		if (statusSync) {
-			statusSync.textContent = 'Up to date';
-		}
+
+			if (activeMenuKey === null) return;
+			var actions = Array.prototype.slice.call(dropdown.querySelectorAll('.topbar-menu-action:not(:disabled)'));
+			if (e.key === 'Escape') {
+				e.preventDefault();
+				closeMenu();
+			} else if (e.key === 'ArrowDown' && actions.length > 0) {
+				e.preventDefault();
+				focusedIndex = (focusedIndex + 1) % actions.length;
+				actions.forEach(function (a, idx) { a.classList.toggle('is-focused', idx === focusedIndex); });
+			} else if (e.key === 'ArrowUp' && actions.length > 0) {
+				e.preventDefault();
+				focusedIndex = (focusedIndex - 1 + actions.length) % actions.length;
+				actions.forEach(function (a, idx) { a.classList.toggle('is-focused', idx === focusedIndex); });
+			} else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+				e.preventDefault();
+				var curIdx = menuButtons.findIndex(function (b) { return b.getAttribute('data-menu') === activeMenuKey; });
+				if (curIdx >= 0) {
+					var nextIdx = (curIdx + (e.key === 'ArrowRight' ? 1 : -1) + menuButtons.length) % menuButtons.length;
+					openMenu(menuButtons[nextIdx]);
+				}
+			} else if (e.key === 'Enter' && focusedIndex >= 0 && actions[focusedIndex]) {
+				e.preventDefault();
+				actions[focusedIndex].click();
+			}
+		});
+	}
+
+	initTopbarMenus();
+
+	if (payload && payload.projectRoot) {
+		updateProjectBadge(payload.projectRoot);
+	} else if (window.gitfloat && typeof window.gitfloat.getState === 'function') {
+		window.gitfloat.getState().then(function (st) {
+			if (st && st.projectRoot) updateProjectBadge(st.projectRoot);
+		}).catch(function () {});
 	}
 
 	window.addEventListener('message', function (event) {
 		var msg = event.data;
 		if (msg && msg.command === 'loadCommits' && hasProject()) {
 			setWelcomeVisible(false);
-			updateStatusBar(msg);
 		}
 	});
 
@@ -711,7 +953,194 @@
 		});
 	}
 
+	function initThemedTooltips() {
+		var tooltip = document.createElement('div');
+		tooltip.id = 'gg-tooltip';
+		tooltip.className = 'gg-tooltip';
+		tooltip.setAttribute('role', 'tooltip');
+		tooltip.setAttribute('aria-hidden', 'true');
+		document.body.appendChild(tooltip);
+
+		var activeTarget = null;
+		var showTimer = 0;
+		var lastPointerX = 0;
+		var lastPointerY = 0;
+		var hasPointer = false;
+		var usingPointer = false;
+
+		function promoteTitle(el) {
+			if (!el || el.nodeType !== 1) return '';
+			if (el.hasAttribute && el.hasAttribute('title')) {
+				var title = el.getAttribute('title');
+				if (title) {
+					el.setAttribute('data-tooltip', title);
+				} else {
+					el.removeAttribute('data-tooltip');
+				}
+				el.removeAttribute('title');
+				if (activeTarget === el && tooltip.classList.contains('is-visible')) {
+					if (title) {
+						tooltip.textContent = title;
+						positionTooltip(el, usingPointer);
+					} else {
+						hideTooltip();
+					}
+				}
+			}
+			return el.getAttribute ? (el.getAttribute('data-tooltip') || '') : '';
+		}
+
+		function stripTitlesInTree(root) {
+			if (!root || root.nodeType !== 1) return;
+			if (root.hasAttribute && root.hasAttribute('title')) {
+				promoteTitle(root);
+			}
+			if (root.querySelectorAll) {
+				var nodes = root.querySelectorAll('[title]');
+				for (var i = 0; i < nodes.length; i++) {
+					promoteTitle(nodes[i]);
+				}
+			}
+		}
+
+		function hideTooltip() {
+			if (showTimer) {
+				clearTimeout(showTimer);
+				showTimer = 0;
+			}
+			activeTarget = null;
+			tooltip.classList.remove('is-visible');
+			tooltip.setAttribute('aria-hidden', 'true');
+		}
+
+		function positionTooltip(target, preferPointer) {
+			var rect = target.getBoundingClientRect();
+			if (rect.width === 0 && rect.height === 0) return false;
+			var tipRect = tooltip.getBoundingClientRect();
+			var margin = 8;
+			var left;
+			var top;
+
+			if (preferPointer && hasPointer) {
+				left = lastPointerX + 12;
+				top = lastPointerY + 18;
+				if (left + tipRect.width > window.innerWidth - margin) {
+					left = Math.max(margin, lastPointerX - tipRect.width - 8);
+				}
+				if (top + tipRect.height > window.innerHeight - margin) {
+					top = Math.max(margin, lastPointerY - tipRect.height - 10);
+				}
+			} else {
+				var gap = 7;
+				left = rect.left + (rect.width - tipRect.width) / 2;
+				left = Math.max(margin, Math.min(window.innerWidth - tipRect.width - margin, left));
+				top = rect.bottom + gap;
+				if (top + tipRect.height > window.innerHeight - margin) {
+					top = Math.max(margin, rect.top - tipRect.height - gap);
+				}
+			}
+
+			tooltip.style.left = Math.round(left) + 'px';
+			tooltip.style.top = Math.round(top) + 'px';
+			return true;
+		}
+
+		function scheduleShow(target, delay, preferPointer) {
+			var text = promoteTitle(target);
+			if (!text) return;
+			if (activeTarget === target && tooltip.classList.contains('is-visible')) return;
+			if (showTimer) clearTimeout(showTimer);
+			activeTarget = target;
+			usingPointer = !!preferPointer;
+			showTimer = setTimeout(function () {
+				showTimer = 0;
+				if (activeTarget !== target || !target.isConnected) return;
+				var latest = promoteTitle(target);
+				if (!latest) {
+					hideTooltip();
+					return;
+				}
+				tooltip.textContent = latest;
+				tooltip.classList.remove('is-visible');
+				if (!positionTooltip(target, usingPointer)) {
+					hideTooltip();
+					return;
+				}
+				tooltip.setAttribute('aria-hidden', 'false');
+				tooltip.classList.add('is-visible');
+			}, delay);
+		}
+
+		stripTitlesInTree(document.body);
+		if (typeof MutationObserver === 'function') {
+			var titleObserver = new MutationObserver(function (mutations) {
+				for (var i = 0; i < mutations.length; i++) {
+					var m = mutations[i];
+					if (m.type === 'attributes' && m.attributeName === 'title') {
+						promoteTitle(m.target);
+					} else if (m.type === 'childList') {
+						for (var j = 0; j < m.addedNodes.length; j++) {
+							stripTitlesInTree(m.addedNodes[j]);
+						}
+					}
+				}
+			});
+			titleObserver.observe(document.body, {
+				subtree: true,
+				childList: true,
+				attributes: true,
+				attributeFilter: ['title']
+			});
+		}
+
+		document.addEventListener('mouseover', function (e) {
+			lastPointerX = e.clientX;
+			lastPointerY = e.clientY;
+			hasPointer = true;
+			var target = e.target && e.target.closest ? e.target.closest('[title], [data-tooltip]') : null;
+			if (!target) {
+				if (activeTarget) hideTooltip();
+				return;
+			}
+			scheduleShow(target, 160, true);
+		}, true);
+
+		document.addEventListener('mousemove', function (e) {
+			lastPointerX = e.clientX;
+			lastPointerY = e.clientY;
+			hasPointer = true;
+		}, true);
+
+		document.addEventListener('mouseout', function (e) {
+			if (!activeTarget) return;
+			if (e.relatedTarget && activeTarget.contains(e.relatedTarget)) return;
+			var nextTarget = e.relatedTarget && e.relatedTarget.closest ? e.relatedTarget.closest('[title], [data-tooltip]') : null;
+			if (nextTarget === activeTarget) return;
+			hideTooltip();
+		}, true);
+
+		document.addEventListener('focusin', function (e) {
+			var target = e.target && e.target.closest ? e.target.closest('[title], [data-tooltip]') : null;
+			if (!target) return;
+			try {
+				if (target.matches && !target.matches(':focus-visible')) return;
+			} catch (_) {
+				return;
+			}
+			scheduleShow(target, 120, false);
+		}, true);
+
+		document.addEventListener('focusout', hideTooltip, true);
+		document.addEventListener('pointerdown', hideTooltip, true);
+		document.addEventListener('scroll', hideTooltip, true);
+		window.addEventListener('blur', hideTooltip);
+		document.addEventListener('keydown', function (e) {
+			if (e.key === 'Escape') hideTooltip();
+		}, true);
+	}
+
 	initTheme();
+	initThemedTooltips();
 	initWindowControls();
 	initSidebarNav();
 	initOverlayControls();

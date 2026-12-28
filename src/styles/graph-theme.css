@@ -87,13 +87,29 @@
 }
 
 #gg-root .commitBadge:focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--badge-branch-colour, var(--color-accent));
   outline-offset: 1px;
 }
 
 #gg-root .commitBadge.is-selected {
-  background-color: var(--color-accent-tint);
+  background-color: color-mix(in srgb, var(--badge-branch-colour, var(--color-accent)) 18%, var(--color-surface));
   border-color: var(--badge-branch-colour, var(--color-accent));
+}
+
+#gg-root .commitBadge.is-highlighted {
+  border-width: 1.5px;
+  border-color: var(--badge-branch-colour, var(--color-accent));
+  background-color: color-mix(in srgb, var(--badge-branch-colour, var(--color-accent)) 28%, var(--color-surface));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--badge-branch-colour, var(--color-accent)) 65%, transparent);
+  z-index: 5;
+  transition: background-color 220ms ease, box-shadow 220ms ease, border-color 220ms ease;
+}
+
+#gg-root .commitBadge.current {
+  border-width: 1.5px;
+  border-color: var(--badge-branch-colour, var(--color-accent));
+  background-color: color-mix(in srgb, var(--badge-branch-colour, var(--color-accent)) 9%, var(--color-surface));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--badge-branch-colour, var(--color-accent)) 28%, transparent);
 }
 
 #gg-root .commitBadge.current .commitBadgeSubject {
@@ -112,14 +128,25 @@
   white-space: nowrap;
 }
 
-#gg-root .commitBadge .commitHeadDot,
+#gg-root .commitBadge .commitHeadBadge,
 #gg-root .commitBadge .gitRef {
   flex-shrink: 0;
 }
 
-#gg-root .commitBadge .commitHeadDot {
-  background-color: var(--badge-branch-colour, var(--color-accent));
-  border-color: var(--badge-branch-colour, var(--color-accent));
+#gg-root .commitBadge .commitHeadBadge {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  line-height: 1;
+  padding: 0 6px;
+  border-radius: 999px;
+  background-color: color-mix(in srgb, var(--badge-branch-colour, var(--color-accent)) 22%, var(--color-surface));
+  border: 1px solid var(--badge-branch-colour, var(--color-accent));
+  color: var(--color-ink);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  box-sizing: border-box;
 }
 
 #gg-root .commitBadge .gitRef {
@@ -149,14 +176,23 @@
   white-space: nowrap;
 }
 
+#gg-root .commitBadge svg {
+  box-sizing: content-box;
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+
 #gg-root .commitBadge .gitRef > svg,
 #gg-root .commitBadge .gitRef.tag > svg,
 #gg-root .commitBadge .gitRef.stash > svg {
   display: block;
   flex-shrink: 0;
-  width: 14px;
-  height: 14px;
-  padding: 0 3px 0 5px;
+  box-sizing: content-box;
+  width: 13px;
+  height: 13px;
+  margin: 0 3px 0 5px;
+  padding: 0;
   background-color: transparent;
   fill: color-mix(in srgb, var(--badge-branch-colour, var(--color-ink)) 82%, var(--color-ink));
   opacity: 1;
@@ -186,19 +222,188 @@
   margin-top: 5px;
 }
 
-/* Docked View Details Panel (Crisp Solid Surface Matching Commit Badge Theme) */
+/* Centered Commit Details Banner Modal (#cdv.docked) */
+@keyframes cdvBackdropIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes cdvModalIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 #gg-root #cdv.docked {
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: clamp(280px, 42vh, 380px) !important;
-  z-index: 45;
-  background-color: var(--color-surface);
-  border-top: 1px solid color-mix(in srgb, var(--cdv-branch-colour, var(--color-border-strong)) 55%, var(--color-border));
-  box-shadow: 0 -6px 20px rgba(0, 0, 0, 0.24);
-  padding-bottom: 10px;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(14px, 2.6vw, 32px);
+  background: rgba(6, 7, 11, 0.56);
+  -webkit-backdrop-filter: blur(14px) saturate(145%);
+  backdrop-filter: blur(14px) saturate(145%);
   box-sizing: border-box;
+  animation: cdvBackdropIn 160ms ease-out;
+}
+
+html[data-theme="light"] #gg-root #cdv.docked {
+  background: rgba(240, 242, 248, 0.58);
+}
+
+#gg-root #cdv.docked .cdv-modal {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(980px, 100%);
+  height: min(620px, 100%);
+  min-height: 280px;
+  border-radius: 14px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--color-surface) 92%, transparent);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  backdrop-filter: blur(22px) saturate(160%);
+  border: 1px solid color-mix(in srgb, var(--cdv-branch-colour, var(--color-border-strong)) 42%, var(--color-border-strong));
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.55),
+    0 0 0 1px rgba(255, 255, 255, 0.05) inset,
+    0 1px 0 color-mix(in srgb, var(--cdv-branch-colour, var(--color-accent)) 50%, transparent) inset;
+  animation: cdvModalIn 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+html[data-theme="light"] #gg-root #cdv.docked .cdv-modal {
+  box-shadow:
+    0 24px 60px rgba(15, 23, 42, 0.2),
+    0 0 0 1px rgba(255, 255, 255, 0.7) inset;
+}
+
+#gg-root #cdv.docked .cdv-banner-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 13px 16px 12px 18px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--cdv-branch-colour, var(--color-accent)) 12%, var(--color-surface-raised)) 0%,
+    var(--color-surface) 100%
+  );
+  border-bottom: 1px solid color-mix(in srgb, var(--cdv-branch-colour, var(--color-border)) 28%, var(--color-border));
+  flex-shrink: 0;
+}
+
+#gg-root #cdv.docked .cdv-banner-title-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+#gg-root #cdv.docked .cdv-banner-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--cdv-branch-colour, var(--color-accent)) 22%, transparent);
+}
+
+#gg-root #cdv.docked .cdv-banner-heading-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+#gg-root #cdv.docked .cdv-banner-eyebrow {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: color-mix(in srgb, var(--cdv-branch-colour, var(--color-accent)) 78%, var(--color-ink-muted));
+}
+
+#gg-root #cdv.docked .cdv-banner-title {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 650;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  color: var(--color-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#gg-root #cdv.docked .cdv-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+#gg-root #cdv.docked .cdv-banner-files-pill {
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-ink);
+  background: var(--color-surface-raised);
+  border: 1px solid color-mix(in srgb, var(--cdv-branch-colour, var(--color-border)) 35%, var(--color-border));
+}
+
+#gg-root #cdv.docked #cdvClose.cdv-close-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  border-radius: 7px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-raised);
+  color: var(--color-ink);
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+#gg-root #cdv.docked #cdvClose.cdv-close-btn svg {
+  position: static;
+  width: 13px;
+  height: 13px;
+  fill: currentColor;
+  fill-opacity: 1;
+}
+
+#gg-root #cdv.docked #cdvClose.cdv-close-btn:hover {
+  background: var(--color-surface-hover);
+  border-color: var(--cdv-branch-colour, var(--color-accent));
+  color: var(--cdv-branch-colour, var(--color-accent));
+}
+
+#gg-root #cdv.docked #cdvContent {
+  position: relative;
+  top: auto;
+  bottom: auto;
+  left: auto;
+  right: auto;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
 }
 
 #gg-root #cdv.docked .cdvHeightResize {
@@ -206,18 +411,29 @@
 }
 
 #gg-root #cdv.docked #cdvSummary {
-  padding: 16px 14px 28px 18px;
+  padding: 16px 16px 22px 18px;
   box-sizing: border-box;
   overflow-y: auto;
+  border-right: none;
 }
 
 #gg-root #cdv.docked #cdvFiles {
-  padding: 16px 18px 28px 16px;
+  padding: 16px 18px 22px 16px;
   box-sizing: border-box;
   overflow-y: auto;
+  border-right: none;
+}
+
+#gg-root #cdv.docked #cdvLoading {
+  width: 100%;
+  left: 0;
+  right: 0;
+  border-right: none;
 }
 
 #gg-root #cdv.docked #cdvDivider {
+  top: 10px;
+  bottom: 10px;
   width: 6px;
   margin-left: -3px;
   z-index: 6;
@@ -225,8 +441,8 @@
   background: linear-gradient(
     to right,
     transparent 2px,
-    color-mix(in srgb, var(--cdv-branch-colour, var(--color-border-strong)) 45%, var(--color-border)) 2px,
-    color-mix(in srgb, var(--cdv-branch-colour, var(--color-border-strong)) 45%, var(--color-border)) 4px,
+    color-mix(in srgb, var(--cdv-branch-colour, var(--color-border-strong)) 40%, var(--color-border)) 2px,
+    color-mix(in srgb, var(--cdv-branch-colour, var(--color-border-strong)) 40%, var(--color-border)) 4px,
     transparent 4px
   );
   border: none;
@@ -262,11 +478,6 @@
 #gg-root #cdv.docked #cdvSummary::-webkit-scrollbar-thumb:hover,
 #gg-root #cdv.docked #cdvFiles::-webkit-scrollbar-thumb:hover {
   background: color-mix(in srgb, var(--cdv-branch-colour, var(--color-border-strong)) 75%, transparent);
-}
-
-#gg-root #cdv.docked #cdvControls {
-  padding: 6px 4px;
-  box-sizing: border-box;
 }
 
 /* Structured Commit Metadata Components (Popover & View Details) */
@@ -599,6 +810,10 @@
   stroke-linejoin: round;
 }
 
+#gg-root #commitGraph path.line.curve {
+  shape-rendering: geometricPrecision;
+}
+
 /* Graph Tooltip (Redesigned to Match Commit Badge Theme) */
 #gg-root #graphTooltip {
   z-index: 30;
@@ -747,7 +962,7 @@
 #gg-root #commitTable tr.commit.contextMenuActive,
 #gg-root #commitTable tr.commit.graphVertexActive,
 #gg-root #commitTable tr.commit.dialogActive {
-  background-color: var(--color-surface-hover);
+  background-color: var(--color-accent-tint);
 }
 
 #gg-root #commitTable tr.commit.commitDetailsOpen {
@@ -763,6 +978,29 @@
 
 #gg-root #commitTable tr.commit.findCurrentCommit {
   outline-color: var(--color-accent);
+}
+
+#gg-root #commitBadges.has-find-matches .commitBadge:not(.findMatch) {
+  opacity: 0.44;
+  transition: opacity 140ms ease, background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+
+#gg-root #commitBadges.has-find-matches .commitBadge:not(.findMatch):hover {
+  opacity: 1;
+}
+
+#gg-root .commitBadge.findMatch {
+  border-color: var(--badge-branch-colour, var(--color-accent));
+  background-color: color-mix(in srgb, var(--badge-branch-colour, var(--color-accent)) 18%, var(--color-surface));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--badge-branch-colour, var(--color-accent)) 35%, transparent);
+}
+
+#gg-root .commitBadge.findCurrentCommit {
+  border-width: 1.5px;
+  border-color: var(--badge-branch-colour, var(--color-accent));
+  background-color: color-mix(in srgb, var(--badge-branch-colour, var(--color-accent)) 28%, var(--color-surface));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--badge-branch-colour, var(--color-accent)) 60%, transparent);
+  z-index: 4;
 }
 
 /* Branch & Tag Ref Pills */
@@ -782,6 +1020,11 @@
 #gg-root .gitRef > svg,
 #gg-root .gitRef.tag > svg,
 #gg-root .gitRef.stash > svg {
+  box-sizing: content-box;
+  width: 13px;
+  height: 13px;
+  margin: 0 3px 0 5px;
+  padding: 0;
   fill: var(--badge-branch-colour, var(--color-ink));
   opacity: 1;
 }
@@ -791,9 +1034,9 @@
   color: var(--color-ink-muted);
 }
 
-#gg-root .gitRef .gitRefName:hover,
-#gg-root .gitRef .gitRefHeadRemote:hover {
-  background-color: var(--color-surface-hover);
+#gg-root .commitBadge .gitRef .gitRefName:hover,
+#gg-root .commitBadge .gitRef .gitRefHeadRemote:hover {
+  background-color: transparent;
 }
 
 /* Commit Details View (#cdv) */
@@ -841,13 +1084,13 @@ svg.gg-spinner {
   stroke: none;
   flex-shrink: 0;
   overflow: visible;
-  animation: loadingIconAnimation 0.85s linear infinite;
+  animation: loadingIconAnimation 1.6s linear infinite;
 }
 
 svg.gg-spinner .gg-spinner-track {
   fill: none;
   stroke: var(--color-ink-muted);
-  stroke-opacity: 0.22;
+  stroke-opacity: 0.18;
   stroke-width: 2.25;
 }
 
@@ -857,7 +1100,7 @@ svg.gg-spinner .gg-spinner-arc {
   stroke-opacity: 1;
   stroke-width: 2.25;
   stroke-linecap: round;
-  animation: gg-spinner-dash 1.35s ease-in-out infinite;
+  animation: gg-spinner-dash 2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
 /* Unified Loading Frame */
@@ -920,6 +1163,7 @@ svg.gg-spinner .gg-spinner-arc {
   font-weight: 500;
   letter-spacing: -0.005em;
   color: var(--color-ink);
+  animation: gg-loading-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 [data-theme="light"] #gg-root #commitTable > #loadingHeader.gg-loading-frame {
@@ -956,18 +1200,29 @@ svg.gg-spinner .gg-spinner-arc {
   height: 16px !important;
 }
 
+@keyframes gg-loading-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 @keyframes gg-spinner-dash {
   0% {
-    stroke-dasharray: 8 48;
+    stroke-dasharray: 4 48;
     stroke-dashoffset: 0;
   }
   50% {
-    stroke-dasharray: 34 48;
-    stroke-dashoffset: -12;
+    stroke-dasharray: 32 48;
+    stroke-dashoffset: -14;
   }
   100% {
-    stroke-dasharray: 8 48;
-    stroke-dashoffset: -47;
+    stroke-dasharray: 4 48;
+    stroke-dashoffset: -47.12;
   }
 }
 

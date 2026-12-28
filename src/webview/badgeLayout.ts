@@ -83,26 +83,78 @@ function computeBadgeLayout(options: BadgeLayoutOptions): PlacedBadge[] {
 
 	const placed: PlacedBadge[] = [];
 	const placedRects: RectBox[] = [];
+	const BUCKET_SIZE = 64;
+	const rectBuckets = new Map<number, RectBox[]>();
+
+	const addRectToBuckets = (rect: RectBox) => {
+		placedRects.push(rect);
+		const startB = Math.floor(rect.y / BUCKET_SIZE);
+		const endB = Math.floor((rect.y + rect.height + badgeGapY) / BUCKET_SIZE);
+		for (let b = startB; b <= endB; b++) {
+			let list = rectBuckets.get(b);
+			if (list === undefined) {
+				list = [];
+				rectBuckets.set(b, list);
+			}
+			list.push(rect);
+		}
+	};
+
+	let nodesSortedByY = true;
+	for (let i = 1; i < options.nodes.length; i++) {
+		if (options.nodes[i].y < options.nodes[i - 1].y) {
+			nodesSortedByY = false;
+			break;
+		}
+	}
 
 	const getGraphBoundsNearY = (y: number, height: number): { minX: number; maxX: number } => {
 		let minX = options.centerX - 8;
 		let maxX = options.centerX + 8;
-		const top = y - 2;
-		const bottom = y + height + 2;
-		for (let i = 0; i < options.nodes.length; i++) {
-			const n = options.nodes[i];
-			if (n.y >= top - 14 && n.y <= bottom + 14) {
+		const rangeTop = y - 16;
+		const rangeBottom = y + height + 16;
+		const nodes = options.nodes;
+		if (nodesSortedByY && nodes.length > 16) {
+			let lo = 0;
+			let hi = nodes.length - 1;
+			let start = nodes.length;
+			while (lo <= hi) {
+				const mid = (lo + hi) >> 1;
+				if (nodes[mid].y >= rangeTop) {
+					start = mid;
+					hi = mid - 1;
+				} else {
+					lo = mid + 1;
+				}
+			}
+			for (let i = start; i < nodes.length; i++) {
+				const n = nodes[i];
+				if (n.y > rangeBottom) break;
 				if (n.minPathX < minX) minX = n.minPathX;
 				if (n.maxPathX > maxX) maxX = n.maxPathX;
+			}
+		} else {
+			for (let i = 0; i < nodes.length; i++) {
+				const n = nodes[i];
+				if (n.y >= rangeTop && n.y <= rangeBottom) {
+					if (n.minPathX < minX) minX = n.minPathX;
+					if (n.maxPathX > maxX) maxX = n.maxPathX;
+				}
 			}
 		}
 		return { minX, maxX };
 	};
 
 	const collidesWithPlacedOrGraph = (candidate: RectBox, node: CommitNodeLayout): boolean => {
-		for (let i = 0; i < placedRects.length; i++) {
-			if (rectsOverlap(candidate, placedRects[i], badgeGapX, badgeGapY)) {
-				return true;
+		const startB = Math.floor((candidate.y - badgeGapY) / BUCKET_SIZE);
+		const endB = Math.floor((candidate.y + candidate.height + badgeGapY) / BUCKET_SIZE);
+		for (let b = startB; b <= endB; b++) {
+			const bucket = rectBuckets.get(b);
+			if (bucket === undefined) continue;
+			for (let i = 0; i < bucket.length; i++) {
+				if (rectsOverlap(candidate, bucket[i], badgeGapX, badgeGapY)) {
+					return true;
+				}
 			}
 		}
 		const bounds = getGraphBoundsNearY(candidate.y, candidate.height);
@@ -199,7 +251,7 @@ function computeBadgeLayout(options: BadgeLayoutOptions): PlacedBadge[] {
 			chosenLane = 0;
 		}
 
-		placedRects.push(chosenRect);
+		addRectToBuckets(chosenRect);
 		placed.push({
 			index: node.index,
 			side,
