@@ -7,6 +7,7 @@
   "scripts": {
     "prestart": "npm run build:webview",
     "start": "electron .",
+    "start:tauri": "npm run build:tauri-frontend && cd src-tauri && cargo run",
     "sync:shim": "node tools/sync-shim.cjs",
     "postinstall": "npm run sync:shim",
     "build:backend": "npm run sync:shim && tsc -p tsconfig.backend.json",

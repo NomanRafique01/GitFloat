@@ -520,12 +520,15 @@ pub async fn handle_gg_request(
         "createArchive" => {
             let repo = str_field(&msg, "repo");
             let git_ref = str_field(&msg, "ref");
-            let saved = app
-                .dialog()
+            let (tx, rx) = tokio::sync::oneshot::channel();
+            app.dialog()
                 .file()
                 .set_title("Create Archive")
                 .add_filter("Archives", &["zip", "tar"])
-                .blocking_save_file();
+                .save_file(move |file_path| {
+                    let _ = tx.send(file_path);
+                });
+            let saved = rx.await.ok().flatten();
             let err = if let Some(path) = saved {
                 actions::create_archive(repo, git_ref, &path.to_string()).await
             } else {

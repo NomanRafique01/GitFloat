@@ -51,11 +51,15 @@ async fn project_choose(
     state: tauri::State<'_, AppRuntime>,
     watcher: tauri::State<'_, RepoWatcher>,
 ) -> Result<Value, String> {
-    let picked = app
-        .dialog()
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.dialog()
         .file()
         .set_title("Choose a Git project")
-        .blocking_pick_folder();
+        .pick_folder(move |folder| {
+            let _ = tx.send(folder);
+        });
+
+    let picked = rx.await.ok().flatten();
 
     let Some(folder) = picked else {
         return Ok(json!({}));
@@ -207,6 +211,11 @@ pub fn run() {
     let state_dir = dirs::data_dir()
         .unwrap_or_else(|| PathBuf::from("."))
         .join("GitFloat");
+    let panic_dir = state_dir.clone();
+    std::panic::set_hook(Box::new(move |info| {
+        let _ = std::fs::create_dir_all(&panic_dir);
+        let _ = std::fs::write(panic_dir.join("panic.log"), format!("{info}\n"));
+    }));
     let runtime = AppRuntime::load(state_dir);
     let initial_payload = runtime.build_gg_payload(true);
     let initial_root = runtime.project_root.lock().ok().and_then(|g| g.clone());
