@@ -201,12 +201,16 @@ body #gg-root #view {
 
 /* ─── Toolbar (#controls) ────────────────────────────────────────────────── */
 #gg-root #controls {
+  container-type: inline-size;
+  container-name: header-controls;
+  position: relative;
+  z-index: 15;
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-xs);
-  padding: var(--space-xs) var(--space-sm);
+  flex-wrap: nowrap;
+  gap: clamp(0.25rem, 0.5cqi, 0.5rem);
+  padding: clamp(0.35rem, 0.6cqi, 0.5rem) clamp(0.5rem, 1cqi, 0.85rem);
   background: var(--color-surface);
   border-bottom: 1px solid var(--color-border);
   text-align: left;
@@ -214,10 +218,11 @@ body #gg-root #view {
   font-weight: 500;
   line-height: 1.4;
   color: var(--color-ink);
+  min-width: 0;
 }
 
 #gg-root #controls.fetchSupported {
-  padding-right: 16px;
+  padding-right: clamp(0.5rem, 1cqi, 0.85rem);
 }
 
 #gg-root #repoControl {
@@ -238,85 +243,139 @@ body #gg-root #view {
   display: none;
 }
 
-/* ─── Branch Selector Pill (#branchControl) ──────────────────────────────── */
-#gg-root #branchControl.toolbar-branch-control {
+/* ─── Toolbar Icon-to-Expand Controls (#branchControl, #showRemoteBranchesControl) ─── */
+#gg-root .toolbar-icon-toggle {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  margin: 0;
-  padding: 3px 4px 3px 10px;
-  min-height: var(--control-height);
-  background: var(--color-surface-raised);
+  justify-content: center;
+  width: var(--icon-button-size);
+  height: var(--icon-button-size);
+  padding: 0;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  color: var(--color-ink-muted);
-  font-weight: 500;
+  background: var(--color-surface-raised);
+  color: var(--color-ink);
+  cursor: pointer;
+  flex-shrink: 0;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+#gg-root .toolbar-icon-toggle:focus {
+  outline: none;
+}
+
+@media (hover: hover) {
+  #gg-root .toolbar-icon-toggle:hover {
+    background: var(--color-surface-hover);
+    border-color: var(--color-accent-border);
+    color: var(--color-accent);
+  }
+}
+
+#gg-root #branchControl.toolbar-branch-control,
+#gg-root #showRemoteBranchesControl.toolbar-remote-control {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  width: var(--icon-button-size);
+  height: var(--icon-button-size);
+  margin: 0;
+  padding: 0;
   box-sizing: border-box;
-  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+#gg-root #branchControl.toolbar-branch-control.is-open,
+#gg-root #showRemoteBranchesControl.toolbar-remote-control.is-open {
+  width: auto;
+  min-width: 0;
+  height: var(--control-height);
+  gap: clamp(0.25rem, 0.5cqi, 0.375rem);
+  padding: 0 clamp(0.35rem, 0.6cqi, 0.5rem) 0 0.25rem;
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+}
+
+#gg-root #branchControl.toolbar-branch-control.is-open .toolbar-icon-toggle,
+#gg-root #showRemoteBranchesControl.toolbar-remote-control.is-open .toolbar-icon-toggle {
+  width: calc(var(--control-height) - 0.5rem);
+  height: calc(var(--control-height) - 0.5rem);
+  border-color: transparent;
+  background: transparent;
+  color: var(--color-accent);
+}
+
+#gg-root .toolbar-expand-panel {
+  display: none;
+  align-items: center;
+  gap: clamp(0.25rem, 0.5cqi, 0.5rem);
+  min-width: 0;
+}
+
+#gg-root #branchControl.is-open .toolbar-expand-panel,
+#gg-root #showRemoteBranchesControl.is-open .toolbar-expand-panel {
+  display: inline-flex;
+}
+
+#gg-root #showRemoteBranchesControl:has(#showRemoteBranchesCheckbox:checked) #remoteToggleBtn {
+  border-color: var(--color-accent-border);
+  background: var(--color-accent-tint);
+  color: var(--color-accent);
+}
+
+#gg-root #showRemoteBranchesControl.is-open:has(#showRemoteBranchesCheckbox:checked) #remoteToggleBtn {
+  background: transparent;
+  border-color: transparent;
 }
 
 #gg-root .toolbar-control-label {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 0.78rem;
+  gap: clamp(0.25rem, 0.45cqi, 0.375rem);
+  font-size: clamp(0.72rem, 0.68rem + 0.15cqi, 0.8rem);
   font-weight: 550;
   color: var(--color-ink-muted);
   white-space: nowrap;
 }
 
 #gg-root .toolbar-control-icon {
-  width: 14px;
-  height: 14px;
+  width: clamp(0.75rem, 0.7rem + 0.15cqi, 0.875rem);
+  height: clamp(0.75rem, 0.7rem + 0.15cqi, 0.875rem);
   flex-shrink: 0;
   fill: currentColor;
-  opacity: 0.8;
+  opacity: 1;
 }
 
 /* ─── Remote Branches Toggle Pill (#showRemoteBranchesControl) ───────────── */
-#gg-root #showRemoteBranchesControl.toolbar-remote-toggle {
+#gg-root #showRemoteBranchesControl .toolbar-remote-toggle {
   position: relative;
-  display: inline-flex;
   align-items: center;
-  gap: 8px;
+  flex-shrink: 0;
+  gap: clamp(0.35rem, 0.6cqi, 0.5rem);
   margin: 0;
-  padding: 0 10px;
-  min-height: var(--control-height);
-  background: var(--color-surface-raised);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+  padding: 0 0.125rem;
   color: var(--color-ink-muted);
-  font-size: 0.78rem;
+  font-size: clamp(0.72rem, 0.68rem + 0.15cqi, 0.8rem);
   font-weight: 550;
   cursor: pointer;
   box-sizing: border-box;
-  transition: border-color 160ms ease, background-color 160ms ease, color 160ms ease;
+  transition: color 160ms ease;
 }
 
-#gg-root #showRemoteBranchesControl.toolbar-remote-toggle:has(#showRemoteBranchesCheckbox:focus-visible) {
-  outline: 1.5px solid var(--color-accent);
-  outline-offset: 2px;
-}
-
-#gg-root #showRemoteBranchesControl.toolbar-remote-toggle:has(#showRemoteBranchesCheckbox:checked) {
+#gg-root #showRemoteBranchesControl .toolbar-remote-toggle:has(#showRemoteBranchesCheckbox:checked) {
   color: var(--color-ink);
-  border-color: var(--color-border-strong);
-}
-
-#gg-root #showRemoteBranchesControl.toolbar-remote-toggle:has(#showRemoteBranchesCheckbox:checked) .toolbar-control-icon {
-  color: var(--color-ink);
-  opacity: 0.95;
 }
 
 @media (hover: hover) {
-  #gg-root #showRemoteBranchesControl.toolbar-remote-toggle:hover {
-    border-color: var(--color-border-strong);
-    background: var(--color-surface-hover);
+  #gg-root #showRemoteBranchesControl .toolbar-remote-toggle:hover {
     color: var(--color-ink);
   }
 }
 
-#gg-root #showRemoteBranchesControl > .remoteToggleTrack {
+#gg-root #showRemoteBranchesControl .remoteToggleTrack {
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -331,7 +390,7 @@ body #gg-root #view {
   transition: background-color 200ms cubic-bezier(0.22, 1, 0.36, 1), border-color 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-#gg-root #showRemoteBranchesControl > .remoteToggleTrack > .remoteToggleThumb {
+#gg-root #showRemoteBranchesControl .remoteToggleTrack > .remoteToggleThumb {
   width: 11px;
   height: 11px;
   border-radius: 999px;
@@ -343,7 +402,7 @@ body #gg-root #view {
     background-color 180ms ease;
 }
 
-#gg-root #showRemoteBranchesControl:active > .remoteToggleTrack > .remoteToggleThumb {
+#gg-root #showRemoteBranchesControl .toolbar-remote-toggle:active .remoteToggleTrack > .remoteToggleThumb {
   width: 14px;
 }
 
@@ -357,7 +416,7 @@ body #gg-root #view {
   background: var(--color-accent-ink);
 }
 
-#gg-root #showRemoteBranchesControl:active #showRemoteBranchesCheckbox:checked ~ .remoteToggleTrack > .remoteToggleThumb {
+#gg-root #showRemoteBranchesControl .toolbar-remote-toggle:active #showRemoteBranchesCheckbox:checked ~ .remoteToggleTrack > .remoteToggleThumb {
   transform: translateX(10px);
 }
 
@@ -573,14 +632,288 @@ body #gg-root #view {
   color: var(--color-ink);
 }
 
-/* Toolbar Action Icon Buttons (Push to right side cleanly) */
-#gg-root #findBtn,
-#gg-root #terminalBtn,
-#gg-root #settingsBtn,
-#gg-root #fetchBtn,
-#gg-root #refreshBtn {
+/* ─── Inline Header Search System (#findWidget) ────────────────────────── */
+#gg-root #findWidget.header-search {
+  position: relative;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  width: var(--icon-button-size);
+  height: var(--icon-button-size);
+  box-sizing: border-box;
+}
+
+#gg-root #findWidget.header-search[data-error] .header-search-panel {
+  border-color: var(--color-danger);
+}
+
+#gg-root #findWidget.header-search[data-error]::after {
+  content: attr(data-error);
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  max-width: min(17.5rem, 80cqi);
+  padding: 0.375rem 0.625rem;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  border: 1px solid var(--color-danger);
+  color: var(--color-ink);
+  font-size: 0.74rem;
+  line-height: 1.35;
+  white-space: normal;
+  z-index: 40;
+}
+
+#gg-root #findToggleBtn.header-search-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--icon-button-size);
+  height: var(--icon-button-size);
+  padding: 0;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-raised);
+  color: var(--color-ink);
+  cursor: pointer;
+  flex-shrink: 0;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+#gg-root #findToggleBtn.header-search-toggle:focus {
+  outline: none;
+}
+
+@media (hover: hover) {
+  #gg-root #findToggleBtn.header-search-toggle:hover {
+    background: var(--color-surface-hover);
+    border-color: var(--color-accent-border);
+    color: var(--color-accent);
+  }
+}
+
+#gg-root #findToggleBtn.header-search-toggle svg {
+  width: 14px;
+  height: 14px;
+  fill: currentColor;
+}
+
+#gg-root #findWidget.header-search.is-open #findToggleBtn.header-search-toggle {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+#gg-root .header-search-panel {
+  display: none;
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  align-items: center;
+  gap: clamp(0.125rem, 0.25cqi, 0.25rem);
+  width: clamp(13.5rem, 30cqi, 22rem);
+  max-width: calc(100cqi - 1rem);
+  height: var(--control-height);
+  padding: 0 0.3125rem 0 0.5rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border-strong);
+  background: var(--color-surface-raised);
+  box-sizing: border-box;
+  z-index: 25;
+}
+
+#gg-root #findWidget.header-search.is-open .header-search-panel {
+  display: inline-flex;
+}
+
+#gg-root .header-search-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-ink-subtle);
+  flex-shrink: 0;
+}
+
+#gg-root .header-search-icon svg {
+  width: 13px;
+  height: 13px;
+  fill: currentColor;
+}
+
+#gg-root #findInput.header-search-input {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  padding: 0 0.25rem;
+  margin: 0;
+  background: transparent;
+  color: var(--color-ink);
+  caret-color: var(--color-ink);
+  font-family: inherit;
+  font-size: clamp(0.74rem, 0.7rem + 0.12cqi, 0.8rem);
+  font-weight: 500;
+  outline: none !important;
+  box-shadow: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#gg-root #findInput.header-search-input::placeholder {
+  color: var(--color-ink-subtle);
+}
+
+#gg-root #findInput.header-search-input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+}
+
+#gg-root #findPosition.header-search-count {
+  font-size: clamp(0.66rem, 0.64rem + 0.1cqi, 0.72rem);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-ink-muted);
+  padding: 0 0.25rem;
+  white-space: nowrap;
+}
+
+#gg-root #findPosition.header-search-count:empty {
+  display: none;
+}
+
+#gg-root .header-search-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: clamp(1.25rem, 1.15rem + 0.2cqi, 1.45rem);
+  height: clamp(1.25rem, 1.15rem + 0.2cqi, 1.45rem);
+  padding: 0 0.25rem;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--color-ink);
+  font-family: inherit;
+  font-size: clamp(0.66rem, 0.64rem + 0.1cqi, 0.72rem);
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+@container header-controls (max-width: 680px) {
+  #gg-root #branchControl .toolbar-control-label span {
+    display: none;
+  }
+  #gg-root #showRemoteBranchesControl .toolbar-remote-label {
+    display: none;
+  }
+  #gg-root #header-open-project.header-open-project .header-open-project-label {
+    display: none;
+  }
+  #gg-root #header-open-project.header-open-project {
+    padding: 0;
+    width: var(--icon-button-size);
+    justify-content: center;
+  }
+}
+
+/* ─── Header Open Project Button (#header-open-project) ─────────────────── */
+#gg-root #header-open-project.header-open-project {
+  display: inline-flex;
+  align-items: center;
+  gap: clamp(0.3rem, 0.5cqi, 0.45rem);
+  height: var(--control-height);
+  padding: 0 clamp(0.55rem, 0.9cqi, 0.85rem);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-accent-border);
+  background: var(--color-accent);
+  color: var(--color-accent-ink);
+  font-family: inherit;
+  font-size: clamp(0.74rem, 0.7rem + 0.14cqi, 0.8125rem);
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 140ms ease, border-color 140ms ease, transform 120ms ease;
+}
+
+#gg-root #header-open-project.header-open-project svg.header-open-project-icon {
+  width: clamp(0.85rem, 0.8rem + 0.15cqi, 0.95rem);
+  height: clamp(0.85rem, 0.8rem + 0.15cqi, 0.95rem);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex-shrink: 0;
+}
+
+#gg-root #header-open-project.header-open-project svg.header-open-project-spinner {
+  display: none;
+  width: clamp(0.85rem, 0.8rem + 0.15cqi, 0.95rem);
+  height: clamp(0.85rem, 0.8rem + 0.15cqi, 0.95rem);
+  flex-shrink: 0;
+}
+
+#gg-root #header-open-project.header-open-project .gg-spinner-track {
+  stroke: rgba(255, 255, 255, 0.32);
+}
+
+#gg-root #header-open-project.header-open-project .gg-spinner-arc {
+  stroke: currentColor;
+}
+
+#gg-root #header-open-project.header-open-project.is-loading {
+  cursor: wait;
+  opacity: 0.92;
+}
+
+#gg-root #header-open-project.header-open-project.is-loading svg.header-open-project-icon {
+  display: none;
+}
+
+#gg-root #header-open-project.header-open-project.is-loading svg.header-open-project-spinner {
+  display: block;
+}
+
+@media (hover: hover) {
+  #gg-root #header-open-project.header-open-project:hover {
+    background: var(--color-accent-hover);
+    border-color: var(--color-accent-hover);
+  }
+}
+
+#gg-root #header-open-project.header-open-project:active {
+  transform: scale(0.98);
+}
+
+#gg-root #controls:has(#branchControl.is-open, #showRemoteBranchesControl.is-open) #header-open-project.header-open-project {
+  padding: 0 clamp(0.45rem, 0.75cqi, 0.7rem);
+}
+
+@container header-controls (max-width: 780px) {
+  #gg-root #controls:has(#branchControl.is-open, #showRemoteBranchesControl.is-open) #header-open-project.header-open-project .header-open-project-label {
+    display: none;
+  }
+  #gg-root #controls:has(#branchControl.is-open, #showRemoteBranchesControl.is-open) #header-open-project.header-open-project {
+    width: var(--icon-button-size);
+    padding: 0;
+    justify-content: center;
+  }
+}
+
+/* ─── Header Light/Dark Theme Toggle (#header-theme-toggle) ─────────────── */
+#gg-root #header-theme-toggle.header-theme-toggle {
   position: static;
   margin-top: 0;
+  padding: 0;
+  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -589,11 +922,121 @@ body #gg-root #view {
   border-radius: var(--radius-sm);
   border: 1px solid var(--color-border);
   background: var(--color-surface-raised);
-  transition: background-color 140ms ease, border-color 140ms ease;
+  color: var(--color-ink);
+  cursor: pointer;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 
-#gg-root #findBtn {
-  margin-left: auto;
+#gg-root #header-theme-toggle.header-theme-toggle svg {
+  width: 15px;
+  height: 15px;
+  fill: currentColor;
+}
+
+html[data-theme="dark"] #gg-root #header-theme-toggle .theme-icon-moon,
+html[data-theme="light"] #gg-root #header-theme-toggle .theme-icon-sun {
+  display: none;
+}
+
+@media (hover: hover) {
+  #gg-root #header-theme-toggle.header-theme-toggle:hover {
+    background: var(--color-surface-hover);
+    border-color: var(--color-accent-border);
+    color: var(--color-accent);
+  }
+}
+
+/* Light mode: uniform crisp texture & dark ink across all header icons */
+html[data-theme="light"] #gg-root .toolbar-icon-toggle,
+html[data-theme="light"] #gg-root #findToggleBtn.header-search-toggle,
+html[data-theme="light"] #gg-root #fetchBtn,
+html[data-theme="light"] #gg-root #refreshBtn,
+html[data-theme="light"] #gg-root #terminalBtn,
+html[data-theme="light"] #gg-root #settingsBtn,
+html[data-theme="light"] #gg-root #header-theme-toggle.header-theme-toggle {
+  background: var(--color-surface-raised);
+  border-color: var(--color-border-strong);
+  color: var(--color-ink);
+}
+
+html[data-theme="light"] #gg-root .header-search-icon,
+html[data-theme="light"] #gg-root .header-search-btn,
+html[data-theme="light"] #gg-root .toolbar-control-label,
+html[data-theme="light"] #gg-root #showRemoteBranchesControl .toolbar-remote-toggle {
+  color: var(--color-ink);
+}
+
+html[data-theme="light"] #gg-root #terminalBtn svg,
+html[data-theme="light"] #gg-root #settingsBtn svg {
+  fill: var(--color-ink);
+}
+
+@media (hover: hover) {
+  html[data-theme="light"] #gg-root .toolbar-icon-toggle:hover,
+  html[data-theme="light"] #gg-root #findToggleBtn.header-search-toggle:hover,
+  html[data-theme="light"] #gg-root #fetchBtn:hover,
+  html[data-theme="light"] #gg-root #refreshBtn:hover:not(.refreshing),
+  html[data-theme="light"] #gg-root #terminalBtn:hover,
+  html[data-theme="light"] #gg-root #settingsBtn:hover,
+  html[data-theme="light"] #gg-root #header-theme-toggle.header-theme-toggle:hover {
+    background: var(--color-surface-hover);
+    border-color: var(--color-accent-border);
+    color: var(--color-accent);
+  }
+  html[data-theme="light"] #gg-root #terminalBtn:hover svg,
+  html[data-theme="light"] #gg-root #settingsBtn:hover svg {
+    fill: var(--color-accent);
+  }
+}
+
+@media (hover: hover) {
+  #gg-root .header-search-btn:hover:not(:disabled) {
+    background: var(--color-surface-hover);
+    color: var(--color-ink);
+  }
+}
+
+#gg-root .header-search-btn.active {
+  background: var(--color-accent-tint);
+  border-color: var(--color-accent-border);
+  color: var(--color-ink);
+}
+
+#gg-root .header-search-btn:disabled,
+#gg-root .header-search-btn.disabled {
+  opacity: 0.35;
+  cursor: default;
+  pointer-events: none;
+}
+
+#gg-root .header-search-btn svg {
+  width: 11px;
+  height: 11px;
+  fill: currentColor;
+}
+
+/* Toolbar Action Icon Buttons */
+#gg-root #terminalBtn,
+#gg-root #settingsBtn,
+#gg-root #fetchBtn,
+#gg-root #refreshBtn {
+  position: static;
+  margin-top: 0;
+  padding: 0;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--icon-button-size);
+  height: var(--icon-button-size);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-raised);
+  color: var(--color-ink);
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 
 #gg-root #fetchBtn {
@@ -604,35 +1047,78 @@ body #gg-root #view {
   display: inline-flex;
 }
 
+#gg-root #refreshBtn {
+  border-color: var(--color-border);
+  background: var(--color-surface-raised);
+  color: var(--color-ink);
+}
+
+#gg-root #refreshBtn svg {
+  width: 15px;
+  height: 15px;
+  position: static;
+  transform-origin: 50% 50%;
+  transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+#gg-root #refreshBtn.refreshing {
+  border-color: var(--color-accent-border);
+  background: var(--color-accent-tint);
+  color: var(--color-accent);
+  cursor: wait;
+}
+
+#gg-root #refreshBtn.refreshing svg.gg-spinner {
+  width: 15px;
+  height: 15px;
+  fill: none;
+}
+
 @media (hover: hover) {
-  #gg-root #findBtn:hover,
   #gg-root #terminalBtn:hover,
   #gg-root #settingsBtn:hover,
-  #gg-root #fetchBtn:hover,
-  #gg-root #refreshBtn:hover {
+  #gg-root #fetchBtn:hover {
     background: var(--color-surface-hover);
     border-color: var(--color-accent-border);
+    color: var(--color-accent);
+  }
+  #gg-root #refreshBtn:hover:not(.refreshing) {
+    background: var(--color-accent-tint);
+    border-color: var(--color-accent-border);
+    color: var(--color-accent);
+  }
+  #gg-root #refreshBtn:hover:not(.refreshing) svg {
+    transform: rotate(180deg);
   }
 }
 
-#gg-root #findBtn svg,
+#gg-root #refreshBtn:active:not(.refreshing) svg {
+  transform: rotate(180deg) scale(0.9);
+}
+
 #gg-root #terminalBtn svg,
 #gg-root #settingsBtn svg,
 #gg-root #fetchBtn svg,
-#gg-root #refreshBtn svg {
+#gg-root #refreshBtn svg,
+#gg-root #header-theme-toggle.header-theme-toggle svg,
+#gg-root #findToggleBtn.header-search-toggle svg,
+#gg-root .toolbar-icon-toggle svg {
   position: static;
-  fill: var(--color-ink-muted);
-  stroke: var(--color-ink-muted);
+  width: 15px !important;
+  height: 15px !important;
+  fill: currentColor;
+  stroke: none !important;
+  stroke-width: 0 !important;
   opacity: 1;
 }
 
-#gg-root #findBtn:hover svg,
-#gg-root #terminalBtn:hover svg,
-#gg-root #settingsBtn:hover svg,
-#gg-root #fetchBtn:hover svg,
-#gg-root #refreshBtn:hover svg {
-  fill: var(--color-accent);
-  stroke: var(--color-accent);
+#gg-root #refreshBtn:hover:not(.refreshing),
+#gg-root #terminalBtn:hover,
+#gg-root #settingsBtn:hover,
+#gg-root #fetchBtn:hover {
+  background: var(--color-surface-hover);
+  border-color: var(--color-accent-border);
+  color: var(--color-accent);
 }
 
 /* Load More & Rescan Buttons inside #footer */
