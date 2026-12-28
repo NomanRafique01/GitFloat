@@ -38,6 +38,7 @@ class GitGraphView {
 	private moreCommitsAvailable: boolean = false;
 	private expandedCommit: ExpandedCommit | null = null;
 	private maxCommits: number;
+	private totalRepoCommits = 0;
 	private scrollTop = 0;
 	private renderedGitBranchHead: string | null = null;
 
@@ -47,6 +48,7 @@ class GitGraphView {
 	} = { time: 0, hash: null };
 
 	private readonly findWidget: FindWidget;
+	private readonly statsWidget: StatsWidget;
 	private readonly settingsWidget: SettingsWidget;
 	private readonly repoDropdown: Dropdown;
 	private readonly branchDropdown: Dropdown;
@@ -167,6 +169,7 @@ class GitGraphView {
 		this.renderRefreshButton();
 
 		this.findWidget = new FindWidget(this);
+		this.statsWidget = new StatsWidget(this);
 		this.settingsWidget = new SettingsWidget(this);
 
 		alterClass(document.body, CLASS_BRANCH_LABELS_ALIGNED_TO_GRAPH, this.config.referenceLabels.branchLabelsAlignedToGraph);
@@ -432,6 +435,7 @@ class GitGraphView {
 		}
 
 		this.graph.loadCommits(this.commits, this.commitHead, this.commitLookup, this.onlyFollowFirstParent);
+		this.statsWidget.refresh();
 		this.render();
 
 		if (currentRepoLoading && this.config.onRepoLoad.scrollToHead && this.commitHead !== null) {
@@ -515,6 +519,7 @@ class GitGraphView {
 		this.closeBadgeDetailsPopover(false);
 		this.saveState();
 		this.graph.loadCommits(this.commits, this.commitHead, this.commitLookup, this.onlyFollowFirstParent);
+		this.statsWidget.refresh();
 		this.badgesElem.innerHTML = '';
 		this.tableElem.innerHTML = '';
 		this.footerElem.innerHTML = '';
@@ -537,6 +542,8 @@ class GitGraphView {
 		if (msg.error === null) {
 			const refreshState = this.currentRepoRefreshState;
 			if (refreshState.inProgress && refreshState.loadCommitsRefreshId === msg.refreshId) {
+				const backendTotal = (<{ totalCommits?: number }><unknown>msg).totalCommits;
+				this.totalRepoCommits = typeof backendTotal === 'number' ? backendTotal : msg.commits.length;
 				this.loadCommits(msg.commits, msg.head, msg.tags, msg.moreCommitsAvailable, msg.onlyFollowFirstParent);
 			}
 		} else {
@@ -617,6 +624,22 @@ class GitGraphView {
 
 	public getCommits(): ReadonlyArray<GG.GitCommit> {
 		return this.commits;
+	}
+
+	public getCommitHeadHash(): string | null {
+		return this.commitHead;
+	}
+
+	public getBranchHeadName(): string | null {
+		return this.gitBranchHead;
+	}
+
+	public getTotalRepoCommits(): number {
+		return this.totalRepoCommits;
+	}
+
+	public isMoreCommitsAvailable(): boolean {
+		return this.moreCommitsAvailable;
 	}
 
 	private getPushRemote(branch: string | null = null) {
@@ -2391,6 +2414,9 @@ class GitGraphView {
 					handledEvent(e);
 				} else if (this.settingsWidget.isVisible()) {
 					this.settingsWidget.close();
+					handledEvent(e);
+				} else if (this.statsWidget.isVisible()) {
+					this.statsWidget.close();
 					handledEvent(e);
 				} else if (this.findWidget.isVisible()) {
 					this.findWidget.close();
