@@ -96,6 +96,13 @@
   border-color: var(--badge-branch-colour, var(--color-accent));
 }
 
+#gg-root .commitBadge.current {
+  border-width: 1.5px;
+  border-color: var(--badge-branch-colour, var(--color-accent));
+  background-color: color-mix(in srgb, var(--badge-branch-colour, var(--color-accent)) 9%, var(--color-surface));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--badge-branch-colour, var(--color-accent)) 28%, transparent);
+}
+
 #gg-root .commitBadge.current .commitBadgeSubject {
   font-weight: 600;
 }
@@ -118,8 +125,13 @@
 }
 
 #gg-root .commitBadge .commitHeadDot {
+  width: 7px;
+  height: 7px;
+  margin: 0 1px;
+  border-radius: 50%;
   background-color: var(--badge-branch-colour, var(--color-accent));
-  border-color: var(--badge-branch-colour, var(--color-accent));
+  border: 1.5px solid var(--color-surface);
+  box-shadow: 0 0 0 1.5px var(--badge-branch-colour, var(--color-accent));
 }
 
 #gg-root .commitBadge .gitRef {

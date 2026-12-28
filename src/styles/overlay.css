@@ -96,6 +96,11 @@ html[data-mode="overlay"] #gg-root .commitBadge .commitBadgeSubject {
   opacity: 1 !important;
 }
 
+html[data-mode="overlay"] #gg-root .commitBadge.current {
+  border-width: 1.5px !important;
+  border-color: var(--badge-branch-colour, rgba(255, 255, 255, 0.75)) !important;
+}
+
 html[data-mode="overlay"] #gg-root .commitBadge.current .commitBadgeSubject {
   font-weight: 650 !important;
   color: #ffffff !important;
