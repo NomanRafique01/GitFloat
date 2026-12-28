@@ -97,6 +97,37 @@
 		}
 	}
 
+	var activeThemeTransition = null;
+
+	function transitionTheme(next) {
+		var prefersReducedMotion = typeof window.matchMedia === 'function'
+			&& window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+		if (prefersReducedMotion || typeof document.startViewTransition !== 'function') {
+			applyTheme(next);
+			return;
+		}
+
+		if (activeThemeTransition && typeof activeThemeTransition.skipTransition === 'function') {
+			activeThemeTransition.skipTransition();
+		}
+
+		var root = document.documentElement;
+		root.classList.add('theme-wiping');
+
+		var transition = document.startViewTransition(function () {
+			applyTheme(next);
+		});
+		activeThemeTransition = transition;
+
+		transition.finished.finally(function () {
+			if (activeThemeTransition === transition) {
+				activeThemeTransition = null;
+				root.classList.remove('theme-wiping');
+			}
+		});
+	}
+
 	function initTheme() {
 		var saved = 'dark';
 		try {
@@ -108,7 +139,7 @@
 		if (themeToggle) {
 			themeToggle.addEventListener('click', function () {
 				var current = document.documentElement.getAttribute('data-theme');
-				applyTheme(current === 'light' ? 'dark' : 'light');
+				transitionTheme(current === 'light' ? 'dark' : 'light');
 			});
 		}
 	}
