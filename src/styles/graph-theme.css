@@ -96,6 +96,15 @@
   border-color: var(--badge-branch-colour, var(--color-accent));
 }
 
+#gg-root .commitBadge.is-highlighted {
+  border-width: 1.5px;
+  border-color: var(--badge-branch-colour, var(--color-accent));
+  background-color: color-mix(in srgb, var(--badge-branch-colour, var(--color-accent)) 28%, var(--color-surface));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--badge-branch-colour, var(--color-accent)) 65%, transparent);
+  z-index: 5;
+  transition: background-color 220ms ease, box-shadow 220ms ease, border-color 220ms ease;
+}
+
 #gg-root .commitBadge.current {
   border-width: 1.5px;
   border-color: var(--badge-branch-colour, var(--color-accent));
