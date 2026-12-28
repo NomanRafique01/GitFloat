@@ -295,3 +295,40 @@ test('Graph accurately visualizes complex commit history (uncommitted, stash, me
 	const firstParentNodes = graph.getCommitNodeLayouts(commits, () => 120);
 	assert.equal(firstParentNodes.length, commits.length);
 });
+
+test('computeBadgeLayout scales linearly on 2000 commits without heavy CPU or overlaps', () => {
+	const { computeBadgeLayout } = loadBadgeLayoutModule();
+	const nodes = [];
+	const total = 2000;
+	for (let i = 0; i < total; i++) {
+		const side = i % 2 === 0 ? 1 : -1;
+		nodes.push({
+			index: i,
+			x: 600 + side * 16,
+			y: 14 + i * 30,
+			side,
+			colour: side === 1 ? '#e51d36' : '#159b68',
+			minPathX: 584,
+			maxPathX: 616,
+			estimatedWidth: 160 + (i % 5) * 20,
+			height: 26
+		});
+	}
+
+	const start = performance.now();
+	const placed = computeBadgeLayout({
+		workspaceWidth: 1200,
+		centerX: 600,
+		nodes
+	});
+	const elapsedMs = performance.now() - start;
+
+	assert.equal(placed.length, total);
+	assert.ok(elapsedMs < 250, `expected 2000-commit layout under 250ms, took ${elapsedMs.toFixed(1)}ms`);
+	for (let i = 1; i < placed.length; i++) {
+		// Verify nearby placed badges never overlap
+		for (let j = Math.max(0, i - 12); j < i; j++) {
+			assert.equal(overlap(placed[i], placed[j]), false, `badges ${i} and ${j} must not overlap`);
+		}
+	}
+});
