@@ -1,4 +1,7 @@
+pub mod actions;
+pub mod details;
 pub mod loader;
+pub mod remotes;
 pub mod types;
 
 use std::path::Path;
