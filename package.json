@@ -11,6 +11,7 @@
     "postinstall": "npm run sync:shim",
     "build:backend": "npm run sync:shim && tsc -p tsconfig.backend.json",
     "build:webview": "tsc -p tsconfig.webview.json && node tools/copy-webview.cjs",
+    "build:tauri-frontend": "npm run build:webview && node tools/prepare-tauri-dist.cjs",
     "build": "npm run build:backend && npm run build:webview",
     "build:installer": "npm run build && npx --yes electron-builder@26 --win nsis --x64",
     "cli:graph": "node electron/cli/git-float.cjs graph",
@@ -68,8 +69,12 @@
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
+      "installerIcon": "assets/icon.ico",
+      "uninstallerIcon": "assets/icon.ico",
+      "installerHeaderIcon": "assets/icon.ico",
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
+      "shortcutName": "GitFloat",
       "include": "electron/cli/installer.nsh"
     }
   }
