@@ -216,6 +216,7 @@
 	}
 
 	function refreshStatus() {
+		if (!gitStatus) return;
 		window.gitfloat.getGitStatus().then(function (status) {
 			if (status.available) {
 				gitStatus.textContent = 'Ready';
@@ -1139,9 +1140,66 @@
 		}, true);
 	}
 
+	function initSidebarToggle() {
+		var SIDEBAR_STORAGE_KEY = 'gitfloat-sidebar-collapsed';
+		var appShell = document.querySelector('.app-shell');
+		var workspace = document.querySelector('.workspace');
+		var toggleBtn = document.getElementById('sidebar-toggle');
+		if (!appShell || !toggleBtn) return;
+
+		function applyCollapsed(collapsed, persist) {
+			appShell.classList.toggle('is-sidebar-collapsed', collapsed);
+			toggleBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+			var label = collapsed ? 'Expand sidebar (Ctrl+B)' : 'Collapse sidebar (Ctrl+B)';
+			toggleBtn.setAttribute('aria-label', collapsed ? 'Expand sidebar' : 'Collapse sidebar');
+			toggleBtn.setAttribute('title', label);
+			if (persist) {
+				try {
+					window.localStorage.setItem(SIDEBAR_STORAGE_KEY, collapsed ? '1' : '0');
+				} catch (_) {
+					/* ignore storage restrictions */
+				}
+			}
+		}
+
+		var initialCollapsed = false;
+		try {
+			initialCollapsed = window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === '1';
+		} catch (_) {
+			initialCollapsed = false;
+		}
+		applyCollapsed(initialCollapsed, false);
+
+		function toggleSidebar() {
+			var next = !appShell.classList.contains('is-sidebar-collapsed');
+			applyCollapsed(next, true);
+		}
+
+		toggleBtn.addEventListener('click', toggleSidebar);
+
+		if (workspace) {
+			workspace.addEventListener('transitionend', function (e) {
+				if (e.target === workspace && e.propertyName === 'grid-template-columns') {
+					window.dispatchEvent(new Event('resize'));
+				}
+			});
+		}
+
+		document.addEventListener('keydown', function (e) {
+			if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key === 'b' || e.key === 'B')) {
+				var target = e.target;
+				var tag = target && target.tagName ? target.tagName.toLowerCase() : '';
+				if (tag === 'input' || tag === 'textarea' || (target && target.isContentEditable)) return;
+				e.preventDefault();
+				toggleSidebar();
+			}
+		});
+	}
+
 	initTheme();
 	initThemedTooltips();
 	initWindowControls();
+	initSidebarToggle();
 	initSidebarNav();
 	initOverlayControls();
 	setWelcomeVisible(!isOverlayMode && !hasProject());

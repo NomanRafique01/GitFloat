@@ -54,54 +54,6 @@ a:focus-visible {
   z-index: 32;
 }
 
-.topbar-project-badge {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  display: inline-flex;
-  align-items: center;
-  gap: clamp(5px, 0.4vw, 7px);
-  height: clamp(22px, 1.5rem, 26px);
-  max-width: clamp(140px, 30vw, 340px);
-  padding: 0 clamp(8px, 0.7vw, 11px);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface-raised);
-  border: 1px solid var(--color-border-strong);
-  color: var(--color-ink);
-  font-size: clamp(0.72rem, 0.7rem + 0.1vw, 0.8rem);
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  line-height: 1;
-  box-sizing: border-box;
-  pointer-events: auto;
-  -webkit-app-region: no-drag;
-}
-
-.topbar-project-badge[hidden] {
-  display: none;
-}
-
-.topbar-project-dot {
-  width: clamp(6px, 0.45vw, 7px);
-  height: clamp(6px, 0.45vw, 7px);
-  border-radius: 50%;
-  background: var(--color-accent);
-  flex-shrink: 0;
-}
-
-.topbar-project-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-@media (max-width: 700px) {
-  .topbar-project-badge {
-    display: none;
-  }
-}
-
 .topbar-left {
   display: flex;
   align-items: center;
@@ -445,6 +397,7 @@ html[data-theme="light"] .theme-toggle {
   min-width: 0;
   min-height: 0;
   height: 100%;
+  transition: grid-template-columns 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 /* ─── Left Navigation Sidebar ────────────────────────────────────────────── */
@@ -460,12 +413,80 @@ html[data-theme="light"] .theme-toggle {
   overflow: hidden;
 }
 
+.sidebar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: var(--space-xs) var(--space-xs) 2px var(--space-sm);
+  flex-shrink: 0;
+}
+
+.sidebar-header .brand {
+  gap: clamp(8px, 0.75vw, 11px);
+  min-width: 0;
+  overflow: hidden;
+  opacity: 1;
+  max-width: 13rem;
+  transition: opacity 160ms ease, max-width 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.sidebar-header .brand-mark,
+.sidebar-header .brand-mark img {
+  width: clamp(28px, 2vw, 34px);
+  height: clamp(28px, 2vw, 34px);
+}
+
+.sidebar-header .brand-name {
+  font-size: clamp(1rem, 0.92rem + 0.35vw, 1.1875rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.sidebar-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-ink-muted);
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.sidebar-toggle:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-ink);
+  border-color: var(--color-border);
+}
+
+.sidebar-toggle svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.app-shell.is-sidebar-collapsed .sidebar-toggle svg {
+  transform: rotate(180deg);
+}
+
 .sidebar-nav {
   display: flex;
   flex-direction: column;
   gap: var(--space-xs);
   padding: var(--space-sm) var(--space-xs);
   overflow-y: auto;
+  flex: 1;
+  min-height: 0;
 }
 
 .sidebar-nav-item {
@@ -520,6 +541,9 @@ html[data-theme="light"] .theme-toggle {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  opacity: 1;
+  max-width: 12rem;
+  transition: opacity 160ms ease, max-width 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 /* Sidebar Bottom Motif & Status */
@@ -554,6 +578,8 @@ html[data-theme="light"] .theme-toggle {
   height: clamp(2.5rem, 3.5rem, 5rem);
   overflow: hidden;
   pointer-events: none;
+  opacity: 1;
+  transition: opacity 160ms ease, height 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 .sidebar-motif svg {
@@ -574,6 +600,10 @@ html[data-theme="light"] .theme-toggle {
   font-weight: 600;
   color: var(--color-ink-muted);
   font-variant-numeric: tabular-nums;
+  opacity: 1;
+  max-height: 1.5rem;
+  overflow: hidden;
+  transition: opacity 160ms ease, max-height 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 .system-status {
@@ -677,10 +707,102 @@ html[data-theme="light"] .theme-toggle {
   font-size: 0.75rem;
 }
 
+/* ─── Explicit User Collapse (.app-shell.is-sidebar-collapsed) ────────── */
+.app-shell.is-sidebar-collapsed .workspace {
+  --sidebar-width: 4rem;
+}
+
+.app-shell.is-sidebar-collapsed .sidebar-header {
+  justify-content: center;
+  gap: 0;
+  padding: var(--space-xs) 0 2px;
+}
+
+.app-shell.is-sidebar-collapsed .sidebar-header .brand {
+  opacity: 0;
+  max-width: 0;
+  pointer-events: none;
+}
+
+.app-shell.is-sidebar-collapsed .sidebar-nav {
+  padding: 0.75rem 0.5rem;
+  align-items: center;
+}
+
+.app-shell.is-sidebar-collapsed .sidebar-actions {
+  padding: 0.5rem;
+}
+
+.app-shell.is-sidebar-collapsed .sidebar-action {
+  justify-content: center;
+  gap: 0;
+  padding-right: 0;
+  padding-left: 0;
+}
+
+.app-shell.is-sidebar-collapsed .sidebar-action span {
+  display: none;
+}
+
+.app-shell.is-sidebar-collapsed .sidebar-nav-item {
+  justify-content: center;
+  gap: 0;
+  padding: 0.625rem;
+}
+
+.app-shell.is-sidebar-collapsed .sidebar-nav-label {
+  opacity: 0;
+  max-width: 0;
+  pointer-events: none;
+}
+
+.app-shell.is-sidebar-collapsed .sidebar-motif {
+  opacity: 0;
+  height: 0;
+}
+
+.app-shell.is-sidebar-collapsed .sidebar-version {
+  opacity: 0;
+  max-height: 0;
+}
+
+.app-shell.is-sidebar-collapsed .sidebar-meta {
+  align-items: center;
+  padding: 0.625rem 0.375rem;
+}
+
+.app-shell.is-sidebar-collapsed .system-status {
+  font-size: 0;
+  gap: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace,
+  .sidebar-header .brand,
+  .sidebar-toggle svg,
+  .sidebar-nav-label,
+  .sidebar-motif,
+  .sidebar-version {
+    transition: none;
+  }
+}
+
 /* ─── Content-fit Collapse (labelled rail no longer fits beside the graph) ── */
 @container app (max-width: 60rem) {
   .workspace {
     --sidebar-width: 4rem;
+  }
+
+  .sidebar-header {
+    justify-content: center;
+    gap: 0;
+    padding: var(--space-xs) 0 2px;
+  }
+
+  .sidebar-header .brand {
+    opacity: 0;
+    max-width: 0;
+    pointer-events: none;
   }
 
   .sidebar-nav {
