@@ -275,7 +275,7 @@ pub fn run() {
         .manage(RepoWatcher::new())
         .manage(AskpassState::new())
         .setup(move |app| {
-            let main_win =
+            let mut main_win_builder =
                 WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                     .title("GitFloat")
                     .inner_size(1200.0, 780.0)
@@ -283,8 +283,11 @@ pub fn run() {
                     .decorations(false)
                     .shadow(true)
                     .visible(false)
-                    .initialization_script(&init_script)
-                    .build()?;
+                    .initialization_script(&init_script);
+            if let Some(icon) = app.default_window_icon() {
+                main_win_builder = main_win_builder.icon(icon.clone())?;
+            }
+            let main_win = main_win_builder.build()?;
 
             if let Ok(Some(mon)) = main_win.current_monitor().or_else(|_| main_win.primary_monitor()) {
                 let (pos, size) = clamp_initial_bounds(&mon);
