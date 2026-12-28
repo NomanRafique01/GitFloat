@@ -250,23 +250,23 @@ test('Header layout and commit highlight CSS use single-row header and branch-ow
 	assert.equal(indexHtml.includes('id="topbar-project-refresh"'), false);
 	assert.equal(indexHtml.includes('id="refreshBtn"'), true);
 
-	// Open Project, Branches, and Remote Branches on the right; Search & action tray on the left
+	// Branches & Remote Branches first on the left; Search, Theme, and Open Project on the right
 	const controlsBlock = indexHtml.match(/<div id="controls">[\s\S]*?<\/div>\s*<div id="graph-viewport">/)?.[0] || '';
+	const branchIdx = controlsBlock.indexOf('id="branchControl"');
+	const remoteIdx = controlsBlock.indexOf('id="showRemoteBranchesControl"');
 	const settingsIdx = controlsBlock.indexOf('id="settingsBtn"');
 	const fetchIdx = controlsBlock.indexOf('id="fetchBtn"');
 	const refreshIdx = controlsBlock.indexOf('id="refreshBtn"');
 	const terminalIdx = controlsBlock.indexOf('id="terminalBtn"');
 	const statsIdx = controlsBlock.indexOf('id="statsBtn"');
-	const themeIdx = controlsBlock.indexOf('id="header-theme-toggle"');
 	const findIdx = controlsBlock.indexOf('id="findWidget"');
-	const branchIdx = controlsBlock.indexOf('id="branchControl"');
-	const remoteIdx = controlsBlock.indexOf('id="showRemoteBranchesControl"');
+	const themeIdx = controlsBlock.indexOf('id="header-theme-toggle"');
 	const openIdx = controlsBlock.indexOf('id="header-open-project"');
 	assert.ok(
-		settingsIdx > -1 && fetchIdx > settingsIdx && refreshIdx > fetchIdx &&
-		terminalIdx > refreshIdx && statsIdx > terminalIdx && themeIdx > statsIdx &&
-		findIdx > themeIdx && branchIdx > findIdx && remoteIdx > branchIdx && openIdx > remoteIdx,
-		'Expected left action tray (settings, fetch, refresh, terminal, stats, theme, find) followed by right group (branch, remote, open project)'
+		settingsIdx > -1 && statsIdx > settingsIdx && fetchIdx > statsIdx &&
+		terminalIdx > fetchIdx && remoteIdx > terminalIdx && branchIdx > remoteIdx &&
+		findIdx > branchIdx && themeIdx > findIdx && refreshIdx > themeIdx && openIdx > refreshIdx,
+		'Expected left tray (settings, stats, fetch, terminal, remote, branch) followed by right group (find, theme, refresh, open project)'
 	);
 
 	const overlaysCss = fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'styles', 'overlays-theme.css'), 'utf8');
@@ -286,12 +286,14 @@ test('Header layout and commit highlight CSS use single-row header and branch-ow
 	assert.match(toolbarCss, /#gg-root\s+\.header-search-panel\s*\{[^}]*position:\s*absolute;[^}]*clamp\(/s);
 	assert.match(toolbarCss, /@container\s+header-controls\s+\(max-width:/);
 
-	// Branches and Remote Branches collapse to icon buttons and expand on click
+	// Branches and Remote Branches collapse to icon buttons and expand consistently without resizing other header controls
 	assert.equal(indexHtml.includes('id="branchToggleBtn"'), true);
 	assert.equal(indexHtml.includes('id="remoteToggleBtn"'), true);
-	assert.match(toolbarCss, /#gg-root\s+\.toolbar-expand-panel\s*\{[^}]*display:\s*none;/s);
+	assert.match(toolbarCss, /#gg-root\s+\.toolbar-expand-panel\s*\{[^}]*display:\s*none;[^}]*position:\s*absolute;[^}]*left:\s*0;/s);
+	assert.match(toolbarCss, /#gg-root\s+#branchControl\.is-open\s+\.toolbar-icon-toggle,\s*#gg-root\s+#showRemoteBranchesControl\.is-open\s+\.toolbar-icon-toggle\s*\{[^}]*visibility:\s*hidden;/s);
 	assert.match(toolbarCss, /#gg-root\s+#branchControl\.is-open\s+\.toolbar-expand-panel/);
 	assert.match(toolbarCss, /#gg-root\s+#showRemoteBranchesControl\.is-open\s+\.toolbar-expand-panel/);
+	assert.equal(toolbarCss.includes('#controls:has(#branchControl.is-open, #showRemoteBranchesControl.is-open)'), false);
 
 	// Open Project & Light/Dark Theme toggle in header (and removed from sidebar)
 	assert.equal(controlsBlock.includes('id="header-open-project"'), true);

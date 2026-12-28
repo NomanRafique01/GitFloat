@@ -332,3 +332,64 @@ test('computeBadgeLayout scales linearly on 2000 commits without heavy CPU or ov
 		}
 	}
 });
+
+test('findMatchingCommitIndices searches all types accurately with near-zero CPU on 2000 commits', () => {
+	const findSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'dist', 'webview', 'findWidget.js'), 'utf8');
+	const ctx = vm.createContext({
+		UNCOMMITTED: '*',
+		document: { createElement: () => ({}), getElementById: () => null },
+		formatShortDate: () => ({ formatted: '28 Dec 2026', title: '28 Dec 2026' })
+	});
+	vm.runInContext(findSrc + '\nthis.findMatchingCommitIndices = findMatchingCommitIndices;', ctx);
+	const { findMatchingCommitIndices } = ctx;
+
+	const sample = [
+		{ hash: '*', parents: ['a1'], author: '*', email: '', date: 100, message: 'Uncommitted Changes (1)', heads: [], remotes: [], tags: [], stash: null },
+		{ hash: 'a1b2c3d4e5f60000000000000000000000000001', parents: ['b2'], author: 'Alice Dev', email: 'alice@example.com', date: 90, message: 'feat(auth): add OAuth login', heads: ['main'], remotes: [{ name: 'origin/main', remote: 'origin' }], tags: [{ name: 'v2.1.0', annotated: true }], stash: null },
+		{ hash: 'b2c3d4e5f6000000000000000000000000000002', parents: [], author: 'Bob Ops', email: 'bob@corp.io', date: 80, message: 'WIP temp fix', heads: ['hotfix/db'], remotes: [], tags: [], stash: { selector: 'refs/stash@{0}', baseHash: 'b2', untrackedFilesHash: null } }
+	];
+
+	// 1. Excludes UNCOMMITTED even if query matches its message
+	assert.deepEqual(findMatchingCommitIndices(sample, 'Uncommitted', false, false).indices, []);
+	// 2. Subject search (case-insensitive & case-sensitive)
+	assert.deepEqual(findMatchingCommitIndices(sample, 'oauth', false, false).indices, [1]);
+	assert.deepEqual(findMatchingCommitIndices(sample, 'oauth', true, false).indices, []);
+	assert.deepEqual(findMatchingCommitIndices(sample, 'OAuth', true, false).indices, [1]);
+	// 3. Full and short hash search
+	assert.deepEqual(findMatchingCommitIndices(sample, 'b2c3d4e5', false, false).indices, [2]);
+	// 4. Author & email search
+	assert.deepEqual(findMatchingCommitIndices(sample, 'alice@example', false, false).indices, [1]);
+	assert.deepEqual(findMatchingCommitIndices(sample, 'Bob Ops', false, false).indices, [2]);
+	// 5. Branch, remote, tag, and stash search
+	assert.deepEqual(findMatchingCommitIndices(sample, 'origin/main', false, false).indices, [1]);
+	assert.deepEqual(findMatchingCommitIndices(sample, 'v2.1.0', false, false).indices, [1]);
+	assert.deepEqual(findMatchingCommitIndices(sample, 'hotfix/db', false, false).indices, [2]);
+	assert.deepEqual(findMatchingCommitIndices(sample, 'stash@{0}', false, false).indices, [2]);
+	// 6. Regex search + invalid & zero-length regex error handling
+	assert.deepEqual(findMatchingCommitIndices(sample, '^feat\\(auth\\):', false, true).indices, [1]);
+	assert.ok(findMatchingCommitIndices(sample, '[invalid', false, true).error !== null);
+	assert.ok(findMatchingCommitIndices(sample, '.*', false, true).error !== null);
+
+	// 7. 2000-commit CPU benchmark
+	const large = [];
+	for (let i = 0; i < 2000; i++) {
+		large.push({
+			hash: ('0000000' + i.toString(16)).padStart(40, 'a'),
+			parents: [],
+			author: i === 1500 ? 'Target Author' : 'User ' + (i % 20),
+			email: 'u@example.com',
+			date: 1700000000 - i * 60,
+			message: i % 50 === 0 ? 'fix(perf): optimize graph pipeline' : 'chore: commit #' + i,
+			heads: i === 0 ? ['main'] : [],
+			remotes: [],
+			tags: [],
+			stash: null
+		});
+	}
+	const start = performance.now();
+	const res = findMatchingCommitIndices(large, 'optimize graph', false, false);
+	const elapsed = performance.now() - start;
+	assert.equal(res.error, null);
+	assert.equal(res.indices.length, 40);
+	assert.ok(elapsed < 25, `expected 2000-commit search under 25ms, took ${elapsed.toFixed(2)}ms`);
+});
