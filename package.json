@@ -51,6 +51,8 @@
       "src/styles/**/*",
       "assets/icon.ico",
       "assets/icon.png",
+      "assets/wolfdark.png",
+      "assets/wolfwhite.png",
       "node_modules/vscode/**/*"
     ],
     "extraResources": [

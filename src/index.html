@@ -5,6 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="dark light" />
     <title>GitFloat</title>
+    <script>
+      try {
+        if (window.localStorage.getItem('gitfloat-sidebar-collapsed') === '1') {
+          document.documentElement.classList.add('is-sidebar-collapsed');
+        }
+      } catch (_) {}
+    </script>
     <link rel="icon" type="image/png" href="../assets/icon.png" />
 
     <link rel="stylesheet" href="./styles/tokens.css" />
@@ -103,12 +110,9 @@
             </button>
           </nav>
 
-          <div class="sidebar-motif" aria-hidden="true">
-            <svg viewBox="0 0 204 56" preserveAspectRatio="none" focusable="false">
-              <path d="M0 56 L42 22 L76 42 L116 14 L158 38 L204 20 L204 56 Z" fill="var(--color-accent)" opacity="0.16" />
-              <path d="M0 56 L42 22 L76 42 L116 14 L158 38 L204 20" fill="none" stroke="var(--color-accent)" stroke-width="1.5" opacity="0.65" />
-              <path d="M0 56 L58 34 L104 48 L148 26 L204 44 L204 56 Z" fill="var(--color-surface-raised)" opacity="0.88" />
-            </svg>
+          <div class="sidebar-footer-wolf" aria-hidden="true">
+            <img class="sidebar-wolf-img sidebar-wolf-img--dark" src="../assets/wolfdark.png" alt="" draggable="false" />
+            <img class="sidebar-wolf-img sidebar-wolf-img--light" src="../assets/wolfwhite.png" alt="" draggable="false" />
           </div>
         </aside>
 
@@ -141,7 +145,7 @@
                   </div>
                 </div>
                 <div id="topbar-project-badge" class="topbar-project-badge" hidden>
-                  <span class="topbar-project-dot" aria-hidden="true"></span>
+                  <svg class="topbar-project-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" /></svg>
                   <span id="topbar-project-name" class="topbar-project-name"></span>
                 </div>
                 <div id="findWidget" class="header-search" role="search" aria-label="Search commits"></div>
@@ -170,6 +174,15 @@
                   <canvas id="graph-scrollbar-ticks"></canvas>
                   <div id="graph-scrollbar-thumb"></div>
                   <div id="graph-scrollbar-tooltip"></div>
+                </div>
+                <div id="project-loading-overlay" class="project-loading-overlay" hidden aria-live="polite" aria-busy="true">
+                  <div class="project-loading-card">
+                    <svg class="project-loading-spinner gg-spinner" viewBox="0 0 20 20" fill="none" aria-hidden="true" focusable="false"><circle class="gg-spinner-track" cx="10" cy="10" r="7.5" stroke-width="2"/><circle class="gg-spinner-arc" cx="10" cy="10" r="7.5" stroke-width="2" stroke-linecap="round" stroke-dasharray="30 48"/></svg>
+                    <div class="project-loading-text">
+                      <span id="project-loading-label" class="project-loading-title">Opening repository...</span>
+                      <span class="project-loading-sub">Loading commit graph &amp; branches</span>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>

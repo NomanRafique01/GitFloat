@@ -33,7 +33,7 @@ copyDir(path.join(root, 'src', 'styles'), path.join(outDir, 'styles'));
 copyDir(path.join(root, 'dist', 'webview'), path.join(outDir, 'webview'));
 
 fs.mkdirSync(path.join(outDir, 'assets'), { recursive: true });
-for (const asset of ['icon.png', 'icon.ico']) {
+for (const asset of ['icon.png', 'icon.ico', 'wolfdark.png', 'wolfwhite.png']) {
 	const srcAsset = path.join(root, 'assets', asset);
 	if (fs.existsSync(srcAsset)) {
 		fs.copyFileSync(srcAsset, path.join(outDir, 'assets', asset));
