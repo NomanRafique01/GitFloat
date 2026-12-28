@@ -611,10 +611,14 @@
 }
 
 #gg-root #commitGraph path.line {
-  shape-rendering: geometricPrecision;
+  shape-rendering: crispEdges;
   stroke-opacity: 1;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+#gg-root #commitGraph path.line.curve {
+  shape-rendering: geometricPrecision;
 }
 
 /* Graph Tooltip (Redesigned to Match Commit Badge Theme) */
@@ -783,6 +787,29 @@
   outline-color: var(--color-accent);
 }
 
+#gg-root #commitBadges.has-find-matches .commitBadge:not(.findMatch) {
+  opacity: 0.44;
+  transition: opacity 140ms ease, background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+
+#gg-root #commitBadges.has-find-matches .commitBadge:not(.findMatch):hover {
+  opacity: 1;
+}
+
+#gg-root .commitBadge.findMatch {
+  border-color: var(--badge-branch-colour, var(--color-accent));
+  background-color: color-mix(in srgb, var(--badge-branch-colour, var(--color-accent)) 18%, var(--color-surface));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--badge-branch-colour, var(--color-accent)) 35%, transparent);
+}
+
+#gg-root .commitBadge.findCurrentCommit {
+  border-width: 1.5px;
+  border-color: var(--badge-branch-colour, var(--color-accent));
+  background-color: color-mix(in srgb, var(--badge-branch-colour, var(--color-accent)) 28%, var(--color-surface));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--badge-branch-colour, var(--color-accent)) 60%, transparent);
+  z-index: 4;
+}
+
 /* Branch & Tag Ref Pills */
 #gg-root .gitRef {
   background-color: var(--color-surface-raised);
@@ -809,9 +836,9 @@
   color: var(--color-ink-muted);
 }
 
-#gg-root .gitRef .gitRefName:hover,
-#gg-root .gitRef .gitRefHeadRemote:hover {
-  background-color: var(--color-surface-hover);
+#gg-root .commitBadge .gitRef .gitRefName:hover,
+#gg-root .commitBadge .gitRef .gitRefHeadRemote:hover {
+  background-color: transparent;
 }
 
 /* Commit Details View (#cdv) */
