@@ -222,3 +222,76 @@ test('Graph grows all branches on right side and places all badges including mai
 	assert.equal(normalLayouts.length, 4);
 	assert.notEqual(normalLayouts[1].side, normalLayouts[2].side, 'normal mode branches should alternate sides');
 });
+
+test('Graph accurately visualizes complex commit history (uncommitted, stash, merge, branches, mute, first-parent) with zero badge overlaps', () => {
+	const { Graph } = loadGraphModule();
+	const { computeBadgeLayout } = loadBadgeLayoutModule();
+	const config = {
+		colours: ['#e5141f', '#3b82f6', '#22c55e', '#f59e0b'],
+		grid: { x: 16, y: 28, offsetX: 16, offsetY: 14, expandY: 200 },
+		style: 0,
+		uncommittedChanges: 2
+	};
+
+	// Realistic topology:
+	// 0: * (uncommitted) -> c1
+	// 1: c1 (main HEAD, merge of c2 and c4) -> [c2, c4]
+	// 2: c2 (stash on c3) -> [c3]
+	// 3: c3 (main) -> [c6]
+	// 4: c4 (feature/ui) -> [c5]
+	// 5: c5 (feature/ui base) -> [c6]
+	// 6: c6 (root) -> []
+	const commits = [
+		{ hash: '*', parents: ['c1'], author: '*', email: '', date: 170, message: 'Uncommitted Changes (2)', heads: [], remotes: [], tags: [], stash: null },
+		{ hash: 'c1', parents: ['c2', 'c4'], author: 'A', email: 'a@b', date: 160, message: 'Merge pull request #12 from feature/ui', heads: ['main'], remotes: [{ name: 'origin/main', remote: 'origin' }], tags: [], stash: null },
+		{ hash: 'c2', parents: ['c3'], author: 'A', email: 'a@b', date: 150, message: 'WIP on main: temp work', heads: [], remotes: [], tags: [], stash: { selector: 'refs/stash@{0}', baseHash: 'c3', untrackedFilesHash: null } },
+		{ hash: 'c3', parents: ['c6'], author: 'A', email: 'a@b', date: 140, message: 'feat: core layout', heads: [], remotes: [], tags: [{ name: 'v1.0.0', annotated: true }], stash: null },
+		{ hash: 'c4', parents: ['c5'], author: 'B', email: 'b@b', date: 130, message: 'style: refine badges', heads: ['feature/ui'], remotes: [{ name: 'origin/feature/ui', remote: 'origin' }], tags: [], stash: null },
+		{ hash: 'c5', parents: ['c6'], author: 'B', email: 'b@b', date: 120, message: 'feat: add badges', heads: [], remotes: [], tags: [], stash: null },
+		{ hash: 'c6', parents: [], author: 'A', email: 'a@b', date: 110, message: 'chore: initial commit', heads: [], remotes: [], tags: [], stash: null }
+	];
+	const lookup = { '*': 0, c1: 1, c2: 2, c3: 3, c4: 4, c5: 5, c6: 6 };
+
+	const graph = new Graph('commitGraph', { clientHeight: 800, clientWidth: 1200 }, config, { mergeCommits: true, commitsNotAncestorsOfHead: true });
+	graph.loadCommits(commits, 'c1', lookup, false);
+	graph.render(null);
+
+	// 1. Parent / child navigation matches commit history
+	assert.equal(graph.getFirstParentIndex(1), 2);
+	assert.equal(graph.getAlternativeParentIndex(1), 4);
+	assert.equal(graph.getFirstParentIndex(6), -1);
+
+	// 2. Mute logic: merge commit c1 is muted when mergeCommits=true; root c6 is ancestor of HEAD so not muted
+	const muted = graph.getMutedCommits('c1');
+	assert.equal(muted.length, commits.length);
+	assert.equal(muted[1], true, 'merge commit should be muted when muteConfig.mergeCommits is true');
+	assert.equal(muted[6], false, 'root ancestor of HEAD should not be muted');
+
+	// 3. Node layouts & badge placement have finite geometry and zero overlaps
+	const nodes = graph.getCommitNodeLayouts(commits, (c) => Math.max(80, Math.min(240, c.message.length * 7)));
+	assert.equal(nodes.length, commits.length);
+	for (const n of nodes) {
+		assert.ok(Number.isFinite(n.x) && n.x > 0);
+		assert.ok(Number.isFinite(n.y) && n.y > 0);
+		assert.ok(n.side === -1 || n.side === 1);
+	}
+
+	const placed = computeBadgeLayout({
+		workspaceWidth: 1200,
+		centerX: graph.getCenterX(),
+		nodes
+	});
+	assert.equal(placed.length, commits.length);
+	for (let i = 0; i < placed.length; i++) {
+		assert.ok(placed[i].stemPath.startsWith('M'), `badge ${i} must have a valid SVG stem path`);
+		for (let j = i + 1; j < placed.length; j++) {
+			assert.equal(overlap(placed[i], placed[j]), false, `badges ${i} and ${j} must not overlap`);
+		}
+	}
+
+	// 4. First-parent mode renders cleanly without errors
+	graph.loadCommits(commits, 'c1', lookup, true);
+	graph.render(null);
+	const firstParentNodes = graph.getCommitNodeLayouts(commits, () => 120);
+	assert.equal(firstParentNodes.length, commits.length);
+});
