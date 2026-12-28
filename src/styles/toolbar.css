@@ -871,7 +871,6 @@ body #gg-root #view {
 
 #gg-root #header-open-project.header-open-project.is-loading {
   cursor: wait;
-  opacity: 0.92;
 }
 
 #gg-root #header-open-project.header-open-project.is-loading svg.header-open-project-icon {
@@ -890,7 +889,7 @@ body #gg-root #view {
 }
 
 #gg-root #header-open-project.header-open-project:active {
-  transform: scale(0.98);
+  transform: none;
 }
 
 #gg-root #controls:has(#branchControl.is-open, #showRemoteBranchesControl.is-open) #header-open-project.header-open-project {

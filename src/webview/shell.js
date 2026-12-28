@@ -234,7 +234,6 @@
 
 	var isOpeningProject = false;
 	var headerOpenProject = document.getElementById('header-open-project');
-	var headerOpenProjectLabel = headerOpenProject ? headerOpenProject.querySelector('.header-open-project-label') : null;
 
 	function setOpenProjectLoading(loading) {
 		isOpeningProject = loading;
@@ -242,9 +241,6 @@
 		headerOpenProject.classList.toggle('is-loading', loading);
 		headerOpenProject.disabled = loading;
 		headerOpenProject.setAttribute('aria-busy', loading ? 'true' : 'false');
-		if (headerOpenProjectLabel) {
-			headerOpenProjectLabel.textContent = loading ? 'Opening...' : 'Open Project';
-		}
 	}
 
 	function openProject(kind) {
