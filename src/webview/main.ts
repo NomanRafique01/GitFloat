@@ -890,9 +890,11 @@ class GitGraphView {
 			return w;
 		};
 
-		const workspaceWidth = Math.max(240, this.graph.getWorkspaceWidth());
+		const rawWorkspaceWidth = Math.max(240, this.graph.getWorkspaceWidth());
+		const scrollbarReservedRight = this.scrollElem.scrollHeight > this.scrollElem.clientHeight ? 38 : 0;
+		const badgeWorkspaceWidth = Math.max(240, rawWorkspaceWidth - scrollbarReservedRight);
 		const minBadgeWidth = 48;
-		const maxBadgeWidth = Math.min(460, Math.max(240, Math.round(workspaceWidth * 0.46)));
+		const maxBadgeWidth = Math.min(460, Math.max(240, Math.round(badgeWorkspaceWidth * 0.46)));
 		const nodes = this.graph.getCommitNodeLayouts(this.commits, (commit) => {
 			const isCurrent = commit.hash === currentHash;
 			const subjectWidth = measureText(commit.message, isCurrent ? '600' : undefined);
@@ -934,7 +936,7 @@ class GitGraphView {
 			return Math.max(minBadgeWidth, Math.min(maxBadgeWidth, exactWidth));
 		}, badgeHeight);
 		const placedBadges = computeBadgeLayout({
-			workspaceWidth,
+			workspaceWidth: badgeWorkspaceWidth,
 			centerX: this.graph.getCenterX(),
 			nodes,
 			minBadgeWidth,
@@ -2141,7 +2143,7 @@ class GitGraphView {
 		};
 
 		const drawTicks = () => {
-			const trackW = track.clientWidth || 26;
+			const trackW = track.clientWidth || 34;
 			const trackH = track.clientHeight || scrollElem.clientHeight;
 			if (trackW <= 0 || trackH <= 0) return;
 			const dpr = window.devicePixelRatio || 1;
@@ -2154,13 +2156,15 @@ class GitGraphView {
 
 			const total = this.commits.length;
 			if (total === 0) return;
+			const padY = 6;
+			const usableH = Math.max(1, trackH - padY * 2);
 			for (let i = 0; i < total; i++) {
 				const c = this.commits[i];
 				const isHead = c.hash === this.commitHead;
 				const hasRef = c.heads.length > 0 || c.remotes.length > 0 || c.tags.length > 0 || c.stash !== null;
 				if (!isHead && !hasRef && total > 180 && i % 3 !== 0) continue;
 
-				const y = ((i + 0.5) / total) * trackH;
+				const y = padY + (total <= 1 ? usableH / 2 : (i / (total - 1)) * usableH);
 				const colour = this.commitRailColours[i] || '#888888';
 				ctx.fillStyle = colour;
 				if (isHead) {
@@ -2168,10 +2172,10 @@ class GitGraphView {
 					ctx.fillRect(3, y - 2, 16, 4);
 				} else if (hasRef) {
 					ctx.globalAlpha = 0.94;
-					ctx.fillRect(3, y - 1.5, 13, 3);
+					ctx.fillRect(3, y - 1.5, 14, 3);
 				} else {
 					ctx.globalAlpha = 0.32;
-					ctx.fillRect(6, y - 0.75, 7, 1.5);
+					ctx.fillRect(6, y - 0.75, 8, 1.5);
 				}
 			}
 			ctx.globalAlpha = 1;
@@ -2809,10 +2813,12 @@ class GitGraphView {
 		const margin = 8;
 		const side = anchorElem.dataset.side === 'left' ? 'left' : 'right';
 
+		const rightMargin = this.scrollElem.scrollHeight > this.scrollElem.clientHeight ? 50 : margin;
+
 		let left = side === 'left'
 			? (badgeRight - popWidth)
 			: badgeLeft;
-		left = Math.max(margin, Math.min(left, contentWidth - popWidth - margin));
+		left = Math.max(margin, Math.min(left, contentWidth - popWidth - rightMargin));
 
 		popover.style.left = left + 'px';
 		popover.style.top = (badgeTop + badgeHeight + gap) + 'px';
