@@ -173,18 +173,13 @@
   display: block;
   flex-shrink: 0;
   box-sizing: content-box;
-  width: 12px;
-  height: 12px;
+  width: 13px;
+  height: 13px;
   margin: 0 3px 0 5px;
   padding: 0;
   background-color: transparent;
   fill: color-mix(in srgb, var(--badge-branch-colour, var(--color-ink)) 82%, var(--color-ink));
   opacity: 1;
-}
-
-#gg-root .commitBadge .gitRef.tag > svg {
-  width: 13px;
-  height: 13px;
 }
 
 /* Interactive Commit-Details Popover (Anchored Under Badge, Scrolls With Graph) */
