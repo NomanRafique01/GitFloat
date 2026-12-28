@@ -388,8 +388,6 @@ class GitGraphView {
 			this.closeCommitDetails(false);
 		}
 
-		this.saveState();
-
 		this.graph.loadCommits(this.commits, this.commitHead, this.commitLookup, this.onlyFollowFirstParent);
 		this.render();
 
@@ -399,6 +397,7 @@ class GitGraphView {
 
 		this.finaliseLoadCommits();
 		this.requestAvatars(avatarsNeeded);
+		window.setTimeout(() => this.saveState(), 0);
 	}
 
 	private finaliseLoadCommits() {
@@ -903,7 +902,7 @@ class GitGraphView {
 			let refsWidth = 0;
 			let itemCount = 1; // subject
 			if (commit.hash === this.commitHead) {
-				refsWidth += 8; // .commitHeadDot
+				refsWidth += Math.ceil(measureRefText('HEAD') + 14); // .commitHeadBadge
 				itemCount++;
 			}
 			for (let r = 0; r < branchLabels.heads.length; r++) {
@@ -978,16 +977,16 @@ class GitGraphView {
 				refBranches = '<span class="gitRef stash" data-name="' + refName + '">' + SVG_ICONS.stash + '<span class="gitRefName" data-fullref="' + refName + '">' + escapeHtml(commit.stash.selector.substring(5)) + '</span></span>' + refBranches;
 			}
 
-			const commitDot = commit.hash === this.commitHead
-				? '<span class="commitHeadDot"></span>'
+			const commitHeadBadge = commit.hash === this.commitHead
+				? '<span class="commitHeadBadge">HEAD</span>'
 				: '';
 
 			const sideStr = b.side === -1 ? 'left' : 'right';
 			const isSelected = this.selectedBadgeId === b.index || (this.expandedCommit !== null && this.expandedCommit.index === b.index);
 			const messageHtml = '<span class="commitBadgeSubject">' + textFormatter.format(commit.message) + '</span>';
 			const innerHtml = sideStr === 'left'
-				? (this.config.referenceLabels.tagLabelsOnRight ? messageHtml + refTags : refTags + messageHtml) + refBranches + commitDot
-				: commitDot + refBranches + (this.config.referenceLabels.tagLabelsOnRight ? messageHtml + refTags : refTags + messageHtml);
+				? (this.config.referenceLabels.tagLabelsOnRight ? messageHtml + refTags : refTags + messageHtml) + refBranches + commitHeadBadge
+				: commitHeadBadge + refBranches + (this.config.referenceLabels.tagLabelsOnRight ? messageHtml + refTags : refTags + messageHtml);
 
 			const posStyle = sideStr === 'left'
 				? 'left:' + (b.x + b.width).toFixed(1) + 'px;transform:translateX(-100%);'
@@ -2012,7 +2011,8 @@ class GitGraphView {
 
 					if (scrollingDown && this.config.loadMoreCommitsAutomatically && this.moreCommitsAvailable && !this.currentRepoRefreshState.inProgress) {
 						const viewHeight = this.scrollElem.clientHeight, contentHeight = this.scrollElem.scrollHeight;
-						if (scrollTop > 0 && viewHeight > 0 && contentHeight > 0 && (scrollTop + viewHeight) >= contentHeight - 25) {
+						const prefetchThreshold = Math.max(1200, viewHeight * 1.5);
+						if (scrollTop > 0 && viewHeight > 0 && contentHeight > 0 && (scrollTop + viewHeight) >= contentHeight - prefetchThreshold) {
 							this.loadMoreCommits();
 						}
 					}

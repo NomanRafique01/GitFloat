@@ -121,9 +121,9 @@ pub fn build_view_config() -> Value {
             "uncommittedChanges": 0
         },
         "includeCommitsMentionedByReflogs": false,
-        "initialLoadCommits": 300,
+        "initialLoadCommits": 500,
         "keybindings": { "find": "f", "refresh": "r", "scrollToHead": "h", "scrollToStash": "s" },
-        "loadMoreCommits": 100,
+        "loadMoreCommits": 400,
         "loadMoreCommitsAutomatically": true,
         "markdown": true,
         "mute": { "commitsNotAncestorsOfHead": false, "mergeCommits": true },
