@@ -143,6 +143,7 @@ pub struct AppRuntime {
     pub gg_state: Mutex<PersistedGGState>,
     pub state_dir: PathBuf,
     pub last_maximized: Mutex<bool>,
+    pub restore_bounds: Mutex<Option<(tauri::PhysicalPosition<i32>, tauri::PhysicalSize<u32>)>>,
     pub repo_lock: tokio::sync::Mutex<()>,
 }
 
@@ -158,6 +159,7 @@ impl AppRuntime {
             gg_state: Mutex::new(gg_state),
             state_dir,
             last_maximized: Mutex::new(false),
+            restore_bounds: Mutex::new(None),
             repo_lock: tokio::sync::Mutex::new(()),
         }
     }

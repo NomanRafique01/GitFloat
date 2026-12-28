@@ -9,7 +9,10 @@ use git::{detect_git, repo_root};
 use serde_json::{json, Value};
 use state::AppRuntime;
 use std::path::PathBuf;
-use tauri::{Emitter, Manager, Theme, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::{
+    Emitter, Manager, Monitor, PhysicalPosition, PhysicalSize, Theme, WebviewUrl,
+    WebviewWindowBuilder, WindowEvent,
+};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 use tauri_plugin_opener::OpenerExt;
@@ -112,10 +115,74 @@ fn window_minimize(window: tauri::Window) {
     let _ = window.minimize();
 }
 
+fn taskbar_safe_work_area(monitor: &Monitor) -> (PhysicalPosition<i32>, PhysicalSize<u32>) {
+    let work = monitor.work_area();
+    let mon_pos = monitor.position();
+    let mon_size = monitor.size();
+
+    let mut height = work.size.height;
+    // Leave a 2px strip at the bottom when work_area spans the full monitor height
+    // (e.g. Windows auto-hide taskbar) so Windows does not treat the borderless
+    // window as fullscreen and suppress the taskbar on hover.
+    if work.position.y == mon_pos.y && work.size.height >= mon_size.height {
+        height = mon_size.height.saturating_sub(2);
+    }
+
+    (work.position, PhysicalSize::new(work.size.width, height))
+}
+
+fn clamp_initial_bounds(monitor: &Monitor) -> (PhysicalPosition<i32>, PhysicalSize<u32>) {
+    let (work_pos, work_size) = taskbar_safe_work_area(monitor);
+    let scale = monitor.scale_factor();
+    let target_w = (1200.0 * scale).round() as u32;
+    let target_h = (780.0 * scale).round() as u32;
+    let margin = (32.0 * scale).round() as u32;
+
+    let max_w = work_size.width.saturating_sub(margin).max(1);
+    let max_h = work_size.height.saturating_sub(margin).max(1);
+    let w = target_w.min(max_w);
+    let h = target_h.min(max_h);
+
+    let x = work_pos.x + ((work_size.width.saturating_sub(w)) / 2) as i32;
+    let y = work_pos.y + ((work_size.height.saturating_sub(h)) / 2) as i32;
+    (PhysicalPosition::new(x, y), PhysicalSize::new(w, h))
+}
+
 #[tauri::command]
-fn window_toggle_maximize(window: tauri::Window) {
-    if window.is_maximized().unwrap_or(false) {
+fn window_toggle_maximize(window: tauri::Window, state: tauri::State<AppRuntime>) {
+    let is_max = state.last_maximized.lock().map(|g| *g).unwrap_or(false);
+    if is_max {
         let _ = window.unmaximize();
+        let restored = state.restore_bounds.lock().ok().and_then(|mut g| g.take());
+        if let Some((pos, size)) = restored {
+            let _ = window.set_size(size);
+            let _ = window.set_position(pos);
+        } else if let Ok(Some(mon)) = window.current_monitor().or_else(|_| window.primary_monitor()) {
+            let (pos, size) = clamp_initial_bounds(&mon);
+            let _ = window.set_size(size);
+            let _ = window.set_position(pos);
+        }
+        if let Ok(mut prev) = state.last_maximized.lock() {
+            *prev = false;
+        }
+        let _ = window.emit("window:maximized-changed", false);
+        return;
+    }
+
+    if let (Ok(pos), Ok(size)) = (window.outer_position(), window.outer_size()) {
+        if let Ok(mut guard) = state.restore_bounds.lock() {
+            *guard = Some((pos, size));
+        }
+    }
+
+    if let Ok(Some(mon)) = window.current_monitor().or_else(|_| window.primary_monitor()) {
+        let (pos, size) = taskbar_safe_work_area(&mon);
+        let _ = window.set_position(pos);
+        let _ = window.set_size(size);
+        if let Ok(mut prev) = state.last_maximized.lock() {
+            *prev = true;
+        }
+        let _ = window.emit("window:maximized-changed", true);
     } else {
         let _ = window.maximize();
     }
@@ -243,13 +310,20 @@ pub fn run() {
                 WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                     .title("GitFloat")
                     .inner_size(1200.0, 780.0)
-                    .min_inner_size(720.0, 480.0)
+                    .min_inner_size(640.0, 420.0)
                     .decorations(false)
                     .shadow(true)
-                    .center()
                     .visible(false)
                     .initialization_script(&init_script)
                     .build()?;
+
+            if let Ok(Some(mon)) = main_win.current_monitor().or_else(|_| main_win.primary_monitor()) {
+                let (pos, size) = clamp_initial_bounds(&mon);
+                let _ = main_win.set_size(size);
+                let _ = main_win.set_position(pos);
+            } else {
+                let _ = main_win.center();
+            }
 
             if let Some(ref root) = initial_root {
                 app.state::<RepoWatcher>().start(app.handle().clone(), root);
@@ -258,12 +332,18 @@ pub fn run() {
             let win_clone = main_win.clone();
             main_win.on_window_event(move |event| {
                 if let WindowEvent::Resized(_) = event {
-                    if let Ok(is_max) = win_clone.is_maximized() {
+                    if win_clone.is_maximized().unwrap_or(false) {
+                        let _ = win_clone.unmaximize();
+                        if let Ok(Some(mon)) = win_clone.current_monitor().or_else(|_| win_clone.primary_monitor()) {
+                            let (pos, size) = taskbar_safe_work_area(&mon);
+                            let _ = win_clone.set_position(pos);
+                            let _ = win_clone.set_size(size);
+                        }
                         let runtime = win_clone.state::<AppRuntime>();
                         if let Ok(mut prev) = runtime.last_maximized.lock() {
-                            if *prev != is_max {
-                                *prev = is_max;
-                                let _ = win_clone.emit("window:maximized-changed", is_max);
+                            if !*prev {
+                                *prev = true;
+                                let _ = win_clone.emit("window:maximized-changed", true);
                             }
                         };
                     }
