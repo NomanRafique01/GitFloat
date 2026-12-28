@@ -1,6 +1,10 @@
 const CLASS_GRAPH_VERTEX_ACTIVE = 'graphVertexActive';
 const NULL_VERTEX_ID = -1;
-const snap = (v: number) => Math.round(v * window.devicePixelRatio) / window.devicePixelRatio;
+const getDpr = () => (typeof window !== 'undefined' && typeof window.devicePixelRatio === 'number' && window.devicePixelRatio > 0 ? window.devicePixelRatio : 1);
+const snap = (v: number) => {
+	const dpr = getDpr();
+	return Math.round(v * dpr) / dpr;
+};
 
 
 /* Types */
@@ -156,7 +160,7 @@ class Branch {
 
 	private static drawPath(svg: SVGElement, path: string, isCommitted: boolean, colour: string, uncommittedChanges: GG.GraphUncommittedChangesStyle) {
 		const line = svg.appendChild(document.createElementNS(SVG_NAMESPACE, 'path'));
-		const dpr = window.devicePixelRatio;
+		const dpr = getDpr();
 		line.setAttribute('class', 'line');
 		line.setAttribute('d', path);
 		line.setAttribute('stroke', isCommitted ? colour : '#808080');
