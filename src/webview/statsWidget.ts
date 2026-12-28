@@ -268,8 +268,12 @@ class StatsWidget {
 			commitRows[i].addEventListener('click', () => {
 				const hash = commitRows[i].dataset.hash;
 				if (hash) {
-					this.view.scrollToCommit(hash, true);
 					this.close();
+					if (typeof this.view.highlightCommit === 'function') {
+						this.view.highlightCommit(hash);
+					} else {
+						this.view.scrollToCommit(hash, true, true);
+					}
 				}
 			});
 		}
