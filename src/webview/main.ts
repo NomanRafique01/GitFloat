@@ -853,12 +853,12 @@ class GitGraphView {
 		const rootFontSize = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
 		const characterWidth = badgeFontSize * 0.56;
 		const workspaceWidth = Math.max(240, this.graph.getWorkspaceWidth());
-		const minBadgeWidth = Math.min(104, Math.max(64, Math.floor(workspaceWidth * 0.18)));
-		const maxBadgeWidth = Math.min(460, Math.max(240, Math.round(workspaceWidth * 0.46)));
+		const minBadgeWidth = Math.min(107, Math.max(67, Math.floor(workspaceWidth * 0.18) + 3));
+		const maxBadgeWidth = Math.min(463, Math.max(243, Math.round(workspaceWidth * 0.46) + 3));
 		const nodes = this.graph.getCommitNodeLayouts(this.commits, (commit) => {
 			const refCount = commit.heads.length + commit.remotes.length + commit.tags.length + (commit.stash !== null ? 1 : 0);
 			if (refCount === 0) {
-				return Math.max(64, Math.min(320, Math.round(commit.message.length * characterWidth + rootFontSize * 1.5)));
+				return Math.max(67, Math.min(323, Math.round(commit.message.length * characterWidth + rootFontSize * 1.5) + 3));
 			}
 			let refChars = 0;
 			for (let r = 0; r < commit.heads.length; r++) refChars += commit.heads[r].length;
@@ -868,7 +868,7 @@ class GitGraphView {
 
 			const refWidth = Math.min(230, refChars * characterWidth + refCount * rootFontSize * 1.5);
 			const subjectTarget = Math.min(215, Math.max(105, commit.message.length * characterWidth));
-			return Math.max(minBadgeWidth, Math.min(maxBadgeWidth, Math.round(refWidth + subjectTarget + rootFontSize * 1.5)));
+			return Math.max(minBadgeWidth, Math.min(maxBadgeWidth, Math.round(refWidth + subjectTarget + rootFontSize * 1.5) + 3));
 		}, badgeHeight);
 		const placedBadges = computeBadgeLayout({
 			workspaceWidth,
