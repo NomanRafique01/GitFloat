@@ -65,6 +65,9 @@ class GitGraphView {
 	private badgeDetailsContentElem: HTMLElement | null = null;
 	private badgeDetailsPreviousPaddingBottom = '';
 	private selectedBadgeId: number = -1;
+	private commitRailColours: string[] = [];
+	private updateCustomScrollbarTicks: (() => void) | null = null;
+	private syncCustomScrollbarThumb: (() => void) | null = null;
 
 	constructor(scrollElem: HTMLElement, prevState: WebViewState | null) {
 		this.gitRepos = initialState.repos;
@@ -128,6 +131,7 @@ class GitGraphView {
 		this.observeWebviewStyleChanges();
 		this.observeViewScroll();
 		this.observeSmoothWheelScroll();
+		this.initCustomScrollbar();
 		this.observeKeyboardEvents();
 		this.observeUrls();
 		this.observeTableEvents();
@@ -937,6 +941,7 @@ class GitGraphView {
 			maxBadgeWidth,
 			lockSide: isOverlayMode()
 		});
+		this.commitRailColours = nodes.map((n) => n.colour);
 		this.graph.renderBadgeStems(placedBadges);
 		this.badgesElem.style.height = this.graph.getHeight(expandedCommit) + 'px';
 
@@ -995,6 +1000,8 @@ class GitGraphView {
 				'</button>';
 		}
 		this.badgesElem.innerHTML = html;
+		if (this.updateCustomScrollbarTicks) this.updateCustomScrollbarTicks();
+		if (this.syncCustomScrollbarThumb) this.syncCustomScrollbarThumb();
 	}
 
 	private renderTable() {
@@ -2008,6 +2015,8 @@ class GitGraphView {
 						}
 					}
 
+					if (this.syncCustomScrollbarThumb) this.syncCustomScrollbarThumb();
+
 					if (timeout !== null) clearTimeout(timeout);
 					timeout = setTimeout(() => {
 						if (this.scrollTop !== scrollTop) {
@@ -2098,6 +2107,159 @@ class GitGraphView {
 				rafId = window.requestAnimationFrame(step);
 			}
 		}, { passive: false });
+	}
+
+	private initCustomScrollbar() {
+		const track = document.getElementById('graph-scrollbar');
+		const thumb = document.getElementById('graph-scrollbar-thumb');
+		const canvas = <HTMLCanvasElement | null>document.getElementById('graph-scrollbar-ticks');
+		const tooltip = document.getElementById('graph-scrollbar-tooltip');
+		if (!track || !thumb || !canvas || !tooltip) return;
+
+		const scrollElem = this.scrollElem;
+		let isDragging = false;
+		let dragStartY = 0;
+		let dragStartScrollTop = 0;
+		let thumbTop = 0;
+		let thumbHeight = 32;
+
+		const syncThumb = () => {
+			const clientH = scrollElem.clientHeight;
+			const scrollH = scrollElem.scrollHeight;
+			const maxScroll = Math.max(0, scrollH - clientH);
+			if (maxScroll <= 1 || clientH <= 0) {
+				track.classList.remove('is-visible');
+				return;
+			}
+			track.classList.add('is-visible');
+			const trackH = track.clientHeight || clientH;
+			thumbHeight = Math.max(28, Math.min(trackH, (clientH / scrollH) * trackH));
+			const maxThumbTop = Math.max(0, trackH - thumbHeight);
+			thumbTop = (scrollElem.scrollTop / maxScroll) * maxThumbTop;
+			thumb.style.height = thumbHeight.toFixed(1) + 'px';
+			thumb.style.transform = `translate3d(0, ${thumbTop.toFixed(1)}px, 0)`;
+		};
+
+		const drawTicks = () => {
+			const trackW = track.clientWidth || 26;
+			const trackH = track.clientHeight || scrollElem.clientHeight;
+			if (trackW <= 0 || trackH <= 0) return;
+			const dpr = window.devicePixelRatio || 1;
+			canvas.width = Math.round(trackW * dpr);
+			canvas.height = Math.round(trackH * dpr);
+			const ctx = canvas.getContext('2d');
+			if (!ctx) return;
+			ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+			ctx.clearRect(0, 0, trackW, trackH);
+
+			const total = this.commits.length;
+			if (total === 0) return;
+			for (let i = 0; i < total; i++) {
+				const c = this.commits[i];
+				const isHead = c.hash === this.commitHead;
+				const hasRef = c.heads.length > 0 || c.remotes.length > 0 || c.tags.length > 0 || c.stash !== null;
+				if (!isHead && !hasRef && total > 180 && i % 3 !== 0) continue;
+
+				const y = ((i + 0.5) / total) * trackH;
+				const colour = this.commitRailColours[i] || '#888888';
+				ctx.fillStyle = colour;
+				if (isHead) {
+					ctx.globalAlpha = 1;
+					ctx.fillRect(3, y - 2, 16, 4);
+				} else if (hasRef) {
+					ctx.globalAlpha = 0.94;
+					ctx.fillRect(3, y - 1.5, 13, 3);
+				} else {
+					ctx.globalAlpha = 0.32;
+					ctx.fillRect(6, y - 0.75, 7, 1.5);
+				}
+			}
+			ctx.globalAlpha = 1;
+		};
+
+		const showTooltipAt = (clientY: number) => {
+			if (this.commits.length === 0) {
+				tooltip.classList.remove('is-visible');
+				return;
+			}
+			const rect = track.getBoundingClientRect();
+			const localY = Math.max(0, Math.min(rect.height, clientY - rect.top));
+			const ratio = rect.height > 0 ? localY / rect.height : 0;
+			const idx = Math.min(this.commits.length - 1, Math.max(0, Math.floor(ratio * this.commits.length)));
+			const commit = this.commits[idx];
+			const colour = this.commitRailColours[idx] || 'var(--color-accent)';
+			const refLabel = commit.heads[0] || (commit.stash ? commit.stash.selector.substring(5) : '') || (commit.tags[0]?.name || '') || (commit.remotes[0]?.name || '');
+			tooltip.innerHTML =
+				'<span class="graph-scrollbar-tooltip-dot" style="background:' + colour + ';"></span>' +
+				(refLabel ? '<span class="graph-scrollbar-tooltip-ref">' + escapeHtml(refLabel) + '</span>' : '') +
+				'<span class="graph-scrollbar-tooltip-msg">' + escapeHtml(commit.message) + '</span>';
+			tooltip.style.top = Math.max(14, Math.min(rect.height - 14, localY)).toFixed(1) + 'px';
+			tooltip.classList.add('is-visible');
+		};
+
+		track.addEventListener('pointerdown', (e) => {
+			if (e.button !== 0) return;
+			const maxScroll = Math.max(0, scrollElem.scrollHeight - scrollElem.clientHeight);
+			if (maxScroll <= 0) return;
+
+			isDragging = true;
+			track.classList.add('is-dragging');
+			track.setPointerCapture(e.pointerId);
+
+			const rect = track.getBoundingClientRect();
+			const localY = e.clientY - rect.top;
+			const onThumb = localY >= thumbTop && localY <= thumbTop + thumbHeight;
+			if (!onThumb) {
+				const maxThumbTop = Math.max(1, rect.height - thumbHeight);
+				const targetTop = Math.max(0, Math.min(maxThumbTop, localY - thumbHeight / 2));
+				scrollElem.scrollTop = (targetTop / maxThumbTop) * maxScroll;
+				syncThumb();
+			}
+			dragStartY = e.clientY;
+			dragStartScrollTop = scrollElem.scrollTop;
+			showTooltipAt(e.clientY);
+			e.preventDefault();
+		});
+
+		track.addEventListener('pointermove', (e) => {
+			if (!isDragging) {
+				showTooltipAt(e.clientY);
+				return;
+			}
+			const maxScroll = Math.max(0, scrollElem.scrollHeight - scrollElem.clientHeight);
+			const trackH = track.clientHeight || scrollElem.clientHeight;
+			const maxThumbTop = Math.max(1, trackH - thumbHeight);
+			const deltaY = e.clientY - dragStartY;
+			scrollElem.scrollTop = Math.max(0, Math.min(maxScroll, dragStartScrollTop + (deltaY / maxThumbTop) * maxScroll));
+			syncThumb();
+			showTooltipAt(e.clientY);
+		});
+
+		const endDrag = (e: PointerEvent) => {
+			if (!isDragging) return;
+			isDragging = false;
+			track.classList.remove('is-dragging');
+			if (track.hasPointerCapture(e.pointerId)) {
+				track.releasePointerCapture(e.pointerId);
+			}
+		};
+
+		track.addEventListener('pointerup', endDrag);
+		track.addEventListener('pointercancel', endDrag);
+		track.addEventListener('pointerleave', () => {
+			if (!isDragging) tooltip.classList.remove('is-visible');
+		});
+
+		if (typeof ResizeObserver !== 'undefined') {
+			const ro = new ResizeObserver(() => {
+				drawTicks();
+				syncThumb();
+			});
+			ro.observe(scrollElem);
+		}
+
+		this.updateCustomScrollbarTicks = drawTicks;
+		this.syncCustomScrollbarThumb = syncThumb;
 	}
 
 	private observeKeyboardEvents() {
