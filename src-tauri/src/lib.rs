@@ -4,6 +4,7 @@ mod state;
 mod watcher;
 
 use commands::gg::{handle_gg_request, open_external_url_impl, open_terminal_impl};
+use git::askpass::AskpassState;
 use git::{detect_git, repo_root};
 use serde_json::{json, Value};
 use state::AppRuntime;
@@ -187,6 +188,11 @@ fn shell_open_terminal(state: tauri::State<AppRuntime>) -> bool {
 }
 
 #[tauri::command]
+fn askpass_respond(state: tauri::State<AskpassState>, id: u64, value: String) {
+    state.respond(id, value);
+}
+
+#[tauri::command]
 async fn gg_request(
     app: tauri::AppHandle,
     state: tauri::State<'_, AppRuntime>,
@@ -222,6 +228,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .manage(runtime)
         .manage(RepoWatcher::new())
+        .manage(AskpassState::new())
         .setup(move |app| {
             let main_win =
                 WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
@@ -275,6 +282,7 @@ pub fn run() {
             shell_open_external,
             shell_open_path,
             shell_open_terminal,
+            askpass_respond,
             gg_request
         ])
         .run(tauri::generate_context!())

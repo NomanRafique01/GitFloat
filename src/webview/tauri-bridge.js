@@ -118,4 +118,11 @@
 			return subscribe(eventName, callback);
 		}
 	};
+
+	// Handle on-demand Git credential prompts (GIT_ASKPASS)
+	subscribe('git:askpass', function (payload) {
+		if (!payload || typeof payload.id !== 'number') return;
+		var answer = window.prompt(payload.prompt || 'Git credential required:') || '';
+		invoke('askpass_respond', { id: payload.id, value: answer }).catch(function () {});
+	});
 })();
