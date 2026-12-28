@@ -57,7 +57,8 @@ class GitGraphView {
 	private readonly tableElem: HTMLElement;
 	private readonly footerElem: HTMLElement;
 	private readonly showRemoteBranchesElem: HTMLInputElement;
-	private readonly refreshBtnElem: HTMLElement;
+	private readonly refreshBtnElem: HTMLElement | null;
+	private readonly topbarProjectBadgeElem: HTMLElement | null;
 	private readonly scrollShadowElem: HTMLElement;
 	private badgeDetailsElem: HTMLElement | null = null;
 	private badgeDetailsAnchorElem: HTMLElement | null = null;
@@ -113,12 +114,56 @@ class GitGraphView {
 			this.refresh(true);
 		});
 
-		this.refreshBtnElem = document.getElementById('refreshBtn')!;
-		this.refreshBtnElem.addEventListener('click', () => {
-			if (!this.refreshBtnElem.classList.contains(CLASS_REFRESHING)) {
-				this.refresh(true, true);
+		const branchControl = document.getElementById('branchControl');
+		const branchToggleBtn = document.getElementById('branchToggleBtn');
+		const remoteControl = document.getElementById('showRemoteBranchesControl');
+		const remoteToggleBtn = document.getElementById('remoteToggleBtn');
+		const setToolbarPanelOpen = (panel: HTMLElement | null, btn: HTMLElement | null, open: boolean) => {
+			if (!panel || !btn) return;
+			panel.classList.toggle('is-open', open);
+			btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+		};
+		if (branchControl && branchToggleBtn) {
+			branchToggleBtn.addEventListener('click', (e) => {
+				e.stopPropagation();
+				const next = !branchControl.classList.contains('is-open');
+				setToolbarPanelOpen(branchControl, branchToggleBtn, next);
+				if (next) setToolbarPanelOpen(remoteControl, remoteToggleBtn, false);
+			});
+		}
+		if (remoteControl && remoteToggleBtn) {
+			remoteToggleBtn.addEventListener('click', (e) => {
+				e.stopPropagation();
+				const next = !remoteControl.classList.contains('is-open');
+				setToolbarPanelOpen(remoteControl, remoteToggleBtn, next);
+				if (next) setToolbarPanelOpen(branchControl, branchToggleBtn, false);
+			});
+		}
+		document.addEventListener('click', (e) => {
+			const target = <Node | null>e.target;
+			if (branchControl && branchControl.classList.contains('is-open') && (!target || !branchControl.contains(target)) && !this.branchDropdown.isOpen()) {
+				setToolbarPanelOpen(branchControl, branchToggleBtn, false);
+			}
+			if (remoteControl && remoteControl.classList.contains('is-open') && (!target || !remoteControl.contains(target))) {
+				setToolbarPanelOpen(remoteControl, remoteToggleBtn, false);
 			}
 		});
+		document.addEventListener('keydown', (e) => {
+			if (e.key === 'Escape' && !this.branchDropdown.isOpen()) {
+				setToolbarPanelOpen(branchControl, branchToggleBtn, false);
+				setToolbarPanelOpen(remoteControl, remoteToggleBtn, false);
+			}
+		});
+
+		this.refreshBtnElem = document.getElementById('refreshBtn');
+		this.topbarProjectBadgeElem = document.getElementById('topbar-project-badge');
+		if (this.refreshBtnElem) {
+			this.refreshBtnElem.addEventListener('click', () => {
+				if (!this.refreshBtnElem!.classList.contains(CLASS_REFRESHING)) {
+					this.refresh(true, true);
+				}
+			});
+		}
 		this.renderRefreshButton();
 
 		this.findWidget = new FindWidget(this);
@@ -163,12 +208,10 @@ class GitGraphView {
 			this.requestLoadRepoInfoAndCommits(false, false);
 		}
 
-		const fetchBtn = document.getElementById('fetchBtn')!, findBtn = document.getElementById('findBtn')!, settingsBtn = document.getElementById('settingsBtn')!, terminalBtn = document.getElementById('terminalBtn')!;
+		const fetchBtn = document.getElementById('fetchBtn')!, settingsBtn = document.getElementById('settingsBtn')!, terminalBtn = document.getElementById('terminalBtn')!;
 		fetchBtn.title = 'Fetch' + (this.config.fetchAndPrune ? ' & Prune' : '') + ' from Remote(s)';
-		fetchBtn.innerHTML = SVG_ICONS.download;
+		fetchBtn.innerHTML = SVG_ICONS.fetchBranch;
 		fetchBtn.addEventListener('click', () => this.fetchFromRemotesAction());
-		findBtn.innerHTML = SVG_ICONS.search;
-		findBtn.addEventListener('click', () => this.findWidget.show(true));
 		settingsBtn.innerHTML = SVG_ICONS.gear;
 		settingsBtn.addEventListener('click', () => this.settingsWidget.show(this.currentRepo));
 		terminalBtn.innerHTML = SVG_ICONS.terminal;
@@ -1078,9 +1121,14 @@ class GitGraphView {
 
 	public renderRefreshButton() {
 		const enabled = !this.currentRepoRefreshState.inProgress;
-		this.refreshBtnElem.title = enabled ? 'Refresh' : 'Refreshing';
-		this.refreshBtnElem.innerHTML = enabled ? SVG_ICONS.refresh : SVG_ICONS.loading;
-		alterClass(this.refreshBtnElem, CLASS_REFRESHING, !enabled);
+		if (this.topbarProjectBadgeElem) {
+			this.topbarProjectBadgeElem.classList.toggle('is-refreshing', !enabled);
+		}
+		if (this.refreshBtnElem) {
+			this.refreshBtnElem.title = enabled ? 'Refresh Repository (Ctrl+R)' : 'Refreshing...';
+			this.refreshBtnElem.innerHTML = enabled ? SVG_ICONS.refresh : SVG_ICONS.loading;
+			alterClass(this.refreshBtnElem, CLASS_REFRESHING, !enabled);
+		}
 	}
 
 	public renderTagDetails(tagName: string, commitHash: string, details: GG.GitTagDetails) {
