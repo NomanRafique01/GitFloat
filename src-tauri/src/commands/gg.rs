@@ -343,7 +343,7 @@ pub async fn handle_gg_request(
             ).await];
             if errors[0].is_none() {
                 if let Some(remote) = push_to_remote {
-                    errors.extend(remotes::push_tag(repo, tag_name, &[remote.to_string()], commit_hash, false).await);
+                    errors.extend(remotes::push_tag(&app, repo, tag_name, &[remote.to_string()], commit_hash, false).await);
                 }
             }
             let _ = app.emit("gg:response", json!({
@@ -399,6 +399,7 @@ pub async fn handle_gg_request(
             let pull_afterwards = msg.get("pullAfterwards").cloned().unwrap_or(Value::Null);
             if errors[0].is_none() && !pull_afterwards.is_null() {
                 errors.push(remotes::pull_branch(
+                    &app,
                     repo,
                     str_field(&pull_afterwards, "branchName"),
                     str_field(&pull_afterwards, "remote"),
@@ -435,7 +436,7 @@ pub async fn handle_gg_request(
             let mut errors = vec![actions::delete_branch(repo, branch_name, bool_field(&msg, "forceDelete", false)).await];
             if errors[0].is_none() {
                 for remote in &delete_on_remotes {
-                    errors.push(remotes::delete_remote_branch(repo, branch_name, remote).await);
+                    errors.push(remotes::delete_remote_branch(&app, repo, branch_name, remote).await);
                 }
             }
             let _ = app.emit("gg:response", json!({
@@ -575,6 +576,7 @@ pub async fn handle_gg_request(
             let _guard = state.repo_lock.lock().await;
             watcher.mute_for(1500);
             let err = remotes::fetch(
+                &app,
                 str_field(&msg, "repo"),
                 opt_str_field(&msg, "name"),
                 bool_field(&msg, "prune", false),
@@ -586,6 +588,7 @@ pub async fn handle_gg_request(
             let _guard = state.repo_lock.lock().await;
             watcher.mute_for(1500);
             let err = remotes::pull_branch(
+                &app,
                 str_field(&msg, "repo"),
                 str_field(&msg, "branchName"),
                 str_field(&msg, "remote"),
@@ -599,6 +602,7 @@ pub async fn handle_gg_request(
             watcher.mute_for(1500);
             let remotes_list = string_array(msg.get("remotes"));
             let errors = remotes::push_branch_to_multiple_remotes(
+                &app,
                 str_field(&msg, "repo"),
                 str_field(&msg, "branchName"),
                 &remotes_list,
@@ -618,7 +622,7 @@ pub async fn handle_gg_request(
             let tag_name = str_field(&msg, "tagName");
             let remotes_list = string_array(msg.get("remotes"));
             let commit_hash = str_field(&msg, "commitHash");
-            let errors = remotes::push_tag(repo, tag_name, &remotes_list, commit_hash, false).await;
+            let errors = remotes::push_tag(&app, repo, tag_name, &remotes_list, commit_hash, false).await;
             let _ = app.emit("gg:response", json!({
                 "command": "pushTag",
                 "repo": repo,
@@ -632,6 +636,7 @@ pub async fn handle_gg_request(
             let _guard = state.repo_lock.lock().await;
             watcher.mute_for(1500);
             let err = remotes::fetch_into_local_branch(
+                &app,
                 str_field(&msg, "repo"),
                 str_field(&msg, "remote"),
                 str_field(&msg, "remoteBranch"),
@@ -643,13 +648,14 @@ pub async fn handle_gg_request(
         "deleteRemoteBranch" => {
             let _guard = state.repo_lock.lock().await;
             watcher.mute_for(1500);
-            let err = remotes::delete_remote_branch(str_field(&msg, "repo"), str_field(&msg, "branchName"), str_field(&msg, "remote")).await;
+            let err = remotes::delete_remote_branch(&app, str_field(&msg, "repo"), str_field(&msg, "branchName"), str_field(&msg, "remote")).await;
             let _ = app.emit("gg:response", json!({ "command": "deleteRemoteBranch", "error": err }));
         }
         "addRemote" => {
             let _guard = state.repo_lock.lock().await;
             watcher.mute_for(1500);
             let err = remotes::add_remote(
+                &app,
                 str_field(&msg, "repo"),
                 str_field(&msg, "name"),
                 str_field(&msg, "url"),
@@ -662,6 +668,7 @@ pub async fn handle_gg_request(
             let _guard = state.repo_lock.lock().await;
             watcher.mute_for(1500);
             let err = remotes::edit_remote(
+                &app,
                 str_field(&msg, "repo"),
                 str_field(&msg, "nameOld"),
                 str_field(&msg, "nameNew"),
@@ -675,13 +682,13 @@ pub async fn handle_gg_request(
         "deleteRemote" => {
             let _guard = state.repo_lock.lock().await;
             watcher.mute_for(1500);
-            let err = remotes::delete_remote(str_field(&msg, "repo"), str_field(&msg, "name")).await;
+            let err = remotes::delete_remote(&app, str_field(&msg, "repo"), str_field(&msg, "name")).await;
             let _ = app.emit("gg:response", json!({ "command": "deleteRemote", "error": err }));
         }
         "pruneRemote" => {
             let _guard = state.repo_lock.lock().await;
             watcher.mute_for(1500);
-            let err = remotes::prune_remote(str_field(&msg, "repo"), str_field(&msg, "name")).await;
+            let err = remotes::prune_remote(&app, str_field(&msg, "repo"), str_field(&msg, "name")).await;
             let _ = app.emit("gg:response", json!({ "command": "pruneRemote", "error": err }));
         }
         "openFile" | "viewScm" | "openExtensionSettings" | "viewDiff" | "viewDiffWithWorkingFile"

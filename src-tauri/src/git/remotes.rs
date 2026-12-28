@@ -1,11 +1,18 @@
 use super::actions::ErrorInfo;
-use super::spawn_git_lossy;
+use super::spawn_git_with_askpass;
+use tauri::AppHandle;
 
-async fn run_remote(args: &[&str], repo: &str) -> ErrorInfo {
-    spawn_git_lossy(args, Some(repo)).await.err()
+async fn run_remote(app: &AppHandle, args: &[&str], repo: &str) -> ErrorInfo {
+    spawn_git_with_askpass(app, args, repo).await.err()
 }
 
-pub async fn fetch(repo: &str, name: Option<&str>, prune: bool, prune_tags: bool) -> ErrorInfo {
+pub async fn fetch(
+    app: &AppHandle,
+    repo: &str,
+    name: Option<&str>,
+    prune: bool,
+    prune_tags: bool,
+) -> ErrorInfo {
     let mut args = vec!["fetch"];
     match name {
         Some(remote) if !remote.is_empty() => args.push(remote),
@@ -17,10 +24,11 @@ pub async fn fetch(repo: &str, name: Option<&str>, prune: bool, prune_tags: bool
     if prune_tags {
         args.push("--prune-tags");
     }
-    run_remote(&args, repo).await
+    run_remote(app, &args, repo).await
 }
 
 pub async fn pull_branch(
+    app: &AppHandle,
     repo: &str,
     branch_name: &str,
     remote: &str,
@@ -33,10 +41,11 @@ pub async fn pull_branch(
     } else if create_new_commit {
         args.push("--no-ff");
     }
-    run_remote(&args, repo).await
+    run_remote(app, &args, repo).await
 }
 
 pub async fn push_branch_to_multiple_remotes(
+    app: &AppHandle,
     repo: &str,
     branch_name: &str,
     remotes: &[String],
@@ -56,12 +65,13 @@ pub async fn push_branch_to_multiple_remotes(
         }
         args.push(remote);
         args.push(branch_name);
-        errors.push(run_remote(&args, repo).await);
+        errors.push(run_remote(app, &args, repo).await);
     }
     errors
 }
 
 pub async fn push_tag(
+    app: &AppHandle,
     repo: &str,
     tag_name: &str,
     remotes: &[String],
@@ -71,12 +81,13 @@ pub async fn push_tag(
     let ref_arg = format!("refs/tags/{tag_name}");
     let mut errors = Vec::with_capacity(remotes.len());
     for remote in remotes {
-        errors.push(run_remote(&["push", remote, &ref_arg], repo).await);
+        errors.push(run_remote(app, &["push", remote, &ref_arg], repo).await);
     }
     errors
 }
 
 pub async fn fetch_into_local_branch(
+    app: &AppHandle,
     repo: &str,
     remote: &str,
     remote_branch: &str,
@@ -88,38 +99,46 @@ pub async fn fetch_into_local_branch(
     if force {
         args.push("-f");
     }
-    run_remote(&args, repo).await
+    run_remote(app, &args, repo).await
 }
 
-pub async fn delete_remote_branch(repo: &str, branch_name: &str, remote: &str) -> ErrorInfo {
+pub async fn delete_remote_branch(
+    app: &AppHandle,
+    repo: &str,
+    branch_name: &str,
+    remote: &str,
+) -> ErrorInfo {
     let refspec = format!(":{branch_name}");
-    run_remote(&["push", remote, &refspec], repo).await
+    run_remote(app, &["push", remote, &refspec], repo).await
 }
 
 pub async fn add_remote(
+    app: &AppHandle,
     repo: &str,
     name: &str,
     url: &str,
     push_url: Option<&str>,
     fetch_after: bool,
 ) -> ErrorInfo {
-    if let Some(err) = run_remote(&["remote", "add", name, url], repo).await {
+    if let Some(err) = run_remote(app, &["remote", "add", name, url], repo).await {
         return Some(err);
     }
     if let Some(pu) = push_url {
         if !pu.is_empty() {
-            if let Some(err) = run_remote(&["remote", "set-url", "--push", name, pu], repo).await {
+            if let Some(err) = run_remote(app, &["remote", "set-url", "--push", name, pu], repo).await {
                 return Some(err);
             }
         }
     }
     if fetch_after {
-        return fetch(repo, Some(name), false, false).await;
+        return fetch(app, repo, Some(name), false, false).await;
     }
     None
 }
 
+#[allow(clippy::too_many_arguments)]
 pub async fn edit_remote(
+    app: &AppHandle,
     repo: &str,
     name_old: &str,
     name_new: &str,
@@ -129,13 +148,13 @@ pub async fn edit_remote(
     push_url_new: Option<&str>,
 ) -> ErrorInfo {
     if name_old != name_new {
-        if let Some(err) = run_remote(&["remote", "rename", name_old, name_new], repo).await {
+        if let Some(err) = run_remote(app, &["remote", "rename", name_old, name_new], repo).await {
             return Some(err);
         }
     }
     if url_old != url_new {
         if let Some(next_url) = url_new {
-            if let Some(err) = run_remote(&["remote", "set-url", name_new, next_url], repo).await {
+            if let Some(err) = run_remote(app, &["remote", "set-url", name_new, next_url], repo).await {
                 return Some(err);
             }
         }
@@ -143,8 +162,8 @@ pub async fn edit_remote(
     if push_url_old != push_url_new {
         if let Some(next_push) = push_url_new {
             if next_push.is_empty() {
-                let _ = run_remote(&["remote", "set-url", "--delete", "--push", name_new, ".*"], repo).await;
-            } else if let Some(err) = run_remote(&["remote", "set-url", "--push", name_new, next_push], repo).await {
+                let _ = run_remote(app, &["remote", "set-url", "--delete", "--push", name_new, ".*"], repo).await;
+            } else if let Some(err) = run_remote(app, &["remote", "set-url", "--push", name_new, next_push], repo).await {
                 return Some(err);
             }
         }
@@ -152,10 +171,10 @@ pub async fn edit_remote(
     None
 }
 
-pub async fn delete_remote(repo: &str, name: &str) -> ErrorInfo {
-    run_remote(&["remote", "remove", name], repo).await
+pub async fn delete_remote(app: &AppHandle, repo: &str, name: &str) -> ErrorInfo {
+    run_remote(app, &["remote", "remove", name], repo).await
 }
 
-pub async fn prune_remote(repo: &str, name: &str) -> ErrorInfo {
-    run_remote(&["remote", "prune", name], repo).await
+pub async fn prune_remote(app: &AppHandle, repo: &str, name: &str) -> ErrorInfo {
+    run_remote(app, &["remote", "prune", name], repo).await
 }
