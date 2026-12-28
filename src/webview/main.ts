@@ -52,6 +52,7 @@ class GitGraphView {
 	private readonly branchDropdown: Dropdown;
 
 	private readonly scrollElem: HTMLElement;
+	private readonly contentElem: HTMLElement | null;
 	private readonly controlsElem: HTMLElement;
 	private readonly badgesElem: HTMLElement;
 	private readonly tableElem: HTMLElement;
@@ -83,6 +84,7 @@ class GitGraphView {
 		};
 
 		this.controlsElem = document.getElementById('controls')!;
+		this.contentElem = document.getElementById('content');
 		this.badgesElem = document.getElementById('commitBadges')!;
 		this.tableElem = document.getElementById('commitTable')!;
 		this.footerElem = document.getElementById('footer')!;
@@ -127,6 +129,7 @@ class GitGraphView {
 		this.observeWindowSizeChanges();
 		this.observeWebviewStyleChanges();
 		this.observeViewScroll();
+		this.observeOverscrollStretch();
 		this.observeKeyboardEvents();
 		this.observeUrls();
 		this.observeTableEvents();
@@ -1942,6 +1945,142 @@ class GitGraphView {
 				timeout = null;
 			}, 250);
 		});
+	}
+
+	private observeOverscrollStretch() {
+		const contentElem = this.contentElem;
+		if (!contentElem) return;
+
+		const MAX_TRANSLATE_PX = 20;
+		const MAX_SCALE_DELTA = 0.035;
+		const STIFFNESS = 220;
+		const RESET_DELAY_MS = 110;
+		const SETTLE_FALLBACK_MS = 380;
+
+		const prefersReducedMotion = typeof window.matchMedia === 'function'
+			? window.matchMedia('(prefers-reduced-motion: reduce)')
+			: null;
+
+		let rawPull = 0; // > 0 when pulled past top edge, < 0 when pulled past bottom edge
+		let resetTimer: number | null = null;
+		let clearTimer: number | null = null;
+		let rafId: number | null = null;
+
+		const clearTimers = () => {
+			if (resetTimer !== null) {
+				window.clearTimeout(resetTimer);
+				resetTimer = null;
+			}
+			if (clearTimer !== null) {
+				window.clearTimeout(clearTimer);
+				clearTimer = null;
+			}
+		};
+
+		const cleanupStyles = () => {
+			contentElem.classList.remove('overscroll-stretching', 'overscroll-settling');
+			contentElem.style.transform = '';
+			contentElem.style.transformOrigin = '';
+			if (clearTimer !== null) {
+				window.clearTimeout(clearTimer);
+				clearTimer = null;
+			}
+		};
+
+		const settle = () => {
+			if (resetTimer !== null) {
+				window.clearTimeout(resetTimer);
+				resetTimer = null;
+			}
+			if (rafId !== null) {
+				window.cancelAnimationFrame(rafId);
+				rafId = null;
+			}
+			rawPull = 0;
+			if (!contentElem.style.transform) {
+				cleanupStyles();
+				return;
+			}
+			contentElem.classList.remove('overscroll-stretching');
+			contentElem.classList.add('overscroll-settling');
+			contentElem.style.transform = 'translate3d(0, 0, 0) scaleY(1)';
+
+			if (clearTimer !== null) window.clearTimeout(clearTimer);
+			clearTimer = window.setTimeout(cleanupStyles, SETTLE_FALLBACK_MS);
+		};
+
+		const applyStretch = () => {
+			rafId = null;
+			if (rawPull === 0) {
+				settle();
+				return;
+			}
+			const dir = rawPull > 0 ? 1 : -1;
+			const progress = Math.tanh(Math.abs(rawPull) / STIFFNESS);
+			const translateY = dir * MAX_TRANSLATE_PX * progress;
+			const scaleY = 1 + MAX_SCALE_DELTA * progress;
+
+			contentElem.classList.remove('overscroll-settling');
+			contentElem.classList.add('overscroll-stretching');
+			contentElem.style.transformOrigin = dir > 0 ? 'center top' : 'center bottom';
+			contentElem.style.transform = `translate3d(0, ${translateY.toFixed(2)}px, 0) scaleY(${scaleY.toFixed(4)})`;
+		};
+
+		const scheduleApply = () => {
+			if (rafId === null) {
+				rafId = window.requestAnimationFrame(applyStretch);
+			}
+		};
+
+		contentElem.addEventListener('transitionend', (e) => {
+			if (e.target === contentElem && e.propertyName === 'transform' && rawPull === 0 && contentElem.classList.contains('overscroll-settling')) {
+				cleanupStyles();
+			}
+		});
+
+		this.scrollElem.addEventListener('wheel', (e) => {
+			if (prefersReducedMotion?.matches) return;
+			if (e.ctrlKey || e.metaKey) return;
+			if (Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.deltaY === 0) return;
+
+			const dy = e.deltaMode === WheelEvent.DOM_DELTA_LINE
+				? e.deltaY * 16
+				: e.deltaMode === WheelEvent.DOM_DELTA_PAGE
+					? e.deltaY * this.scrollElem.clientHeight
+					: e.deltaY;
+
+			const scrollTop = this.scrollElem.scrollTop;
+			const maxScroll = Math.max(0, this.scrollElem.scrollHeight - this.scrollElem.clientHeight);
+			const atTop = scrollTop <= 0.5;
+			const atBottom = scrollTop >= maxScroll - 0.5;
+			const canStretchBottom = !this.moreCommitsAvailable && !this.currentRepoRefreshState.inProgress;
+
+			// If already stretched and user scrolls back the opposite way, unwind immediately.
+			if (rawPull > 0 && dy > 0) {
+				rawPull = Math.max(0, rawPull - dy);
+				if (rawPull === 0) {
+					settle();
+					return;
+				}
+			} else if (rawPull < 0 && dy < 0) {
+				rawPull = Math.min(0, rawPull - dy);
+				if (rawPull === 0) {
+					settle();
+					return;
+				}
+			} else if (atTop && dy < 0) {
+				rawPull = Math.min(STIFFNESS * 4, rawPull - dy);
+			} else if (atBottom && dy > 0 && canStretchBottom) {
+				rawPull = Math.max(-STIFFNESS * 4, rawPull - dy);
+			} else {
+				if (rawPull !== 0) settle();
+				return;
+			}
+
+			clearTimers();
+			scheduleApply();
+			resetTimer = window.setTimeout(settle, RESET_DELAY_MS);
+		}, { passive: true });
 	}
 
 	private observeKeyboardEvents() {

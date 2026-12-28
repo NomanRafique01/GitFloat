@@ -8,6 +8,14 @@
   overflow-x: hidden;
 }
 
+#gg-root #content.overscroll-stretching {
+  will-change: transform;
+}
+
+#gg-root #content.overscroll-settling {
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 #gg-root #commitGraph {
   left: 0;
   width: 100%;
