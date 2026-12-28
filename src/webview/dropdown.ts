@@ -253,6 +253,19 @@ class Dropdown {
 	}
 
 	/**
+	 * Open the dropdown.
+	 */
+	public open() {
+		if (this.dropdownVisible) return;
+		this.dropdownVisible = true;
+		this.filterInput.value = '';
+		this.filter();
+		this.elem.classList.add('dropdownOpen');
+		this.currentValueElem.setAttribute('aria-expanded', 'true');
+		this.filterInput.focus();
+	}
+
+	/**
 	 * Close the dropdown.
 	 */
 	public close() {

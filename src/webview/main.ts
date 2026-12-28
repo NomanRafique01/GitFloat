@@ -130,7 +130,12 @@ class GitGraphView {
 				e.stopPropagation();
 				const next = !branchControl.classList.contains('is-open');
 				setToolbarPanelOpen(branchControl, branchToggleBtn, next);
-				if (next) setToolbarPanelOpen(remoteControl, remoteToggleBtn, false);
+				if (next) {
+					setToolbarPanelOpen(remoteControl, remoteToggleBtn, false);
+					this.branchDropdown.open();
+				} else {
+					this.branchDropdown.close();
+				}
 			});
 		}
 		if (remoteControl && remoteToggleBtn) {
@@ -138,7 +143,10 @@ class GitGraphView {
 				e.stopPropagation();
 				const next = !remoteControl.classList.contains('is-open');
 				setToolbarPanelOpen(remoteControl, remoteToggleBtn, next);
-				if (next) setToolbarPanelOpen(branchControl, branchToggleBtn, false);
+				if (next) {
+					setToolbarPanelOpen(branchControl, branchToggleBtn, false);
+					this.branchDropdown.close();
+				}
 			});
 		}
 		document.addEventListener('click', (e) => {
@@ -1955,6 +1963,21 @@ class GitGraphView {
 	 * @param alwaysCenterCommit TRUE => Always scroll the view to be centered on the commit. FALSE => Don't scroll the view if the commit is already within the visible portion of commits.
 	 * @param flash Should the commit flash after it has been scrolled to.
 	 */
+	public highlightCommit(hash: string) {
+		const id = this.getCommitId(hash);
+		if (id === null || id < 0) return;
+		this.scrollToCommit(hash, true, true);
+		const prev = this.badgesElem.querySelectorAll('.commitBadge.is-highlighted');
+		for (let i = 0; i < prev.length; i++) {
+			prev[i].classList.remove('is-highlighted');
+		}
+		const badge = <HTMLElement | null>this.badgesElem.querySelector('.commitBadge[data-id="' + id + '"]');
+		if (badge) {
+			badge.classList.add('is-highlighted');
+			window.setTimeout(() => badge.classList.remove('is-highlighted'), 2200);
+		}
+	}
+
 	public scrollToCommit(hash: string, alwaysCenterCommit: boolean, flash: boolean = false) {
 		const elem = findCommitElemWithId(getCommitElems(), this.getCommitId(hash));
 		if (elem === null) return;
