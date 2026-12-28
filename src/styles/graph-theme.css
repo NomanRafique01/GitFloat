@@ -119,19 +119,25 @@
   white-space: nowrap;
 }
 
-#gg-root .commitBadge .commitHeadDot,
+#gg-root .commitBadge .commitHeadBadge,
 #gg-root .commitBadge .gitRef {
   flex-shrink: 0;
 }
 
-#gg-root .commitBadge .commitHeadDot {
-  width: 7px;
-  height: 7px;
-  margin: 0 1px;
-  border-radius: 50%;
-  background-color: var(--badge-branch-colour, var(--color-accent));
-  border: 1.5px solid var(--color-surface);
-  box-shadow: 0 0 0 1.5px var(--badge-branch-colour, var(--color-accent));
+#gg-root .commitBadge .commitHeadBadge {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  line-height: 1;
+  padding: 0 6px;
+  border-radius: 999px;
+  background-color: color-mix(in srgb, var(--badge-branch-colour, var(--color-accent)) 22%, var(--color-surface));
+  border: 1px solid var(--badge-branch-colour, var(--color-accent));
+  color: var(--color-ink);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  box-sizing: border-box;
 }
 
 #gg-root .commitBadge .gitRef {
@@ -605,7 +611,7 @@
 }
 
 #gg-root #commitGraph path.line {
-  shape-rendering: crispEdges;
+  shape-rendering: geometricPrecision;
   stroke-opacity: 1;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -853,13 +859,13 @@ svg.gg-spinner {
   stroke: none;
   flex-shrink: 0;
   overflow: visible;
-  animation: loadingIconAnimation 0.85s linear infinite;
+  animation: loadingIconAnimation 1.6s linear infinite;
 }
 
 svg.gg-spinner .gg-spinner-track {
   fill: none;
   stroke: var(--color-ink-muted);
-  stroke-opacity: 0.22;
+  stroke-opacity: 0.18;
   stroke-width: 2.25;
 }
 
@@ -869,7 +875,7 @@ svg.gg-spinner .gg-spinner-arc {
   stroke-opacity: 1;
   stroke-width: 2.25;
   stroke-linecap: round;
-  animation: gg-spinner-dash 1.35s ease-in-out infinite;
+  animation: gg-spinner-dash 2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
 /* Unified Loading Frame */
@@ -932,6 +938,7 @@ svg.gg-spinner .gg-spinner-arc {
   font-weight: 500;
   letter-spacing: -0.005em;
   color: var(--color-ink);
+  animation: gg-loading-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 [data-theme="light"] #gg-root #commitTable > #loadingHeader.gg-loading-frame {
@@ -968,18 +975,29 @@ svg.gg-spinner .gg-spinner-arc {
   height: 16px !important;
 }
 
+@keyframes gg-loading-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 @keyframes gg-spinner-dash {
   0% {
-    stroke-dasharray: 8 48;
+    stroke-dasharray: 4 48;
     stroke-dashoffset: 0;
   }
   50% {
-    stroke-dasharray: 34 48;
-    stroke-dashoffset: -12;
+    stroke-dasharray: 32 48;
+    stroke-dashoffset: -14;
   }
   100% {
-    stroke-dasharray: 8 48;
-    stroke-dashoffset: -47;
+    stroke-dasharray: 4 48;
+    stroke-dashoffset: -47.12;
   }
 }
 
