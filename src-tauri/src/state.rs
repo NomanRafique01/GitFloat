@@ -214,6 +214,7 @@ impl AppRuntime {
             "config": build_view_config(),
             "isHeadless": false,
             "lastActiveRepo": project_root,
+            "loadViewTo": Value::Null,
             "loadCommitsRefreshId": 0,
             "loadRepoInfoRefreshId": 0,
             "repos": repos

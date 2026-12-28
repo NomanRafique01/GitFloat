@@ -42,6 +42,18 @@
 	}
 
 	var INITIAL_CACHE_KEY = '__gitfloat_initial_gg_state__';
+	var ggResponseListeners = [];
+	var pendingGGResponses = [];
+
+	listen('gg:response', function (event) {
+		if (ggResponseListeners.length === 0) {
+			pendingGGResponses.push(event.payload);
+			return;
+		}
+		for (var i = 0; i < ggResponseListeners.length; i++) {
+			ggResponseListeners[i](event.payload);
+		}
+	}).catch(function () {});
 
 	function refreshInitialCache(result) {
 		if (!result || !result.root) return result;
@@ -112,7 +124,20 @@
 		setWebviewState: function (state) {
 			return invoke('gg_request', { msg: { command: '__setState', state: state } });
 		},
-		onGGResponse: function (callback) { return subscribe('gg:response', callback); },
+		onGGResponse: function (callback) {
+			if (typeof callback !== 'function') return function () {};
+			ggResponseListeners.push(callback);
+			if (pendingGGResponses.length > 0) {
+				var queued = pendingGGResponses.splice(0, pendingGGResponses.length);
+				for (var i = 0; i < queued.length; i++) {
+					callback(queued[i]);
+				}
+			}
+			return function () {
+				var idx = ggResponseListeners.indexOf(callback);
+				if (idx !== -1) ggResponseListeners.splice(idx, 1);
+			};
+		},
 		on: function (eventName, callback) {
 			if (!allowedEvents[eventName]) return function () {};
 			return subscribe(eventName, callback);
