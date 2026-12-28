@@ -77,3 +77,21 @@ select:focus-visible,
 /* ─── Typography helpers ─────────────────────────────── */
 .field-label { display: block; margin-bottom: 2px; color: var(--color-ink-subtle); font-size: var(--text-xs); }
 h1, h2, h3, p { margin-top: 0; }
+
+/* ─── Theme wipe transition ──────────────────────────── */
+html.theme-wiping::view-transition-old(root),
+html.theme-wiping::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+html.theme-wiping::view-transition-old(root) {
+  z-index: 1;
+}
+html.theme-wiping::view-transition-new(root) {
+  z-index: 2;
+  animation: gitfloat-theme-wipe 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+@keyframes gitfloat-theme-wipe {
+  from { clip-path: inset(0 0 100% 0); }
+  to   { clip-path: inset(0 0 0% 0); }
+}
