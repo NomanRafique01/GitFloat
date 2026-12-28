@@ -41,11 +41,23 @@
 		};
 	}
 
+	var INITIAL_CACHE_KEY = '__gitfloat_initial_gg_state__';
+
+	function refreshInitialCache(result) {
+		if (!result || !result.root) return result;
+		return invoke('gg_initial_state').then(function (fresh) {
+			try {
+				window.sessionStorage.setItem(INITIAL_CACHE_KEY, JSON.stringify(fresh));
+			} catch (_) {}
+			return result;
+		}).catch(function () { return result; });
+	}
+
 	window.gitfloat = {
 		getState: function () { return invoke('app_get_state'); },
 		getGitStatus: function () { return invoke('app_get_git_status'); },
-		chooseProject: function () { return invoke('project_choose'); },
-		openLastProject: function () { return invoke('project_open_last'); },
+		chooseProject: function () { return invoke('project_choose').then(refreshInitialCache); },
+		openLastProject: function () { return invoke('project_open_last').then(refreshInitialCache); },
 		refreshProject: function () { return invoke('project_refresh'); },
 		getCommits: function (options) { return invoke('git_get_commits', { options: options }); },
 		loadMoreCommits: function () { return invoke('git_load_more'); },
@@ -86,7 +98,16 @@
 			invoke('overlay_set_wheel_capture', { enabled: Boolean(enabled) }).catch(function () {});
 		},
 		onOverlayWheel: function (callback) { return subscribe('overlay:wheel', callback); },
-		getGGState: function () { return window.__GITFLOAT_INITIAL_GG_STATE__ || {}; },
+		getGGState: function () {
+			try {
+				var cached = window.sessionStorage.getItem(INITIAL_CACHE_KEY);
+				if (cached) {
+					window.sessionStorage.removeItem(INITIAL_CACHE_KEY);
+					return JSON.parse(cached);
+				}
+			} catch (_) {}
+			return window.__GITFLOAT_INITIAL_GG_STATE__ || {};
+		},
 		sendGGRequest: function (msg) { return invoke('gg_request', { msg: msg }); },
 		setWebviewState: function (state) {
 			return invoke('gg_request', { msg: { command: '__setState', state: state } });
