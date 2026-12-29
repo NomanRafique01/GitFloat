@@ -407,7 +407,7 @@ html.is-sidebar-animating .main-content {
 html.is-sidebar-animating.is-sidebar-expanding .sidebar-header,
 html.is-sidebar-animating.is-sidebar-expanding .sidebar-nav,
 html.is-sidebar-animating.is-sidebar-expanding .sidebar-footer {
-  transition: opacity 140ms ease 40ms, transform 160ms cubic-bezier(0.22, 1, 0.36, 1) 20ms;
+  transition: opacity 110ms ease 15ms, transform 135ms cubic-bezier(0.22, 1, 0.36, 1) 10ms;
 }
 
 html.is-sidebar-expanding-start .sidebar-header,
@@ -475,13 +475,17 @@ html.is-sidebar-animating .sidebar-header .brand {
   background: transparent;
   color: var(--color-ink-muted);
   cursor: pointer;
-  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease, transform 70ms ease;
 }
 
 .sidebar-toggle:hover {
   background: var(--color-surface-hover);
   color: var(--color-ink);
   border-color: var(--color-border);
+}
+
+.sidebar-toggle:active {
+  transform: scale(0.92);
 }
 
 .sidebar-toggle svg {
@@ -495,7 +499,7 @@ html.is-sidebar-animating .sidebar-header .brand {
 }
 
 html.is-sidebar-animating .sidebar-toggle svg {
-  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 135ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 html.is-sidebar-collapsed .sidebar-toggle svg {

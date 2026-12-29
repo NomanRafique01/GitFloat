@@ -1242,9 +1242,9 @@
 					mainContent.style.transform = 'translate3d(' + dx + 'px, 0, 0)';
 					void mainContent.offsetWidth;
 					root.classList.remove('is-sidebar-expanding-start');
-					mainContent.style.transition = 'transform 160ms cubic-bezier(0.22, 1, 0.36, 1)';
+					mainContent.style.transition = 'transform 135ms cubic-bezier(0.22, 1, 0.36, 1)';
 					mainContent.style.transform = 'translate3d(0, 0, 0)';
-					animTimer = setTimeout(finishAnimation, 210);
+					animTimer = setTimeout(finishAnimation, 175);
 				}
 			}
 		}
