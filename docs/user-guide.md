@@ -1,17 +1,17 @@
-# GitFloat User Guide
+# Git Alpha User Guide
 
 ## Requirements
 - **Git** must be installed and available on your system `PATH`.
 - **Node.js** 18+ (for development runs via `npm start`).
 
 ## Getting Started
-1. Launch GitFloat (`npm start`).
+1. Launch Git Alpha (`npm start`).
 2. Click **Choose project folder** (or press `Ctrl+O` / `Cmd+O`).
-3. Select any folder inside a Git repository. GitFloat validates it with `git rev-parse --show-toplevel` and starts watching repository metadata.
-4. On subsequent launches, GitFloat automatically restores your last valid project.
+3. Select any folder inside a Git repository. Git Alpha validates it with `git rev-parse --show-toplevel` and starts watching repository metadata.
+4. On subsequent launches, Git Alpha automatically restores your last valid project.
 
 ## Refresh Behavior
-- GitFloat does **not** poll Git on a timer.
+- Git Alpha does **not** poll Git on a timer.
 - File watchers monitor `.git/HEAD`, `.git/index`, `.git/config`, and refs with a 750ms debounce.
 - During Git mutations (fetch, checkout, branch create/delete, cherry-pick, revert, reset), watcher events are muted briefly to prevent refresh storms.
 

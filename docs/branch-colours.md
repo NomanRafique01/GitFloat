@@ -1,6 +1,6 @@
 # Branch Colour Tokens
 
-GitFloat defines **12 default branch colour tokens** (`0`–`11`), which cycle via modulo (`colourIndex % colours.length`) as branches are allocated.
+Git Alpha defines **12 default branch colour tokens** (`0`–`11`), which cycle via modulo (`colourIndex % colours.length`) as branches are allocated.
 
 ## Default Branch Colour Palette
 

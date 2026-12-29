@@ -1,4 +1,4 @@
-# GitFloat Release Checklist
+# Git Alpha Release Checklist
 
 ## Verification Gates
 - [x] `npm run check` passes with zero syntax errors across main, preload, services, and renderer.
