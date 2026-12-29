@@ -1179,7 +1179,7 @@
 	function initSidebarToggle() {
 		var SIDEBAR_STORAGE_KEY = 'gitalpha-sidebar-collapsed';
 		var root = document.documentElement;
-		var workspace = document.querySelector('.workspace');
+		var mainContent = document.querySelector('.main-content');
 		var toggleBtn = document.getElementById('sidebar-toggle');
 		if (!toggleBtn) return;
 
@@ -1189,6 +1189,10 @@
 			if (animTimer) {
 				clearTimeout(animTimer);
 				animTimer = 0;
+			}
+			if (mainContent) {
+				mainContent.style.transition = '';
+				mainContent.style.transform = '';
 			}
 			if (root.classList.contains('is-sidebar-animating')) {
 				root.classList.remove('is-sidebar-animating');
@@ -1201,9 +1205,18 @@
 				clearTimeout(animTimer);
 				animTimer = 0;
 			}
-			if (animate) {
+			var reduceMotion = animate && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+			var shouldAnimate = animate && !reduceMotion && !!mainContent;
+			var prevLeft = shouldAnimate ? mainContent.getBoundingClientRect().left : 0;
+
+			if (mainContent) {
+				mainContent.style.transition = 'none';
+				mainContent.style.transform = '';
+			}
+			if (shouldAnimate) {
 				root.classList.add('is-sidebar-animating');
-				animTimer = setTimeout(finishAnimation, 250);
+			} else {
+				root.classList.remove('is-sidebar-animating');
 			}
 			root.classList.toggle('is-sidebar-collapsed', collapsed);
 			toggleBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
@@ -1215,6 +1228,20 @@
 					window.localStorage.setItem(SIDEBAR_STORAGE_KEY, collapsed ? '1' : '0');
 				} catch (_) {
 					/* ignore storage restrictions */
+				}
+			}
+
+			if (shouldAnimate) {
+				var nextLeft = mainContent.getBoundingClientRect().left;
+				var dx = prevLeft - nextLeft;
+				if (Math.abs(dx) > 0.5) {
+					mainContent.style.transform = 'translate3d(' + dx + 'px, 0, 0)';
+					void mainContent.offsetWidth;
+					mainContent.style.transition = 'transform 190ms cubic-bezier(0.22, 1, 0.36, 1)';
+					mainContent.style.transform = 'translate3d(0, 0, 0)';
+					animTimer = setTimeout(finishAnimation, 230);
+				} else {
+					finishAnimation();
 				}
 			}
 		}
@@ -1234,9 +1261,9 @@
 
 		toggleBtn.addEventListener('click', toggleSidebar);
 
-		if (workspace) {
-			workspace.addEventListener('transitionend', function (e) {
-				if (e.target === workspace && e.propertyName === 'grid-template-columns') {
+		if (mainContent) {
+			mainContent.addEventListener('transitionend', function (e) {
+				if (e.target === mainContent && e.propertyName === 'transform') {
 					finishAnimation();
 				}
 			});

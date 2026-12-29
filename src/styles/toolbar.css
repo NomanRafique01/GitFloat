@@ -318,6 +318,7 @@ body #gg-root #view {
 #gg-root #controls.is-toolbar-skeleton #refreshBtn,
 #gg-root #controls.is-toolbar-skeleton #header-open-project {
   position: relative;
+  inset: auto;
   overflow: hidden;
   pointer-events: none;
   background: var(--color-surface-raised);
@@ -355,6 +356,7 @@ body #gg-root #view {
   content: "";
   position: absolute;
   inset: 0;
+  border-radius: inherit;
   background: linear-gradient(
     90deg,
     transparent 0%,
@@ -1207,6 +1209,7 @@ html[data-theme="light"] #gg-root #settingsBtn svg {
 #gg-root #fetchBtn,
 #gg-root #refreshBtn {
   position: static;
+  inset: auto;
   margin-top: 0;
   padding: 0;
   flex-shrink: 0;

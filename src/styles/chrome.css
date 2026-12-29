@@ -396,10 +396,12 @@ html[data-theme="light"] .theme-toggle {
   min-width: 0;
   min-height: 0;
   height: 100%;
+  overflow: hidden;
 }
 
-html.is-sidebar-animating .workspace {
-  transition: grid-template-columns 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+html.is-sidebar-animating .main-content {
+  z-index: 2;
+  will-change: transform;
 }
 
 /* ─── Left Navigation Sidebar ────────────────────────────────────────────── */
@@ -648,7 +650,7 @@ html.is-sidebar-animating .sidebar-footer-wolf {
 }
 
 html.is-sidebar-animating .sidebar-version {
-  transition: opacity 160ms ease, max-height 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: opacity 140ms ease;
 }
 
 .system-status {
@@ -824,14 +826,14 @@ html.is-sidebar-collapsed .system-status {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  html.is-sidebar-animating .workspace,
+  html.is-sidebar-animating .main-content,
   html.is-sidebar-animating .sidebar-header .brand,
   html.is-sidebar-animating .sidebar-toggle svg,
   html.is-sidebar-animating .sidebar-nav-label,
   html.is-sidebar-animating .sidebar-footer-wolf,
   html.is-sidebar-animating .sidebar-version,
   .sidebar-wolf-img {
-    transition: none;
+    transition: none !important;
   }
 }
 
