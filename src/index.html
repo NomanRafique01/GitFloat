@@ -4,10 +4,10 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="dark light" />
-    <title>GitFloat</title>
+    <title>Git Alpha</title>
     <script>
       try {
-        if (window.localStorage.getItem('gitfloat-sidebar-collapsed') === '1') {
+        if (window.localStorage.getItem('gitalpha-sidebar-collapsed') === '1') {
           document.documentElement.classList.add('is-sidebar-collapsed');
         }
       } catch (_) {}
@@ -58,11 +58,11 @@
       <div class="workspace">
         <aside class="sidebar" aria-label="Primary navigation">
           <div class="sidebar-header">
-            <div class="brand" aria-label="GitFloat home">
+            <div class="brand" aria-label="Git Alpha home">
               <span class="brand-mark" aria-hidden="true">
                 <img class="brand-icon" src="../assets/icon.png" alt="" draggable="false" />
               </span>
-              <span class="brand-name">GitFloat</span>
+              <span class="brand-name">Git Alpha</span>
             </div>
             <button id="sidebar-toggle" class="sidebar-toggle" type="button" aria-label="Collapse sidebar" aria-expanded="true" title="Collapse sidebar (Ctrl+B)">
               <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -119,7 +119,7 @@
         <main class="main-content">
           <div id="gg-root">
             <div id="view" tabindex="-1">
-              <div id="controls">
+              <div id="controls" class="is-toolbar-skeleton">
                 <span id="repoControl"><span class="unselectable">Repo: </span><div id="repoDropdown" class="dropdown"></div></span>
                 <div id="settingsBtn" title="Repository Settings"></div>
                 <button type="button" id="statsBtn" title="Commit Statistics" aria-label="Commit Statistics" aria-expanded="false"></button>
@@ -192,7 +192,7 @@
             <section class="welcome-panel" aria-labelledby="welcome-title">
               <div class="welcome-copy">
                 <h1 id="welcome-title">Track one project.</h1>
-                <p class="lede">Choose a folder and GitFloat will show its full commit graph, branches, and changes.</p>
+                <p class="lede">Choose a folder and Git Alpha will show its full commit graph, branches, and changes.</p>
                 <div class="welcome-actions">
                   <button id="choose-project" class="button button-primary button-large" type="button">Choose project folder</button>
                   <button id="open-last" class="button button-quiet" type="button" hidden>Open recent project</button>

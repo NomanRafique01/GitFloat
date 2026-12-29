@@ -89,9 +89,9 @@ html.theme-wiping::view-transition-old(root) {
 }
 html.theme-wiping::view-transition-new(root) {
   z-index: 2;
-  animation: gitfloat-theme-wipe 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: gitalpha-theme-wipe 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
-@keyframes gitfloat-theme-wipe {
+@keyframes gitalpha-theme-wipe {
   from { clip-path: inset(0 0 100% 0); }
   to   { clip-path: inset(0 0 0% 0); }
 }

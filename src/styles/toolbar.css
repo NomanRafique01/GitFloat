@@ -36,6 +36,72 @@ body #gg-root #view {
   position: relative;
   display: flex;
   flex-direction: column;
+  background: var(--color-surface);
+  border-radius: 12px 0 0 0;
+  overflow: hidden;
+}
+
+#gg-root .project-loading-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--color-surface) 90%, transparent);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  opacity: 1;
+  transition: opacity 180ms ease;
+}
+
+#gg-root .project-loading-overlay[hidden] {
+  display: none;
+}
+
+#gg-root .project-loading-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 26px 38px;
+  border-radius: 12px;
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border-strong);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.32);
+  text-align: center;
+}
+
+#gg-root .project-loading-spinner {
+  width: 34px !important;
+  height: 34px !important;
+}
+
+#gg-root .project-loading-spinner .gg-spinner-track {
+  stroke: color-mix(in srgb, var(--color-border-strong) 80%, transparent);
+}
+
+#gg-root .project-loading-spinner .gg-spinner-arc {
+  stroke: var(--color-accent);
+}
+
+#gg-root .project-loading-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+#gg-root .project-loading-title {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--color-ink);
+  letter-spacing: -0.01em;
+}
+
+#gg-root .project-loading-sub {
+  font-size: 0.78rem;
+  color: var(--color-ink-muted);
 }
 
 #gg-root #graph-scroll {
@@ -213,8 +279,7 @@ body #gg-root #view {
   flex-wrap: nowrap;
   gap: clamp(0.3rem, 0.5cqi, 0.45rem);
   padding: clamp(0.4rem, 0.65cqi, 0.55rem) clamp(0.75rem, 1.25cqi, 1.125rem);
-  background: var(--color-surface);
-  border-bottom: 1px solid var(--color-border);
+  background: var(--color-ground);
   text-align: left;
   font-size: var(--text-sm);
   font-weight: 500;
@@ -225,6 +290,97 @@ body #gg-root #view {
 
 #gg-root #controls.fetchSupported {
   padding-right: clamp(0.75rem, 1.25cqi, 1.125rem);
+}
+
+/* ─── Startup Toolbar Skeleton (lightweight GPU-composited skim) ─────────── */
+@keyframes gg-toolbar-skim {
+  0% {
+    transform: translate3d(-100%, 0, 0);
+  }
+  100% {
+    transform: translate3d(100%, 0, 0);
+  }
+}
+
+#gg-root #controls.is-toolbar-skeleton #repoControl,
+#gg-root #controls.is-toolbar-skeleton #fetchBtn,
+#gg-root #controls.is-toolbar-skeleton .topbar-project-badge {
+  display: none !important;
+}
+
+#gg-root #controls.is-toolbar-skeleton #settingsBtn,
+#gg-root #controls.is-toolbar-skeleton #statsBtn,
+#gg-root #controls.is-toolbar-skeleton #terminalBtn,
+#gg-root #controls.is-toolbar-skeleton #showRemoteBranchesControl,
+#gg-root #controls.is-toolbar-skeleton #branchControl,
+#gg-root #controls.is-toolbar-skeleton #findWidget,
+#gg-root #controls.is-toolbar-skeleton #header-theme-toggle,
+#gg-root #controls.is-toolbar-skeleton #refreshBtn,
+#gg-root #controls.is-toolbar-skeleton #header-open-project {
+  position: relative;
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  color: transparent;
+}
+
+#gg-root #controls.is-toolbar-skeleton #header-open-project {
+  border-radius: var(--radius-md);
+}
+
+#gg-root #controls.is-toolbar-skeleton #settingsBtn > *,
+#gg-root #controls.is-toolbar-skeleton #statsBtn > *,
+#gg-root #controls.is-toolbar-skeleton #terminalBtn > *,
+#gg-root #controls.is-toolbar-skeleton #showRemoteBranchesControl > *,
+#gg-root #controls.is-toolbar-skeleton #branchControl > *,
+#gg-root #controls.is-toolbar-skeleton #findWidget > *,
+#gg-root #controls.is-toolbar-skeleton #header-theme-toggle > *,
+#gg-root #controls.is-toolbar-skeleton #refreshBtn > *,
+#gg-root #controls.is-toolbar-skeleton #header-open-project > * {
+  opacity: 0 !important;
+  visibility: hidden !important;
+}
+
+#gg-root #controls.is-toolbar-skeleton #settingsBtn::after,
+#gg-root #controls.is-toolbar-skeleton #statsBtn::after,
+#gg-root #controls.is-toolbar-skeleton #terminalBtn::after,
+#gg-root #controls.is-toolbar-skeleton #showRemoteBranchesControl::after,
+#gg-root #controls.is-toolbar-skeleton #branchControl::after,
+#gg-root #controls.is-toolbar-skeleton #findWidget::after,
+#gg-root #controls.is-toolbar-skeleton #header-theme-toggle::after,
+#gg-root #controls.is-toolbar-skeleton #refreshBtn::after,
+#gg-root #controls.is-toolbar-skeleton #header-open-project::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--color-ink) 9%, transparent) 50%,
+    transparent 100%
+  );
+  transform: translate3d(-100%, 0, 0);
+  animation: gg-toolbar-skim 1.15s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  will-change: transform;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #gg-root #controls.is-toolbar-skeleton #settingsBtn::after,
+  #gg-root #controls.is-toolbar-skeleton #statsBtn::after,
+  #gg-root #controls.is-toolbar-skeleton #terminalBtn::after,
+  #gg-root #controls.is-toolbar-skeleton #showRemoteBranchesControl::after,
+  #gg-root #controls.is-toolbar-skeleton #branchControl::after,
+  #gg-root #controls.is-toolbar-skeleton #findWidget::after,
+  #gg-root #controls.is-toolbar-skeleton #header-theme-toggle::after,
+  #gg-root #controls.is-toolbar-skeleton #refreshBtn::after,
+  #gg-root #controls.is-toolbar-skeleton #header-open-project::after {
+    animation: none;
+    transform: none;
+    background: transparent;
+  }
 }
 
 #gg-root .topbar-project-badge {
@@ -255,11 +411,14 @@ body #gg-root #view {
   display: none;
 }
 
-#gg-root .topbar-project-dot {
-  width: clamp(6px, 0.45vw, 7px);
-  height: clamp(6px, 0.45vw, 7px);
-  border-radius: 50%;
-  background: var(--color-accent);
+#gg-root .topbar-project-icon {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: var(--color-ink-muted);
+  stroke-width: 1.85;
+  stroke-linecap: round;
+  stroke-linejoin: round;
   flex-shrink: 0;
 }
 
@@ -917,29 +1076,6 @@ body #gg-root #view {
 
 #gg-root #header-open-project.header-open-project svg.header-open-project-spinner {
   display: none;
-  width: clamp(0.85rem, 0.8rem + 0.15cqi, 0.95rem);
-  height: clamp(0.85rem, 0.8rem + 0.15cqi, 0.95rem);
-  flex-shrink: 0;
-}
-
-#gg-root #header-open-project.header-open-project .gg-spinner-track {
-  stroke: rgba(255, 255, 255, 0.32);
-}
-
-#gg-root #header-open-project.header-open-project .gg-spinner-arc {
-  stroke: currentColor;
-}
-
-#gg-root #header-open-project.header-open-project.is-loading {
-  cursor: wait;
-}
-
-#gg-root #header-open-project.header-open-project.is-loading svg.header-open-project-icon {
-  display: none;
-}
-
-#gg-root #header-open-project.header-open-project.is-loading svg.header-open-project-spinner {
-  display: block;
 }
 
 @media (hover: hover) {
