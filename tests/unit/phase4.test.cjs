@@ -14,7 +14,7 @@ function gitSync(args, cwd) {
   return execFileSync('git', args, { cwd, encoding: 'utf8', windowsHide: true }).trim();
 }
 
-function createTempRepo(prefix = 'gitfloat-test-') {
+function createTempRepo(prefix = 'gitalpha-test-') {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
   gitSync(['init', '-b', 'main'], dir);
   gitSync(['config', 'user.email', 'test@example.com'], dir);
@@ -42,7 +42,7 @@ describe('GitService & hardening', () => {
   });
 
   it('rejects non-repository folders', async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gitfloat-nonrepo-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gitalpha-nonrepo-'));
     try {
       await assert.rejects(() => gitService.validateProject(dir), /not a Git repository/i);
     } finally {
@@ -138,9 +138,9 @@ describe('RepoSessionStore, RepoWatcher, and AppState', () => {
   });
 
   it('persists AppState atomically and recovers from corrupt JSON', () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gitfloat-state-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gitalpha-state-'));
     try {
-      const stateFile = path.join(dir, 'gitfloat-state.json');
+      const stateFile = path.join(dir, 'gitalpha-state.json');
       fs.writeFileSync(stateFile, '{bad json', 'utf8');
       const recovered = new AppState(dir);
       assert.equal(recovered.lastProjectPath, null);

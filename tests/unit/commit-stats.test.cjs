@@ -131,7 +131,7 @@ test('computeCommitStats handles partial/paginated history with missing parent h
 });
 
 test('computeCommitStats matches real git rev-list counts 100% across branches, merges, pushed, unpushed, stashes, and uncommitted changes', () => {
-	const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'gitfloat-stats-'));
+	const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'gitalpha-stats-'));
 	const bareDir = path.join(tmpRoot, 'remote.git');
 	const repoDir = path.join(tmpRoot, 'local');
 
@@ -140,8 +140,8 @@ test('computeCommitStats matches real git rev-list counts 100% across branches, 
 	try {
 		git(tmpRoot, ['init', '--bare', bareDir]);
 		git(tmpRoot, ['clone', bareDir, repoDir]);
-		git(repoDir, ['config', 'user.email', 'test@gitfloat.dev']);
-		git(repoDir, ['config', 'user.name', 'GitFloat Tester']);
+		git(repoDir, ['config', 'user.email', 'test@gitalpha.dev']);
+		git(repoDir, ['config', 'user.name', 'Git Alpha Tester']);
 
 		const commitFile = (name, content, msg) => {
 			fs.writeFileSync(path.join(repoDir, name), content);

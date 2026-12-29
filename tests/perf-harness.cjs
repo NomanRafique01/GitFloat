@@ -20,7 +20,7 @@ function gitSync(args, cwd) {
 }
 
 function makeMatrixRepo(name, setup) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), `gitfloat-perf-${name}-`));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), `gitalpha-perf-${name}-`));
   gitSync(['init', '-b', 'main'], dir);
   gitSync(['config', 'user.email', 'bench@example.com'], dir);
   gitSync(['config', 'user.name', 'Bench'], dir);

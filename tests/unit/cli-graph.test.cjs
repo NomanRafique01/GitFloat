@@ -169,7 +169,7 @@ test('git-loader resolves current repo and loads commits', async () => {
 
 test('buildHeaderBar and buildFooterBar render exact-width component pills and keycaps', () => {
   const hdr = buildHeaderBar({
-    repoName: 'GitFloat',
+    repoName: 'Git Alpha',
     headBranch: 'main',
     activeFilter: '',
     totalCommits: 70,
@@ -178,8 +178,8 @@ test('buildHeaderBar and buildFooterBar render exact-width component pills and k
   });
   const hdrPlain = stripAnsi(hdr);
   assert.equal(hdrPlain.length, 120);
-  assert.ok(hdrPlain.includes('◆ GitFloat'));
-  assert.ok(hdrPlain.includes('GitFloat'));
+  assert.ok(hdrPlain.includes('◆ Git Alpha'));
+  assert.ok(hdrPlain.includes('Git Alpha'));
   assert.ok(hdrPlain.includes('⎇ main'));
   assert.ok(hdrPlain.includes('70 commits'));
 
@@ -194,7 +194,7 @@ test('buildHeaderBar and buildFooterBar render exact-width component pills and k
   assert.ok(ftrPlain.includes('Scroll') && ftrPlain.includes('Ctrl+R') && ftrPlain.includes('Refresh') && ftrPlain.includes('Quit'));
 
   const hdrRefreshing = buildHeaderBar({
-    repoName: 'GitFloat',
+    repoName: 'Git Alpha',
     headBranch: 'main',
     activeFilter: '',
     totalCommits: 70,
