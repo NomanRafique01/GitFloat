@@ -1,11 +1,11 @@
 /**
- * GitFloat chrome glue: theme toggle, sidebar navigation, welcome overlay, project picking, git status.
+ * Git Alpha chrome glue: theme toggle, sidebar navigation, welcome overlay, project picking, git status.
  * All repository UI & graph rendering is handled by the vendored Git Graph webview code.
  */
 (function () {
 	'use strict';
 
-	var THEME_STORAGE_KEY = 'gitfloat-theme';
+	var THEME_STORAGE_KEY = 'gitalpha-theme';
 	var payload = window.__ggPayload;
 	var welcome = document.getElementById('welcome-overlay');
 	var gitStatus = document.getElementById('git-status');
@@ -87,8 +87,8 @@
 			headerThemeToggle.setAttribute('aria-label', switchLabel);
 			headerThemeToggle.setAttribute('title', switchLabel);
 		}
-		if (window.gitfloat && typeof window.gitfloat.setWindowTheme === 'function') {
-			window.gitfloat.setWindowTheme(next);
+		if (window.gitalpha && typeof window.gitalpha.setWindowTheme === 'function') {
+			window.gitalpha.setWindowTheme(next);
 		}
 		try {
 			window.localStorage.setItem(THEME_STORAGE_KEY, next);
@@ -155,22 +155,22 @@
 
 		if (minimizeButton) {
 			minimizeButton.addEventListener('click', function () {
-				if (window.gitfloat && typeof window.gitfloat.minimize === 'function') window.gitfloat.minimize();
+				if (window.gitalpha && typeof window.gitalpha.minimize === 'function') window.gitalpha.minimize();
 			});
 		}
 		if (maximizeButton) {
 			maximizeButton.addEventListener('click', function () {
-				if (window.gitfloat && typeof window.gitfloat.toggleMaximize === 'function') window.gitfloat.toggleMaximize();
+				if (window.gitalpha && typeof window.gitalpha.toggleMaximize === 'function') window.gitalpha.toggleMaximize();
 			});
 		}
 		if (closeButton) {
 			closeButton.addEventListener('click', function () {
-				if (window.gitfloat && typeof window.gitfloat.close === 'function') window.gitfloat.close();
+				if (window.gitalpha && typeof window.gitalpha.close === 'function') window.gitalpha.close();
 			});
 		}
 
-		if (window.gitfloat && typeof window.gitfloat.onMaximizedChanged === 'function') {
-			window.gitfloat.onMaximizedChanged(function (isMaximized) {
+		if (window.gitalpha && typeof window.gitalpha.onMaximizedChanged === 'function') {
+			window.gitalpha.onMaximizedChanged(function (isMaximized) {
 				if (!maximizeButton) return;
 				if (maximizeIcon) maximizeIcon.hidden = isMaximized;
 				if (restoreIcon) restoreIcon.hidden = !isMaximized;
@@ -182,7 +182,7 @@
 		if (topbar) {
 			topbar.addEventListener('dblclick', function (event) {
 				if (event.target.closest && event.target.closest('button, a, input, select, textarea, [role="button"]')) return;
-				if (window.gitfloat && typeof window.gitfloat.toggleMaximize === 'function') window.gitfloat.toggleMaximize();
+				if (window.gitalpha && typeof window.gitalpha.toggleMaximize === 'function') window.gitalpha.toggleMaximize();
 			});
 		}
 	}
@@ -217,7 +217,7 @@
 
 	function refreshStatus() {
 		if (!gitStatus) return;
-		window.gitfloat.getGitStatus().then(function (status) {
+		window.gitalpha.getGitStatus().then(function (status) {
 			if (status.available) {
 				gitStatus.textContent = 'Ready';
 				gitStatus.title = 'Git ' + (status.version || '');
@@ -254,11 +254,11 @@
 	function openProject(kind) {
 		if (isOpeningProject) return;
 		setOpenProjectLoading(true, null, false);
-		var p = kind === 'last' ? window.gitfloat.openLastProject() : window.gitfloat.chooseProject();
+		var p = kind === 'last' ? window.gitalpha.openLastProject() : window.gitalpha.chooseProject();
 		p.then(function (result) {
 			if (result && result.root) {
-				var fresh = window.gitfloat && typeof window.gitfloat.getGGState === 'function'
-					? window.gitfloat.getGGState()
+				var fresh = window.gitalpha && typeof window.gitalpha.getGGState === 'function'
+					? window.gitalpha.getGGState()
 					: null;
 				var freshInit = fresh && fresh.initialState ? fresh.initialState : null;
 				if (freshInit && freshInit.repos && Object.keys(freshInit.repos).length > 0 && document.getElementById('view')) {
@@ -340,12 +340,12 @@
 						{ label: 'Open Project...', shortcut: 'Ctrl+O', action: function () { openProject('choose'); } },
 						{ label: 'Open Last Project', action: function () { openProject('last'); } },
 						{ separator: true },
-						{ label: 'Open Folder in Explorer', disabled: !hasRepo, action: function () { if (currentProjectRoot && window.gitfloat && window.gitfloat.openProjectFolder) window.gitfloat.openProjectFolder(currentProjectRoot); } },
-						{ label: 'Open Terminal Here', disabled: !hasRepo, action: function () { if (window.gitfloat && window.gitfloat.openTerminal) window.gitfloat.openTerminal(); } },
+						{ label: 'Open Folder in Explorer', disabled: !hasRepo, action: function () { if (currentProjectRoot && window.gitalpha && window.gitalpha.openProjectFolder) window.gitalpha.openProjectFolder(currentProjectRoot); } },
+						{ label: 'Open Terminal Here', disabled: !hasRepo, action: function () { if (window.gitalpha && window.gitalpha.openTerminal) window.gitalpha.openTerminal(); } },
 						{ separator: true },
-						{ label: 'Refresh Repository', shortcut: 'Ctrl+R', disabled: !hasRepo, action: function () { var btn = document.getElementById('refreshBtn'); if (btn) btn.click(); else if (window.gitfloat && window.gitfloat.refreshProject) window.gitfloat.refreshProject(); } },
+						{ label: 'Refresh Repository', shortcut: 'Ctrl+R', disabled: !hasRepo, action: function () { var btn = document.getElementById('refreshBtn'); if (btn) btn.click(); else if (window.gitalpha && window.gitalpha.refreshProject) window.gitalpha.refreshProject(); } },
 						{ separator: true },
-						{ label: 'Exit', shortcut: 'Alt+F4', action: function () { if (window.gitfloat && window.gitfloat.close) window.gitfloat.close(); } }
+						{ label: 'Exit', shortcut: 'Alt+F4', action: function () { if (window.gitalpha && window.gitalpha.close) window.gitalpha.close(); } }
 					];
 				case 'edit':
 					return [
@@ -358,8 +358,8 @@
 							shortcut: 'Ctrl+C',
 							action: function () {
 								var sel = window.getSelection ? window.getSelection().toString() : '';
-								if (sel && window.gitfloat && window.gitfloat.copyText) {
-									window.gitfloat.copyText(sel);
+								if (sel && window.gitalpha && window.gitalpha.copyText) {
+									window.gitalpha.copyText(sel);
 								} else {
 									document.execCommand('copy');
 								}
@@ -381,21 +381,21 @@
 					];
 				case 'window':
 					return [
-						{ label: 'Minimize', action: function () { if (window.gitfloat && window.gitfloat.minimize) window.gitfloat.minimize(); } },
-						{ label: 'Maximize / Restore', action: function () { if (window.gitfloat && window.gitfloat.toggleMaximize) window.gitfloat.toggleMaximize(); } },
+						{ label: 'Minimize', action: function () { if (window.gitalpha && window.gitalpha.minimize) window.gitalpha.minimize(); } },
+						{ label: 'Maximize / Restore', action: function () { if (window.gitalpha && window.gitalpha.toggleMaximize) window.gitalpha.toggleMaximize(); } },
 						{ separator: true },
-						{ label: 'Close Window', shortcut: 'Alt+F4', action: function () { if (window.gitfloat && window.gitfloat.close) window.gitfloat.close(); } }
+						{ label: 'Close Window', shortcut: 'Alt+F4', action: function () { if (window.gitalpha && window.gitalpha.close) window.gitalpha.close(); } }
 					];
 				case 'help':
 					return [
-						{ label: 'GitFloat on GitHub', action: function () { if (window.gitfloat && window.gitfloat.openExternalUrl) window.gitfloat.openExternalUrl('https://github.com/NomanRafique01/GitFloat'); } },
-						{ label: 'Report an Issue', action: function () { if (window.gitfloat && window.gitfloat.openExternalUrl) window.gitfloat.openExternalUrl('https://github.com/NomanRafique01/GitFloat/issues'); } },
+						{ label: 'Git Alpha on GitHub', action: function () { if (window.gitalpha && window.gitalpha.openExternalUrl) window.gitalpha.openExternalUrl('https://github.com/NomanRafique01/GitAlpha'); } },
+						{ label: 'Report an Issue', action: function () { if (window.gitalpha && window.gitalpha.openExternalUrl) window.gitalpha.openExternalUrl('https://github.com/NomanRafique01/GitAlpha/issues'); } },
 						{ separator: true },
 						{
-							label: 'About GitFloat',
+							label: 'About Git Alpha',
 							action: function () {
 								var ver = gitStatus && gitStatus.textContent ? gitStatus.textContent : 'Git';
-								window.alert('GitFloat v0.1.0\nFocused desktop commit history workspace\n' + ver);
+								window.alert('Git Alpha v0.1.0\nFocused desktop commit history workspace\n' + ver);
 							}
 						}
 					];
@@ -540,8 +540,8 @@
 
 	if (payload && payload.projectRoot) {
 		updateProjectBadge(payload.projectRoot);
-	} else if (window.gitfloat && typeof window.gitfloat.getState === 'function') {
-		window.gitfloat.getState().then(function (st) {
+	} else if (window.gitalpha && typeof window.gitalpha.getState === 'function') {
+		window.gitalpha.getState().then(function (st) {
 			if (st && st.projectRoot) updateProjectBadge(st.projectRoot);
 		}).catch(function () {});
 	}
@@ -558,8 +558,8 @@
 	function initOverlayControls() {
 		if (overlayToggle) {
 			overlayToggle.addEventListener('click', function () {
-				if (window.gitfloat && typeof window.gitfloat.toggleOverlay === 'function') {
-					window.gitfloat.toggleOverlay(true);
+				if (window.gitalpha && typeof window.gitalpha.toggleOverlay === 'function') {
+					window.gitalpha.toggleOverlay(true);
 				}
 			});
 		}
@@ -572,8 +572,8 @@
 		var exitBtn = document.getElementById('overlay-exit');
 		if (controls) controls.hidden = false;
 
-		var CONTROLS_POS_KEY = 'gitfloat-overlay-controls-pos';
-		var GRAPH_HOOK_KEY = 'gitfloat-overlay-graph-hook-x';
+		var CONTROLS_POS_KEY = 'gitalpha-overlay-controls-pos';
+		var GRAPH_HOOK_KEY = 'gitalpha-overlay-graph-hook-x';
 		var graphEnabled = true;
 		var dragGraphEnabled = false;
 		var lastIgnored = false;
@@ -666,16 +666,16 @@
 		function setIgnored(ignore) {
 			if (lastIgnored === ignore) return;
 			lastIgnored = ignore;
-			if (window.gitfloat && typeof window.gitfloat.setOverlayClickThrough === 'function') {
-				window.gitfloat.setOverlayClickThrough(ignore);
+			if (window.gitalpha && typeof window.gitalpha.setOverlayClickThrough === 'function') {
+				window.gitalpha.setOverlayClickThrough(ignore);
 			}
 		}
 
 		function setWheelCapture(enabled) {
 			if (lastWheelCapture === enabled) return;
 			lastWheelCapture = enabled;
-			if (window.gitfloat && typeof window.gitfloat.setOverlayWheelCapture === 'function') {
-				window.gitfloat.setOverlayWheelCapture(enabled);
+			if (window.gitalpha && typeof window.gitalpha.setOverlayWheelCapture === 'function') {
+				window.gitalpha.setOverlayWheelCapture(enabled);
 			}
 		}
 
@@ -726,8 +726,8 @@
 
 		if (exitBtn) {
 			exitBtn.addEventListener('click', function () {
-				if (window.gitfloat && typeof window.gitfloat.toggleOverlay === 'function') {
-					window.gitfloat.toggleOverlay(false);
+				if (window.gitalpha && typeof window.gitalpha.toggleOverlay === 'function') {
+					window.gitalpha.toggleOverlay(false);
 				}
 			});
 		}
@@ -960,8 +960,8 @@
 			}, { passive: true });
 		}
 
-		if (window.gitfloat && typeof window.gitfloat.onOverlayWheel === 'function') {
-			window.gitfloat.onOverlayWheel(function (delta) {
+		if (window.gitalpha && typeof window.gitalpha.onOverlayWheel === 'function') {
+			window.gitalpha.onOverlayWheel(function (delta) {
 				if (graphEnabled) return;
 				var view = document.getElementById('graph-scroll');
 				if (!view) return;
@@ -984,8 +984,8 @@
 		});
 
 		window.addEventListener('keydown', function (e) {
-			if (e.key === 'Escape' && window.gitfloat && typeof window.gitfloat.toggleOverlay === 'function') {
-				window.gitfloat.toggleOverlay(false);
+			if (e.key === 'Escape' && window.gitalpha && typeof window.gitalpha.toggleOverlay === 'function') {
+				window.gitalpha.toggleOverlay(false);
 			}
 		});
 	}
@@ -1177,7 +1177,7 @@
 	}
 
 	function initSidebarToggle() {
-		var SIDEBAR_STORAGE_KEY = 'gitfloat-sidebar-collapsed';
+		var SIDEBAR_STORAGE_KEY = 'gitalpha-sidebar-collapsed';
 		var root = document.documentElement;
 		var workspace = document.querySelector('.workspace');
 		var toggleBtn = document.getElementById('sidebar-toggle');

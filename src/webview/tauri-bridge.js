@@ -1,11 +1,11 @@
 /**
- * GitFloat Tauri v2 Bridge — maps `window.gitfloat` to Tauri IPC (`__TAURI__`)
+ * Git Alpha Tauri v2 Bridge — maps `window.gitalpha` to Tauri IPC (`__TAURI__`)
  * when running inside Tauri, leaving Electron's preload untouched.
  */
 (function () {
 	'use strict';
 
-	if (typeof window.gitfloat !== 'undefined') return;
+	if (typeof window.gitalpha !== 'undefined') return;
 	var tauri = window.__TAURI__;
 	if (!tauri || !tauri.core || typeof tauri.core.invoke !== 'function') return;
 
@@ -41,7 +41,7 @@
 		};
 	}
 
-	var INITIAL_CACHE_KEY = '__gitfloat_initial_gg_state__';
+	var INITIAL_CACHE_KEY = '__gitalpha_initial_gg_state__';
 	var ggResponseListeners = [];
 	var pendingGGResponses = [];
 
@@ -65,7 +65,7 @@
 		}).catch(function () { return result; });
 	}
 
-	window.gitfloat = {
+	window.gitalpha = {
 		getState: function () { return invoke('app_get_state'); },
 		getGitStatus: function () { return invoke('app_get_git_status'); },
 		chooseProject: function () { return invoke('project_choose').then(refreshInitialCache); },
@@ -118,7 +118,7 @@
 					return JSON.parse(cached);
 				}
 			} catch (_) {}
-			return window.__GITFLOAT_INITIAL_GG_STATE__ || {};
+			return window.__GITALPHA_INITIAL_GG_STATE__ || {};
 		},
 		sendGGRequest: function (msg) { return invoke('gg_request', { msg: msg }); },
 		setWebviewState: function (state) {

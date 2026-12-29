@@ -1,12 +1,12 @@
 /**
- * GitFloat bootstrap shim — bridges the verbatim-ported Git Graph webview code
- * (which expects the VS Code webview API) onto GitFloat's Electron IPC.
+ * Git Alpha bootstrap shim — bridges the verbatim-ported Git Graph webview code
+ * (which expects the VS Code webview API) onto Git Alpha's Electron IPC.
  * Must load BEFORE the compiled webview scripts.
  */
 (function () {
 	'use strict';
 
-	var gg = window.gitfloat;
+	var gg = window.gitalpha;
 
 	/* ---- Synchronous boot state (main.ts reads VSCODE_API.getState() at eval time) ---- */
 	var payload = gg.getGGState();
