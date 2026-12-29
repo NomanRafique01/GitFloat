@@ -2158,6 +2158,17 @@ class GitGraphView {
 		};
 
 		window.addEventListener('resize', () => scheduleLayoutRefresh(true));
+		window.addEventListener('gitalpha:layout-sync', () => {
+			if (resizeRaf !== null) {
+				cancelAnimationFrame(resizeRaf);
+				resizeRaf = null;
+			}
+			contentWidth = this.scrollElem.clientWidth;
+			devicePixelRatio = window.devicePixelRatio;
+			if (typeof this.currentRepo !== 'undefined') {
+				this.renderGraph();
+			}
+		});
 		if (typeof ResizeObserver !== 'undefined') {
 			const resizeObserver = new ResizeObserver(() => scheduleLayoutRefresh());
 			resizeObserver.observe(this.scrollElem);

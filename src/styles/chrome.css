@@ -404,6 +404,19 @@ html.is-sidebar-animating .main-content {
   will-change: transform;
 }
 
+html.is-sidebar-animating.is-sidebar-expanding .sidebar-header,
+html.is-sidebar-animating.is-sidebar-expanding .sidebar-nav,
+html.is-sidebar-animating.is-sidebar-expanding .sidebar-footer {
+  transition: opacity 140ms ease 40ms, transform 160ms cubic-bezier(0.22, 1, 0.36, 1) 20ms;
+}
+
+html.is-sidebar-expanding-start .sidebar-header,
+html.is-sidebar-expanding-start .sidebar-nav,
+html.is-sidebar-expanding-start .sidebar-footer {
+  opacity: 0;
+  transform: translate3d(-10px, 0, 0);
+}
+
 /* ─── Left Navigation Sidebar ────────────────────────────────────────────── */
 .sidebar {
   display: flex;
@@ -827,6 +840,9 @@ html.is-sidebar-collapsed .system-status {
 
 @media (prefers-reduced-motion: reduce) {
   html.is-sidebar-animating .main-content,
+  html.is-sidebar-animating .sidebar-header,
+  html.is-sidebar-animating .sidebar-nav,
+  html.is-sidebar-animating .sidebar-footer,
   html.is-sidebar-animating .sidebar-header .brand,
   html.is-sidebar-animating .sidebar-toggle svg,
   html.is-sidebar-animating .sidebar-nav-label,

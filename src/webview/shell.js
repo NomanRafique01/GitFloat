@@ -1194,10 +1194,9 @@
 				mainContent.style.transition = '';
 				mainContent.style.transform = '';
 			}
-			if (root.classList.contains('is-sidebar-animating')) {
-				root.classList.remove('is-sidebar-animating');
-				window.dispatchEvent(new Event('resize'));
-			}
+			root.classList.remove('is-sidebar-expanding');
+			root.classList.remove('is-sidebar-expanding-start');
+			root.classList.remove('is-sidebar-animating');
 		}
 
 		function applyCollapsed(collapsed, persist, animate) {
@@ -1213,11 +1212,10 @@
 				mainContent.style.transition = 'none';
 				mainContent.style.transform = '';
 			}
-			if (shouldAnimate) {
-				root.classList.add('is-sidebar-animating');
-			} else {
-				root.classList.remove('is-sidebar-animating');
-			}
+			root.classList.remove('is-sidebar-expanding');
+			root.classList.remove('is-sidebar-expanding-start');
+			root.classList.remove('is-sidebar-animating');
+
 			root.classList.toggle('is-sidebar-collapsed', collapsed);
 			toggleBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
 			var label = collapsed ? 'Expand sidebar (Ctrl+B)' : 'Collapse sidebar (Ctrl+B)';
@@ -1232,16 +1230,21 @@
 			}
 
 			if (shouldAnimate) {
+				window.dispatchEvent(new Event('gitalpha:layout-sync'));
 				var nextLeft = mainContent.getBoundingClientRect().left;
 				var dx = prevLeft - nextLeft;
 				if (Math.abs(dx) > 0.5) {
+					root.classList.add('is-sidebar-animating');
+					if (!collapsed) {
+						root.classList.add('is-sidebar-expanding');
+						root.classList.add('is-sidebar-expanding-start');
+					}
 					mainContent.style.transform = 'translate3d(' + dx + 'px, 0, 0)';
 					void mainContent.offsetWidth;
-					mainContent.style.transition = 'transform 190ms cubic-bezier(0.22, 1, 0.36, 1)';
+					root.classList.remove('is-sidebar-expanding-start');
+					mainContent.style.transition = 'transform 160ms cubic-bezier(0.22, 1, 0.36, 1)';
 					mainContent.style.transform = 'translate3d(0, 0, 0)';
-					animTimer = setTimeout(finishAnimation, 230);
-				} else {
-					finishAnimation();
+					animTimer = setTimeout(finishAnimation, 210);
 				}
 			}
 		}
