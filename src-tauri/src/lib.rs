@@ -54,6 +54,69 @@ async fn setup_install_git(app: tauri::AppHandle) -> Result<setup::git_env::GitC
 }
 
 #[tauri::command]
+async fn setup_check_git_config() -> setup::git_config::GitConfigStatus {
+    setup::git_config::check_git_config(None).await
+}
+
+#[tauri::command]
+async fn setup_save_git_config(
+    user_name: String,
+    user_email: String,
+    default_branch: Option<String>,
+) -> Result<setup::git_config::GitConfigStatus, String> {
+    setup::git_config::save_git_config(&user_name, &user_email, default_branch.as_deref(), None).await
+}
+
+#[tauri::command]
+fn auth_get_status(state: tauri::State<AppRuntime>) -> setup::github_auth::AuthStatusResponse {
+    setup::github_auth::build_auth_status(&state.state_dir)
+}
+
+#[tauri::command]
+async fn auth_start_device_flow(
+    client_id: Option<String>,
+) -> Result<setup::github_auth::DeviceFlowStart, String> {
+    setup::github_auth::start_device_flow(client_id.as_deref()).await
+}
+
+#[tauri::command]
+async fn auth_poll_device_flow(
+    state: tauri::State<'_, AppRuntime>,
+    device_code: String,
+    client_id: Option<String>,
+) -> Result<setup::github_auth::DeviceFlowPollResponse, String> {
+    Ok(setup::github_auth::poll_device_flow(
+        &state.state_dir,
+        &device_code,
+        client_id.as_deref(),
+    )
+    .await)
+}
+
+#[tauri::command]
+async fn auth_login_pat(
+    state: tauri::State<'_, AppRuntime>,
+    token: String,
+) -> Result<setup::github_auth::GitHubProfile, String> {
+    setup::github_auth::login_with_pat(&state.state_dir, &token).await
+}
+
+#[tauri::command]
+fn auth_continue_offline(state: tauri::State<AppRuntime>) -> setup::github_auth::AuthStatusResponse {
+    setup::github_auth::continue_offline(&state.state_dir)
+}
+
+#[tauri::command]
+fn auth_logout(state: tauri::State<AppRuntime>) -> setup::github_auth::AuthStatusResponse {
+    setup::github_auth::logout(&state.state_dir)
+}
+
+#[tauri::command]
+fn setup_complete_onboarding(state: tauri::State<AppRuntime>) -> setup::github_auth::AuthStatusResponse {
+    setup::github_auth::complete_onboarding(&state.state_dir)
+}
+
+#[tauri::command]
 async fn gg_initial_state(state: tauri::State<'_, AppRuntime>) -> Result<Value, String> {
     let (available, _, _) = detect_git().await;
     Ok(state.build_gg_payload(available))
@@ -336,6 +399,15 @@ pub fn run() {
             app_get_git_status,
             setup_check_git,
             setup_install_git,
+            setup_check_git_config,
+            setup_save_git_config,
+            auth_get_status,
+            auth_start_device_flow,
+            auth_poll_device_flow,
+            auth_login_pat,
+            auth_continue_offline,
+            auth_logout,
+            setup_complete_onboarding,
             gg_initial_state,
             project_choose,
             project_open_last,

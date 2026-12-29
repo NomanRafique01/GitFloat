@@ -107,9 +107,24 @@ pub async fn start_askpass_session(app: AppHandle) -> Option<AskpassGuard> {
                         let _ = buf_reader.read_line(&mut prompt).await;
                         let prompt = prompt.trim().to_string();
 
+                        let prompt_lower = prompt.to_lowercase();
+                        if prompt_lower.contains("github.com") {
+                            let runtime = app_clone.state::<crate::state::AppRuntime>();
+                            if let Some(token) = crate::setup::github_auth::load_token(&runtime.state_dir) {
+                                let auto_answer = if prompt_lower.contains("username") {
+                                    "x-access-token".to_string()
+                                } else {
+                                    token
+                                };
+                                let _ = writer.write_all(auto_answer.as_bytes()).await;
+                                let _ = writer.shutdown().await;
+                                return;
+                            }
+                        }
+
                         let state = app_clone.state::<AskpassState>();
                         let (id, rx) = state.register();
-                        let is_password = prompt.to_lowercase().contains("password");
+                        let is_password = prompt_lower.contains("password");
 
                         let _ = app_clone.emit("git:askpass", json!({
                             "id": id,
