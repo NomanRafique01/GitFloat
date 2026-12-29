@@ -631,7 +631,7 @@ mod tests {
     use super::*;
 
     #[tokio::test]
-    async fn verify_graph_loader_on_gitfloat_repo() {
+    async fn verify_graph_loader_on_gitalpha_repo() {
         let repo = std::env::current_dir()
             .unwrap()
             .parent()
@@ -820,7 +820,7 @@ mod remote_tests {
     #[tokio::test]
     async fn show_remote_branches_works_across_remotes_and_empty_repo() {
         let base = std::env::temp_dir().join(format!(
-            "gitfloat_remote_test_{}",
+            "gitalpha_remote_test_{}",
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap()

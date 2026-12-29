@@ -75,7 +75,7 @@ pub async fn start_askpass_session(app: AppHandle) -> Option<AskpassGuard> {
 
     #[cfg(target_os = "windows")]
     let script_path = {
-        let p = std::env::temp_dir().join(format!("gitfloat-askpass-{port}.cmd"));
+        let p = std::env::temp_dir().join(format!("gitalpha-askpass-{port}.cmd"));
         let body = format!("@echo off\r\n\"{}\" --askpass-client {port} %*\r\n", exe.display());
         std::fs::write(&p, body).ok()?;
         p
@@ -84,7 +84,7 @@ pub async fn start_askpass_session(app: AppHandle) -> Option<AskpassGuard> {
     #[cfg(not(target_os = "windows"))]
     let script_path = {
         use std::os::unix::fs::PermissionsExt;
-        let p = std::env::temp_dir().join(format!("gitfloat-askpass-{port}.sh"));
+        let p = std::env::temp_dir().join(format!("gitalpha-askpass-{port}.sh"));
         let body = format!("#!/bin/sh\nexec \"{}\" --askpass-client {port} \"$@\"\n", exe.display());
         std::fs::write(&p, body).ok()?;
         let _ = std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o700));

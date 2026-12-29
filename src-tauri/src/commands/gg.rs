@@ -9,7 +9,7 @@ use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 use tauri_plugin_opener::OpenerExt;
 
-const NOT_AVAILABLE: &str = "This action is not available in GitFloat yet.";
+const NOT_AVAILABLE: &str = "This action is not available in Git Alpha yet.";
 
 pub fn open_external_url_impl(app: &AppHandle, raw_url: &str) -> Result<(), String> {
     let Ok(parsed) = url::Url::parse(raw_url.trim()) else {
@@ -322,7 +322,7 @@ pub async fn handle_gg_request(
             app.dialog()
                 .message(str_field(&msg, "message"))
                 .kind(MessageDialogKind::Error)
-                .title("GitFloat")
+                .title("Git Alpha")
                 .blocking_show();
         }
         // ---- Phase 3: Local & Remote Git Mutations (serialized with repo_lock + muted watcher) ----

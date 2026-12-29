@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "GitFloat",
+  "productName": "Git Alpha",
   "version": "0.1.0",
-  "identifier": "com.gitfloat.app",
+  "identifier": "com.gitalpha.app",
   "build": {
     "devUrl": "http://127.0.0.1:1420",
     "beforeDevCommand": "npm run build:tauri-frontend",

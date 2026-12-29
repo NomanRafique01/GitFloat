@@ -30,5 +30,5 @@ fn main() {
         std::process::exit(run_askpass_client(port, prompt));
     }
 
-    gitfloat::run();
+    gitalpha::run();
 }

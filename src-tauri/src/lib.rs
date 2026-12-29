@@ -73,7 +73,7 @@ async fn project_choose(
         app.dialog()
             .message("The selected folder is not a Git repository.")
             .kind(MessageDialogKind::Error)
-            .title("GitFloat")
+            .title("Git Alpha")
             .blocking_show();
         return Ok(json!({}));
     };
@@ -246,7 +246,7 @@ async fn gg_request(
 pub fn run() {
     let state_dir = dirs::data_dir()
         .unwrap_or_else(|| PathBuf::from("."))
-        .join("GitFloat");
+        .join("Git Alpha");
     let panic_dir = state_dir.clone();
     std::panic::set_hook(Box::new(move |info| {
         let _ = std::fs::create_dir_all(&panic_dir);
@@ -256,7 +256,7 @@ pub fn run() {
     let initial_payload = runtime.build_gg_payload(true);
     let initial_root = runtime.project_root.lock().ok().and_then(|g| g.clone());
     let init_script = format!(
-        "window.__GITFLOAT_INITIAL_GG_STATE__ = {};",
+        "window.__GITALPHA_INITIAL_GG_STATE__ = {};",
         serde_json::to_string(&initial_payload).unwrap_or_else(|_| "{}".to_string())
     );
 
@@ -277,7 +277,7 @@ pub fn run() {
         .setup(move |app| {
             let mut main_win_builder =
                 WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
-                    .title("GitFloat")
+                    .title("Git Alpha")
                     .inner_size(1200.0, 780.0)
                     .min_inner_size(640.0, 420.0)
                     .decorations(false)
@@ -342,5 +342,5 @@ pub fn run() {
             gg_request
         ])
         .run(tauri::generate_context!())
-        .expect("error while running GitFloat Tauri application");
+        .expect("error while running Git Alpha Tauri application");
 }
