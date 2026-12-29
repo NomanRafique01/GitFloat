@@ -1,5 +1,6 @@
 mod commands;
 mod git;
+mod setup;
 mod state;
 mod watcher;
 
@@ -40,6 +41,16 @@ async fn app_get_git_status() -> Value {
         "version": version,
         "error": error
     })
+}
+
+#[tauri::command]
+async fn setup_check_git() -> setup::git_env::GitCheckResult {
+    setup::git_env::check_git_environment().await
+}
+
+#[tauri::command]
+async fn setup_install_git(app: tauri::AppHandle) -> Result<setup::git_env::GitCheckResult, String> {
+    setup::git_env::install_git_environment(app).await
 }
 
 #[tauri::command]
@@ -323,6 +334,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             app_get_state,
             app_get_git_status,
+            setup_check_git,
+            setup_install_git,
             gg_initial_state,
             project_choose,
             project_open_last,
