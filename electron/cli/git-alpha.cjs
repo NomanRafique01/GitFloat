@@ -4,10 +4,10 @@ const { runGraphTui } = require('./graph-tui.cjs');
 
 function printHelp() {
   process.stdout.write(
-    'GitFloat CLI\n\n' +
+    'Git Alpha CLI\n\n' +
     'Usage:\n' +
-    '  git float graph [options]   View interactive bidirectional commit graph in terminal\n' +
-    '  git float --help            Show this help message\n'
+    '  git alpha graph [options]   View interactive bidirectional commit graph in terminal\n' +
+    '  git alpha --help            Show this help message\n'
   );
 }
 
@@ -25,11 +25,11 @@ async function main() {
     return;
   }
 
-  process.stderr.write(`git float: unknown command '${args[0]}'. Run 'git float --help'.\n`);
+  process.stderr.write(`git alpha: unknown command '${args[0]}'. Run 'git alpha --help'.\n`);
   process.exit(1);
 }
 
 main().catch((err) => {
-  process.stderr.write(`git float: ${err && err.message ? err.message : String(err)}\n`);
+  process.stderr.write(`git alpha: ${err && err.message ? err.message : String(err)}\n`);
   process.exit(1);
 });

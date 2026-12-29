@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Pure bidirectional commit graph layout engine for the GitFloat CLI.
+ * Pure bidirectional commit graph layout engine for the Git Alpha CLI.
  * Mirrors the lane, branch-side, and color-assignment algorithm in
  * src/webview/graph.ts and the 12-color palette in electron/backend/bootstrap.ts.
  */

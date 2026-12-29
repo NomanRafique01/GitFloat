@@ -566,7 +566,7 @@ function buildRefPills(commit, isHead, headBranch, colourHex, boxBg, maxWidth) {
 const REFRESH_SPINNER_FRAMES = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
 
 function buildHeaderBar({ repoName, headBranch, activeFilter, totalCommits, accentHex, cols, isRefreshing = false, spinnerFrame = 0 }) {
-  // Matches GitFloat dark theme tokens: --color-surface (#0e0e12), --color-surface-raised (#15151b), --color-accent (#e5141f)
+  // Matches Git Alpha dark theme tokens: --color-surface (#0e0e12), --color-surface-raised (#15151b), --color-accent (#e5141f)
   const barBg = bgRgb(14, 14, 18);
   const raisedBg = bgRgb(21, 21, 27);
   const borderBg = bgRgb(35, 35, 43);
@@ -589,7 +589,7 @@ function buildHeaderBar({ repoName, headBranch, activeFilter, totalCommits, acce
     rightStyled = `${spinStyled} ${countStyled}`;
   }
 
-  const brandPlain = ' ◆ GitFloat ';
+  const brandPlain = ' ◆ Git Alpha ';
   const brandStyled = `${bgHex('#e5141f')}${fgRgb(255, 255, 255)}${BOLD}${brandPlain}${RESET}${barBg}`;
 
   const branchLabel = headBranch ? ` ⎇ ${headBranch} ` : ' ⎇ detached ';
@@ -634,7 +634,7 @@ function buildHeaderBar({ repoName, headBranch, activeFilter, totalCommits, acce
 }
 
 function buildFooterBar({ searchMode, searchQuery, accentHex, cols }) {
-  // Matches GitFloat dark theme tokens: --color-surface (#0e0e12), --color-border (#23232b), --color-ink (#f4f4f6)
+  // Matches Git Alpha dark theme tokens: --color-surface (#0e0e12), --color-border (#23232b), --color-ink (#f4f4f6)
   const barBg = bgRgb(14, 14, 18);
   const keyBg = bgRgb(35, 35, 43);
   const keyFg = fgRgb(244, 244, 246);
@@ -1532,7 +1532,7 @@ class GraphTui {
 async function runGraphTui(args = []) {
   if (args.includes('--help') || args.includes('-h')) {
     process.stdout.write(
-      'Usage: git float graph [--max-commits <n>] [--first-parent] [--no-remotes]\n\n' +
+      'Usage: git alpha graph [--max-commits <n>] [--first-parent] [--no-remotes]\n\n' +
       'Controls:\n' +
       '  Up/Down, j/k, Mouse Wheel   Smooth scroll\n' +
       '  Enter / Space / Click       Expand commit details\n' +
@@ -1563,7 +1563,7 @@ async function runGraphTui(args = []) {
   try {
     repoRoot = await resolveRepoRoot(process.cwd());
   } catch (err) {
-    process.stderr.write(`git float graph: not a git repository (${err.message})\n`);
+    process.stderr.write(`git alpha graph: not a git repository (${err.message})\n`);
     process.exit(1);
   }
 

@@ -7,7 +7,7 @@
 !endif
 
 !macro customInstall
-  ; Add $INSTDIR\resources\bin to current user's PATH so `git float graph` works in CMD and PowerShell
+  ; Add $INSTDIR\resources\bin to current user's PATH so `git alpha graph` works in CMD and PowerShell
   ReadRegStr $0 HKCU "Environment" "Path"
   ${If} $0 == ""
     WriteRegExpandStr HKCU "Environment" "Path" "$INSTDIR\resources\bin"
