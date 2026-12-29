@@ -110,6 +110,22 @@
 			invoke('overlay_set_wheel_capture', { enabled: Boolean(enabled) }).catch(function () {});
 		},
 		onOverlayWheel: function (callback) { return subscribe('overlay:wheel', callback); },
+		checkGitEnv: function () { return invoke('setup_check_git'); },
+		installGitEnv: function () { return invoke('setup_install_git'); },
+		onInstallProgress: function (callback) { return subscribe('setup:install-progress', callback); },
+		checkGitConfig: function () { return invoke('setup_check_git_config'); },
+		saveGitConfig: function (userName, userEmail, defaultBranch) {
+			return invoke('setup_save_git_config', { userName: userName, userEmail: userEmail, defaultBranch: defaultBranch || null });
+		},
+		getAuthStatus: function () { return invoke('auth_get_status'); },
+		startDeviceFlow: function (clientId) { return invoke('auth_start_device_flow', { clientId: clientId || null }); },
+		pollDeviceFlow: function (deviceCode, clientId) {
+			return invoke('auth_poll_device_flow', { deviceCode: deviceCode, clientId: clientId || null });
+		},
+		loginWithPat: function (token) { return invoke('auth_login_pat', { token: token }); },
+		continueOffline: function () { return invoke('auth_continue_offline'); },
+		logout: function () { return invoke('auth_logout'); },
+		completeOnboarding: function () { return invoke('setup_complete_onboarding'); },
 		getGGState: function () {
 			try {
 				var cached = window.sessionStorage.getItem(INITIAL_CACHE_KEY);

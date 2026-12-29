@@ -8,7 +8,7 @@ const path = require('path');
 const src = path.join(__dirname, '..', 'src', 'webview');
 const dest = path.join(__dirname, '..', 'dist', 'webview');
 
-for (const file of ['bootstrap.js', 'shell.js', 'tauri-bridge.js']) {
+for (const file of ['bootstrap.js', 'shell.js', 'tauri-bridge.js', 'onboarding.js']) {
 	fs.copyFileSync(path.join(src, file), path.join(dest, file));
 }
 

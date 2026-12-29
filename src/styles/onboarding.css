@@ -1,0 +1,492 @@
+/* ─── Git Alpha Onboarding, Login & Central Blurred Banner System ─────────── */
+
+.onboarding-overlay {
+  position: fixed;
+  top: var(--topbar-height);
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(1rem, 3vw, 2.5rem);
+  background: var(--color-ground);
+  overflow-y: auto;
+}
+
+.onboarding-overlay[hidden] {
+  display: none;
+}
+
+.onboarding-shell {
+  width: min(460px, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  animation: ga-fade-up 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes ga-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ─── Centered Large Logo Hero ───────────────────────────────────────────── */
+.onboarding-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+}
+
+.onboarding-logo-wrap {
+  width: 76px;
+  height: 76px;
+  border-radius: 18px;
+  display: grid;
+  place-items: center;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28);
+}
+
+.onboarding-logo {
+  width: 52px;
+  height: 52px;
+  object-fit: contain;
+  display: block;
+}
+
+.onboarding-title {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: var(--color-ink);
+}
+
+.onboarding-subtitle {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--color-ink-muted);
+  line-height: 1.45;
+  max-width: 38ch;
+}
+
+/* ─── Stepper Indicator ──────────────────────────────────────────────────── */
+.onboarding-steps {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.onboarding-step-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--color-ink-subtle);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+.onboarding-step-dot.is-active {
+  color: var(--color-ink);
+  background: var(--color-surface-raised);
+  border-color: var(--color-border-strong);
+}
+
+.onboarding-step-dot.is-done {
+  color: var(--color-success);
+  border-color: color-mix(in srgb, var(--color-success) 45%, var(--color-border));
+}
+
+/* ─── Card Container ─────────────────────────────────────────────────────── */
+.onboarding-card {
+  width: 100%;
+  padding: 22px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.28);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.onboarding-step-pane[hidden] {
+  display: none;
+}
+
+.onboarding-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.onboarding-card-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 650;
+  color: var(--color-ink);
+}
+
+.onboarding-card-desc {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--color-ink-muted);
+  line-height: 1.45;
+}
+
+/* ─── Status Badge ───────────────────────────────────────────────────────── */
+.ga-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  border: 1px solid var(--color-border-strong);
+  background: var(--color-surface-raised);
+  color: var(--color-ink-muted);
+  white-space: nowrap;
+}
+
+.ga-status-pill.is-ok {
+  color: var(--color-success);
+  border-color: color-mix(in srgb, var(--color-success) 45%, var(--color-border));
+  background: color-mix(in srgb, var(--color-success) 10%, var(--color-surface));
+}
+
+.ga-status-pill.is-warn {
+  color: var(--color-warning);
+  border-color: color-mix(in srgb, var(--color-warning) 45%, var(--color-border));
+  background: color-mix(in srgb, var(--color-warning) 10%, var(--color-surface));
+}
+
+.ga-status-pill.is-error {
+  color: var(--color-danger);
+  border-color: color-mix(in srgb, var(--color-danger) 45%, var(--color-border));
+  background: color-mix(in srgb, var(--color-danger) 10%, var(--color-surface));
+}
+
+/* ─── Progress Bar (Git Installer) ───────────────────────────────────────── */
+.ga-progress-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border);
+}
+
+.ga-progress-box[hidden] {
+  display: none;
+}
+
+.ga-progress-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.76rem;
+  font-weight: 550;
+  color: var(--color-ink);
+}
+
+.ga-progress-stats {
+  color: var(--color-ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ga-progress-track {
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--color-ground);
+  border: 1px solid var(--color-border);
+  overflow: hidden;
+}
+
+.ga-progress-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: var(--color-accent);
+  transition: width 140ms ease;
+}
+
+.ga-progress-fill.is-reconnecting {
+  background: var(--color-warning);
+}
+
+/* ─── Device Flow Code Box ───────────────────────────────────────────────── */
+.ga-device-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 14px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border-strong);
+  text-align: center;
+}
+
+.ga-device-box[hidden] {
+  display: none;
+}
+
+.ga-device-code {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 1.35rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--color-ink);
+  padding: 6px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--color-ground);
+  border: 1px solid var(--color-border);
+  user-select: all;
+}
+
+/* ─── Form Fields ────────────────────────────────────────────────────────── */
+.ga-field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ga-field-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--color-ink-muted);
+}
+
+.ga-input {
+  width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border-strong);
+  background: var(--color-surface-raised);
+  color: var(--color-ink);
+  font-family: inherit;
+  font-size: 0.84rem;
+  outline: none;
+  transition: border-color 140ms ease;
+}
+
+.ga-input:focus {
+  border-color: var(--color-accent);
+}
+
+.ga-actions-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.ga-actions-row .button-primary,
+.ga-actions-row .button-quiet {
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.ga-actions-row .button-primary {
+  background: var(--color-accent);
+  color: var(--color-accent-ink);
+  border: 1px solid var(--color-accent-border);
+}
+
+.ga-actions-row .button-primary:hover:not(:disabled) {
+  background: var(--color-accent-hover);
+}
+
+.ga-actions-row .button-quiet {
+  background: var(--color-surface-raised);
+  color: var(--color-ink);
+  border: 1px solid var(--color-border-strong);
+}
+
+.ga-actions-row .button-quiet:hover:not(:disabled) {
+  background: var(--color-surface-hover);
+}
+
+.ga-actions-row button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.ga-link-btn {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: var(--color-ink-muted);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 550;
+  text-decoration: underline;
+  cursor: pointer;
+  align-self: flex-start;
+}
+
+.ga-link-btn:hover {
+  color: var(--color-ink);
+}
+
+.ga-inline-panel[hidden] {
+  display: none;
+}
+
+.ga-inline-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border);
+}
+
+/* ─── Central Blurred Notification Banner ────────────────────────────────── */
+.ga-central-banner {
+  position: fixed;
+  inset: 0;
+  z-index: 1400;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: color-mix(in srgb, var(--color-ground) 68%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  animation: ga-fade-in 160ms ease both;
+}
+
+.ga-central-banner[hidden] {
+  display: none;
+}
+
+@keyframes ga-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.ga-central-banner-card {
+  width: min(440px, 100%);
+  padding: 22px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border-strong);
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.44);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ga-central-banner-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.ga-central-banner-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: var(--color-accent-tint);
+  color: var(--color-accent);
+  font-weight: 700;
+  font-size: 1rem;
+}
+
+.ga-central-banner-card[data-tone="warning"] .ga-central-banner-icon {
+  background: color-mix(in srgb, var(--color-warning) 16%, transparent);
+  color: var(--color-warning);
+}
+
+.ga-central-banner-card[data-tone="success"] .ga-central-banner-icon {
+  background: color-mix(in srgb, var(--color-success) 16%, transparent);
+  color: var(--color-success);
+}
+
+.ga-central-banner-card[data-tone="danger"] .ga-central-banner-icon {
+  background: color-mix(in srgb, var(--color-danger) 16%, transparent);
+  color: var(--color-danger);
+}
+
+.ga-central-banner-title {
+  margin: 0 0 4px;
+  font-size: 0.98rem;
+  font-weight: 650;
+  color: var(--color-ink);
+}
+
+.ga-central-banner-msg {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--color-ink-muted);
+  line-height: 1.45;
+}
+
+.ga-central-banner-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* ─── Non-Blocking Corner Toast ──────────────────────────────────────────── */
+.ga-toast {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 1500;
+  padding: 9px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border-strong);
+  color: var(--color-ink);
+  font-size: 0.8rem;
+  font-weight: 550;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.35);
+}
+
+.ga-toast[hidden] {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .onboarding-shell,
+  .ga-central-banner {
+    animation: none;
+  }
+  .ga-progress-fill {
+    transition: none;
+  }
+}
