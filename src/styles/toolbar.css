@@ -277,8 +277,8 @@ body #gg-root #view {
   display: flex;
   align-items: center;
   flex-wrap: nowrap;
-  gap: clamp(0.3rem, 0.5cqi, 0.45rem);
-  padding: clamp(0.4rem, 0.65cqi, 0.55rem) clamp(0.75rem, 1.25cqi, 1.125rem);
+  gap: clamp(0.375rem, 0.5cqi, 0.5rem);
+  padding: clamp(0.375rem, 0.6cqi, 0.5rem) clamp(0.625rem, 1cqi, 0.875rem) clamp(0.375rem, 0.6cqi, 0.5rem) clamp(0.5rem, 0.75cqi, 0.625rem);
   background: var(--color-ground);
   text-align: left;
   font-size: var(--text-sm);
@@ -289,7 +289,7 @@ body #gg-root #view {
 }
 
 #gg-root #controls.fetchSupported {
-  padding-right: clamp(0.75rem, 1.25cqi, 1.125rem);
+  padding-right: clamp(0.625rem, 1cqi, 0.875rem);
 }
 
 /* ─── Startup Toolbar Skeleton (lightweight GPU-composited skim) ─────────── */
@@ -1048,7 +1048,7 @@ body #gg-root #view {
   align-items: center;
   gap: clamp(0.3rem, 0.5cqi, 0.45rem);
   height: var(--control-height);
-  margin-left: clamp(0.2rem, 0.4cqi, 0.375rem);
+  margin-left: clamp(0.25rem, 0.45cqi, 0.45rem);
   padding: 0 clamp(0.6rem, 0.95cqi, 0.875rem);
   border-radius: var(--radius-md);
   border: 1px solid var(--color-accent-border);
