@@ -35,9 +35,15 @@ class GitGraphView {
 	private readonly graph: Graph;
 	private readonly config: Config;
 
+	private static readonly INITIAL_FAST_BATCH_COMMITS = 40;
+	private static readonly SILENT_BATCH_INCREMENT = 120;
+
 	private moreCommitsAvailable: boolean = false;
 	private expandedCommit: ExpandedCommit | null = null;
 	private maxCommits: number;
+	private targetInitialMaxCommits: number = 0;
+	private silentBatchTimer: number | null = null;
+	private silentBatchRefreshId: number | null = null;
 	private totalRepoCommits = 0;
 	private scrollTop = 0;
 	private renderedGitBranchHead: string | null = null;
@@ -80,6 +86,7 @@ class GitGraphView {
 		this.gitRepos = initialState.repos;
 		this.config = initialState.config;
 		this.maxCommits = this.config.initialLoadCommits;
+		this.resetInitialBatching();
 		this.scrollElem = scrollElem;
 		this.currentRepoRefreshState = {
 			inProgress: false,
@@ -108,7 +115,7 @@ class GitGraphView {
 
 		this.branchDropdown = new Dropdown('branchDropdown', false, true, 'Branches', (values) => {
 			this.currentBranches = values;
-			this.maxCommits = this.config.initialLoadCommits;
+			this.resetInitialBatching();
 			this.saveState();
 			this.clearCommits();
 			this.requestLoadRepoInfoAndCommits(true, true);
@@ -200,6 +207,7 @@ class GitGraphView {
 			this.currentRepo = prevState.currentRepo;
 			this.currentBranches = prevState.currentBranches;
 			this.maxCommits = prevState.maxCommits;
+			this.targetInitialMaxCommits = Math.max(prevState.maxCommits, this.config.initialLoadCommits);
 			this.expandedCommit = prevState.expandedCommit;
 			this.avatars = prevState.avatars;
 			this.gitConfig = prevState.gitConfig;
@@ -208,6 +216,7 @@ class GitGraphView {
 			this.findWidget.restoreState(prevState.findWidget);
 			this.settingsWidget.restoreState(prevState.settingsWidget);
 			this.showRemoteBranchesElem.checked = getShowRemoteBranches(this.gitRepos[prevState.currentRepo].showRemoteBranchesV2);
+			this.clearToolbarSkeleton();
 		}
 
 		let loadViewTo = initialState.loadViewTo;
@@ -237,6 +246,8 @@ class GitGraphView {
 				name: this.gitRepos[this.currentRepo].name || getRepoName(this.currentRepo)
 			}, 'Opening Terminal');
 		});
+
+		window.setTimeout(() => this.clearToolbarSkeleton(), 2500);
 	}
 
 
@@ -290,7 +301,7 @@ class GitGraphView {
 			overlay.hidden = false;
 		}
 		this.showRemoteBranchesElem.checked = getShowRemoteBranches(this.gitRepos[this.currentRepo].showRemoteBranchesV2);
-		this.maxCommits = this.config.initialLoadCommits;
+		this.resetInitialBatching();
 		this.gitConfig = null;
 		this.gitRemotes = [];
 		this.gitStashes = [];
@@ -366,6 +377,7 @@ class GitGraphView {
 	}
 
 	private finaliseLoadRepoInfo(repoInfoChanges: boolean, isRepo: boolean) {
+		this.clearToolbarSkeleton();
 		const refreshState = this.currentRepoRefreshState;
 		if (refreshState.inProgress) {
 			if (isRepo) {
@@ -382,7 +394,7 @@ class GitGraphView {
 		}
 	}
 
-	private loadCommits(commits: GG.GitCommit[], commitHead: string | null, tags: ReadonlyArray<string>, moreAvailable: boolean, onlyFollowFirstParent: boolean) {
+	private loadCommits(commits: GG.GitCommit[], commitHead: string | null, tags: ReadonlyArray<string>, moreAvailable: boolean, onlyFollowFirstParent: boolean, isSilentBatch: boolean = false) {
 		// This list of tags is just used to provide additional information in the dialogs. Tag information included in commits is used for all other purposes (e.g. rendering, context menus)
 		const tagsChanged = !arraysStrictlyEqual(this.gitTags, tags);
 		this.gitTags = tags;
@@ -420,8 +432,9 @@ class GitGraphView {
 			return;
 		}
 
+		const prevScrollTop = isSilentBatch ? this.scrollElem.scrollTop : 0;
 		const overlay = document.getElementById('project-loading-overlay');
-		if (overlay !== null) {
+		if (!isSilentBatch && overlay !== null) {
 			overlay.hidden = true;
 		}
 		const currentRepoLoading = this.currentRepoLoading;
@@ -459,14 +472,22 @@ class GitGraphView {
 		this.graph.loadCommits(this.commits, this.commitHead, this.commitLookup, this.onlyFollowFirstParent);
 		this.statsWidget.refresh();
 		this.render();
+		if (isSilentBatch && Math.abs(this.scrollElem.scrollTop - prevScrollTop) > 1) {
+			this.scrollElem.scrollTop = prevScrollTop;
+		}
 
-		if (currentRepoLoading && this.config.onRepoLoad.scrollToHead && this.commitHead !== null) {
+		if (!isSilentBatch && currentRepoLoading && this.config.onRepoLoad.scrollToHead && this.commitHead !== null) {
 			this.scrollToCommit(this.commitHead, true);
 		}
 
-		this.finaliseLoadCommits();
+		if (!isSilentBatch) {
+			this.finaliseLoadCommits();
+		}
 		this.requestAvatars(avatarsNeeded);
 		window.setTimeout(() => this.saveState(), 0);
+		if (this.moreCommitsAvailable && this.maxCommits < this.targetInitialMaxCommits) {
+			this.scheduleSilentCommitBatch();
+		}
 	}
 
 	private finaliseLoadCommits() {
@@ -531,6 +552,7 @@ class GitGraphView {
 	}
 
 	private clearCommits() {
+		this.cancelSilentCommitBatch();
 		closeDialogAndContextMenu();
 		this.moreCommitsAvailable = false;
 		this.commits = [];
@@ -561,13 +583,19 @@ class GitGraphView {
 	}
 
 	public processLoadCommitsResponse(msg: GG.ResponseLoadCommits) {
+		const refreshState = this.currentRepoRefreshState;
+		const isSilentBatch = !refreshState.inProgress && this.silentBatchRefreshId !== null && this.silentBatchRefreshId === msg.refreshId;
 		if (msg.error === null) {
-			const refreshState = this.currentRepoRefreshState;
-			if (refreshState.inProgress && refreshState.loadCommitsRefreshId === msg.refreshId) {
+			if ((refreshState.inProgress && refreshState.loadCommitsRefreshId === msg.refreshId) || isSilentBatch) {
+				if (isSilentBatch) {
+					this.silentBatchRefreshId = null;
+				}
 				const backendTotal = (<{ totalCommits?: number }><unknown>msg).totalCommits;
 				this.totalRepoCommits = typeof backendTotal === 'number' ? backendTotal : msg.commits.length;
-				this.loadCommits(msg.commits, msg.head, msg.tags, msg.moreCommitsAvailable, msg.onlyFollowFirstParent);
+				this.loadCommits(msg.commits, msg.head, msg.tags, msg.moreCommitsAvailable, msg.onlyFollowFirstParent, isSilentBatch);
 			}
+		} else if (isSilentBatch) {
+			this.silentBatchRefreshId = null;
 		} else {
 			const error = this.gitBranches.length === 0 && msg.error.indexOf('bad revision \'HEAD\'') > -1
 				? 'There are no commits in this repository.'
@@ -588,6 +616,7 @@ class GitGraphView {
 	}
 
 	private displayLoadDataError(message: string, reason: string) {
+		this.clearToolbarSkeleton();
 		this.clearCommits();
 		this.currentRepoRefreshState.inProgress = false;
 		this.loadViewTo = null;
@@ -715,12 +744,49 @@ class GitGraphView {
 		});
 	}
 
-	private requestLoadCommits() {
+	private clearToolbarSkeleton() {
+		this.controlsElem.classList.remove('is-toolbar-skeleton');
+	}
+
+	private resetInitialBatching() {
+		this.cancelSilentCommitBatch();
+		this.targetInitialMaxCommits = this.config.initialLoadCommits;
+		this.maxCommits = Math.min(GitGraphView.INITIAL_FAST_BATCH_COMMITS, this.targetInitialMaxCommits);
+	}
+
+	private cancelSilentCommitBatch() {
+		if (this.silentBatchTimer !== null) {
+			window.clearTimeout(this.silentBatchTimer);
+			this.silentBatchTimer = null;
+		}
+		this.silentBatchRefreshId = null;
+	}
+
+	private scheduleSilentCommitBatch() {
+		if (this.silentBatchTimer !== null || this.currentRepoRefreshState.inProgress || this.currentRepoLoading) {
+			return;
+		}
+		if (!this.moreCommitsAvailable || this.maxCommits >= this.targetInitialMaxCommits) {
+			return;
+		}
+		this.silentBatchTimer = window.setTimeout(() => {
+			this.silentBatchTimer = null;
+			if (this.currentRepoRefreshState.inProgress || this.currentRepoLoading || !this.moreCommitsAvailable || this.maxCommits >= this.targetInitialMaxCommits) {
+				return;
+			}
+			this.maxCommits = Math.min(this.targetInitialMaxCommits, this.maxCommits + GitGraphView.SILENT_BATCH_INCREMENT);
+			const refreshId = ++this.currentRepoRefreshState.loadCommitsRefreshId;
+			this.silentBatchRefreshId = refreshId;
+			this.requestLoadCommits(refreshId);
+		}, 80);
+	}
+
+	private requestLoadCommits(refreshId: number = ++this.currentRepoRefreshState.loadCommitsRefreshId) {
 		const repoState = this.gitRepos[this.currentRepo];
 		sendMessage({
 			command: 'loadCommits',
 			repo: this.currentRepo,
-			refreshId: ++this.currentRepoRefreshState.loadCommitsRefreshId,
+			refreshId: refreshId,
 			branches: this.currentBranches === null || (this.currentBranches.length === 1 && this.currentBranches[0] === SHOW_ALL_BRANCHES) ? null : this.currentBranches,
 			maxCommits: this.maxCommits,
 			showTags: getShowTags(repoState.showTags),
@@ -735,6 +801,7 @@ class GitGraphView {
 	}
 
 	private requestLoadRepoInfoAndCommits(hard: boolean, skipRepoInfo: boolean, configChanges: boolean = false) {
+		this.cancelSilentCommitBatch();
 		const refreshState = this.currentRepoRefreshState;
 		if (refreshState.inProgress) {
 			refreshState.hard = refreshState.hard || hard;
@@ -2051,6 +2118,8 @@ class GitGraphView {
 	}
 
 	private loadMoreCommits() {
+		this.cancelSilentCommitBatch();
+		this.targetInitialMaxCommits = 0;
 		this.footerElem.innerHTML = '<div id="loadingHeader" class="gg-loading-frame gg-loading-frame--compact">' + SVG_ICONS.loading + '<span>Loading...</span></div>';
 		this.maxCommits += this.config.loadMoreCommits;
 		this.saveState();
