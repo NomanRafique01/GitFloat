@@ -31,7 +31,7 @@ export interface ViewControllerHooks {
 	saveDialog: (defaultPath: string) => Promise<string | null>;
 }
 
-const NOT_AVAILABLE = 'This action is not available in GitFloat.';
+const NOT_AVAILABLE = 'This action is not available in Git Alpha.';
 
 export class ViewController {
 	private loadRepoInfoRefreshId = 0;

@@ -3,7 +3,7 @@ const path = require('node:path');
 
 class AppState {
   constructor(userDataPath) {
-    this.filePath = path.join(userDataPath, 'gitfloat-state.json');
+    this.filePath = path.join(userDataPath, 'gitalpha-state.json');
     this.state = this.load();
   }
 

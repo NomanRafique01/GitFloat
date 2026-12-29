@@ -277,7 +277,7 @@ function openOverlayWindow() {
     resizable: false,
     minimizable: false,
     maximizable: false,
-    title: 'GitFloat Overlay',
+    title: 'Git Alpha Overlay',
     icon: getAppIconPath(),
     show: false,
     webPreferences: {
@@ -379,7 +379,7 @@ function createWindow(loadPage) {
     minHeight: 560,
     resizable: true,
     backgroundColor: getThemeBackgroundColor(appTheme),
-    title: 'GitFloat',
+    title: 'Git Alpha',
     icon: getAppIconPath(),
     frame: false,
     hasShadow: false,
@@ -436,7 +436,7 @@ if (!hasLock) {
 
   app.whenReady().then(async () => {
     Menu.setApplicationMenu(null);
-    app.setAppUserModelId('com.gitfloat.app');
+    app.setAppUserModelId('com.gitalpha.app');
     const appState = new AppState(app.getPath('userData'));
     appTheme = appState.theme;
     session = new ProjectSession(appState);

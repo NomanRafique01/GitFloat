@@ -1,5 +1,5 @@
 /**
- * GitFloat replacement for the VS Code extension settings + ExtensionState persistence.
+ * Git Alpha replacement for the VS Code extension settings + ExtensionState persistence.
  * Defaults are transcribed from vendor_lib/src/config.ts (Git Graph v1.30.0, MIT).
  */
 import * as fs from 'fs';

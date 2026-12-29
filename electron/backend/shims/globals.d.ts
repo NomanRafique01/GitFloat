@@ -1,5 +1,5 @@
 /**
- * Ambient types for the GitFloat backend build:
+ * Ambient types for the Git Alpha backend build:
  * - `Thenable` used by the verbatim-ported Git Graph sources
  * - `fs.realpath.native` (from vendor_lib/src/utils/@types/node)
  */

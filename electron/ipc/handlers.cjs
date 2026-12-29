@@ -52,7 +52,7 @@ function registerHandlers({ window, session, checkGit, gg }) {
     if (root === null) {
       dialog.showMessageBox(window, {
         type: 'error',
-        title: 'GitFloat',
+        title: 'Git Alpha',
         message: 'The selected folder is not a Git repository.',
         buttons: ['OK']
       });

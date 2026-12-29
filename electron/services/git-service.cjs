@@ -19,7 +19,7 @@ function sanitizeErrorText(text) {
 function formatGitError(detail) {
   const clean = sanitizeErrorText(detail);
   if (/ENOENT|not recognized as an internal or external command/i.test(clean)) {
-    return 'Git is not installed or not available on PATH. Install Git and restart GitFloat.';
+    return 'Git is not installed or not available on PATH. Install Git and restart Git Alpha.';
   }
   if (/Authentication failed|could not read Username|Permission denied \(publickey\)|fatal: repository .* not found/i.test(clean)) {
     return `Remote authentication or access failed: ${clean}`;

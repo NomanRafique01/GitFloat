@@ -1,6 +1,6 @@
 /* Git Interfaces / Types */
 
-/* Added for the GitFloat port: in the vendor this interface lives in src/utils.ts;
+/* Added for the Git Alpha port: in the vendor this interface lives in src/utils.ts;
    it is declared here so both the backend and webview builds share one definition. */
 export interface GitExecutable {
 	readonly path: string;

@@ -2,7 +2,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 const allowedEvents = new Set(['session:state']);
 
-contextBridge.exposeInMainWorld('gitfloat', {
+contextBridge.exposeInMainWorld('gitalpha', {
   getState: () => ipcRenderer.invoke('app:get-state'),
   getGitStatus: () => ipcRenderer.invoke('app:get-git-status'),
   chooseProject: () => ipcRenderer.invoke('project:choose'),

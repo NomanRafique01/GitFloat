@@ -1,5 +1,5 @@
 /**
- * GitFloat replacement for vendor_lib/src/logger.ts (VS Code OutputChannel → appendable sink).
+ * Git Alpha replacement for vendor_lib/src/logger.ts (VS Code OutputChannel → appendable sink).
  */
 export class Logger {
 	private sink: (line: string) => void = () => { };

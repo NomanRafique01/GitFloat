@@ -66,7 +66,7 @@ function registerGGIpc({ getWindow, userDataDir, appState }) {
       },
       showErrorDialog: (message) => {
         const win = getWindow();
-        dialog.showMessageBox(win, { type: 'error', title: 'GitFloat', message, buttons: ['OK'] });
+        dialog.showMessageBox(win, { type: 'error', title: 'Git Alpha', message, buttons: ['OK'] });
       },
       saveDialog: async (defaultPath) => {
         const win = getWindow();
