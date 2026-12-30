@@ -54,6 +54,38 @@ async fn setup_install_git(app: tauri::AppHandle) -> Result<setup::git_env::GitC
 }
 
 #[tauri::command]
+async fn setup_add_git_to_path(
+    executable_path: Option<String>,
+) -> Result<setup::git_env::GitCheckResult, String> {
+    setup::git_env::add_git_to_path(executable_path.as_deref()).await
+}
+
+#[tauri::command]
+async fn setup_locate_git(app: tauri::AppHandle) -> Result<Option<setup::git_env::GitCheckResult>, String> {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    let mut dialog = app.dialog().file().set_title("Locate Git executable");
+    #[cfg(target_os = "windows")]
+    {
+        dialog = dialog.add_filter("Git executable", &["exe"]);
+    }
+    dialog.pick_file(move |file| {
+        let _ = tx.send(file);
+    });
+    let Some(file_path) = rx.await.map_err(|e| format!("Dialog failed: {e}"))? else {
+        return Ok(None);
+    };
+    let path_buf = file_path
+        .into_path()
+        .map_err(|e| format!("Invalid file path: {e}"))?;
+    let on_path = path_buf
+        .parent()
+        .and_then(|dir| std::env::var("PATH").ok().map(|p| setup::git_env::path_contains_dir(&p, dir)))
+        .unwrap_or(false);
+    let res = setup::git_env::validate_git_executable(&path_buf, on_path).await?;
+    Ok(Some(res))
+}
+
+#[tauri::command]
 async fn setup_check_git_config() -> setup::git_config::GitConfigStatus {
     setup::git_config::check_git_config(None).await
 }
@@ -102,6 +134,13 @@ async fn auth_login_pat(
 }
 
 #[tauri::command]
+async fn auth_auto_connect(
+    state: tauri::State<'_, AppRuntime>,
+) -> Result<Option<setup::github_auth::GitHubProfile>, String> {
+    setup::github_auth::auto_connect_local(&state.state_dir).await
+}
+
+#[tauri::command]
 fn auth_continue_offline(state: tauri::State<AppRuntime>) -> setup::github_auth::AuthStatusResponse {
     setup::github_auth::continue_offline(&state.state_dir)
 }
@@ -114,6 +153,26 @@ fn auth_logout(state: tauri::State<AppRuntime>) -> setup::github_auth::AuthStatu
 #[tauri::command]
 fn setup_complete_onboarding(state: tauri::State<AppRuntime>) -> setup::github_auth::AuthStatusResponse {
     setup::github_auth::complete_onboarding(&state.state_dir)
+}
+
+#[tauri::command]
+fn auth_ssh_status() -> Result<setup::ssh_auth::SshKeyStatus, String> {
+    setup::ssh_auth::get_ssh_status()
+}
+
+#[tauri::command]
+async fn auth_ssh_generate(
+    comment: Option<String>,
+    force_regenerate: Option<bool>,
+) -> Result<setup::ssh_auth::SshKeyStatus, String> {
+    setup::ssh_auth::generate_ssh_key(comment.as_deref(), force_regenerate.unwrap_or(false)).await
+}
+
+#[tauri::command]
+async fn auth_ssh_verify(
+    state: tauri::State<'_, AppRuntime>,
+) -> Result<setup::github_auth::GitHubProfile, String> {
+    setup::ssh_auth::verify_ssh_connection(&state.state_dir).await
 }
 
 #[tauri::command]
@@ -399,14 +458,20 @@ pub fn run() {
             app_get_git_status,
             setup_check_git,
             setup_install_git,
+            setup_add_git_to_path,
+            setup_locate_git,
             setup_check_git_config,
             setup_save_git_config,
             auth_get_status,
             auth_start_device_flow,
             auth_poll_device_flow,
             auth_login_pat,
+            auth_auto_connect,
             auth_continue_offline,
             auth_logout,
+            auth_ssh_status,
+            auth_ssh_generate,
+            auth_ssh_verify,
             setup_complete_onboarding,
             gg_initial_state,
             project_choose,
