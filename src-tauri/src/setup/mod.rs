@@ -1,6 +1,7 @@
 pub mod git_config;
 pub mod git_env;
 pub mod github_auth;
+pub mod ssh_auth;
 
 use std::process::Stdio;
 use tokio::io::{AsyncBufReadExt, BufReader};
