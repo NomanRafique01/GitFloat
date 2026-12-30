@@ -56,8 +56,11 @@ function bootOnboarding(gitalphaMock) {
 		'ob-step-git', 'ob-step-github', 'ob-step-identity',
 		'ob-git-pill', 'ob-git-desc', 'ob-git-check-btn', 'ob-git-install-btn', 'ob-git-continue-btn',
 		'ob-progress-box', 'ob-progress-label', 'ob-progress-stats', 'ob-progress-fill',
-		'ob-gh-pill', 'ob-gh-connect-btn', 'ob-gh-offline-btn', 'ob-gh-pat-toggle',
-		'ob-gh-pat-panel', 'ob-gh-pat-input', 'ob-gh-pat-submit', 'ob-gh-client-id', 'ob-gh-client-id-wrap',
+		'ob-gh-pill', 'ob-gh-connect-btn', 'ob-gh-offline-btn', 'ob-gh-oauth-toggle', 'ob-gh-oauth-start', 'ob-gh-pat-toggle',
+		'ob-gh-pat-panel', 'ob-gh-pat-input', 'ob-gh-pat-submit',
+		'ob-gh-ssh-toggle', 'ob-gh-ssh-panel', 'ob-gh-ssh-generate', 'ob-gh-ssh-open',
+		'ob-gh-ssh-key-wrap', 'ob-gh-ssh-pubkey', 'ob-gh-ssh-copy', 'ob-gh-ssh-verify',
+		'ob-gh-client-id', 'ob-gh-client-id-wrap',
 		'ob-device-box', 'ob-device-code', 'ob-device-copy', 'ob-device-hint',
 		'ob-id-pill', 'ob-id-name', 'ob-id-email', 'ob-id-save-btn', 'ob-id-back-btn'
 	];
@@ -181,5 +184,145 @@ describe('Onboarding & Login Flow', () => {
 		await new Promise((r) => setTimeout(r, 20));
 		assert.deepEqual(savedIdentity, { name: 'Local Dev', email: 'local@example.com' });
 		assert.equal(elements['onboarding-overlay'].hidden, true);
+	});
+
+	it('auto-connects with local GitHub credentials without requiring OAuth Client ID', async () => {
+		const { elements } = bootOnboarding({
+			getAuthStatus: async () => ({ onboardingCompleted: false, authenticated: false, hasDefaultClientId: false }),
+			checkGitEnv: async () => ({ installed: true, version: '2.47.1', meetsMinimum: true }),
+			installGitEnv: async () => ({}),
+			onInstallProgress: () => () => {},
+			checkGitConfig: async () => ({ configured: false, userName: '', userEmail: '' }),
+			saveGitConfig: async () => ({ configured: true }),
+			autoConnectGitHub: async () => ({ login: 'octocat', name: 'Octo Cat', email: 'octo@github.com', avatarUrl: '', authMode: 'local-auto' }),
+			startDeviceFlow: async () => { throw new Error('missing_client_id'); },
+			pollDeviceFlow: async () => ({}),
+			loginWithPat: async () => ({}),
+			continueOffline: async () => ({}),
+			completeOnboarding: async () => ({})
+		});
+
+		await new Promise((r) => setTimeout(r, 20));
+		elements['ob-git-continue-btn'].click();
+		elements['ob-gh-connect-btn'].click();
+		await new Promise((r) => setTimeout(r, 20));
+
+		assert.equal(elements['ob-step-identity'].hidden, false);
+		assert.equal(elements['ob-id-name'].value, 'Octo Cat');
+		assert.equal(elements['ob-id-email'].value, 'octo@github.com');
+	});
+
+	it('flags outdated Git version and blocks skipping to GitHub', async () => {
+		const { elements } = bootOnboarding({
+			getAuthStatus: async () => ({ onboardingCompleted: false, authenticated: false, hasDefaultClientId: false }),
+			checkGitEnv: async () => ({ installed: true, version: '2.17.1', meetsMinimum: false }),
+			installGitEnv: async () => ({}),
+			onInstallProgress: () => () => {},
+			checkGitConfig: async () => ({}),
+			saveGitConfig: async () => ({}),
+			startDeviceFlow: async () => ({}),
+			pollDeviceFlow: async () => ({}),
+			loginWithPat: async () => ({}),
+			continueOffline: async () => ({}),
+			completeOnboarding: async () => ({})
+		});
+
+		await new Promise((r) => setTimeout(r, 20));
+		assert.equal(elements['onboarding-overlay'].hidden, false);
+		assert.match(elements['ob-git-pill'].textContent, /Outdated/);
+		assert.equal(elements['ob-git-install-btn'].hidden, false);
+		assert.equal(elements['ob-git-continue-btn'].hidden, true);
+	});
+
+	it('rejects empty PAT without calling backend and handles invalid Git identity cleanly', async () => {
+		let patCalled = false;
+		const { elements } = bootOnboarding({
+			getAuthStatus: async () => ({ onboardingCompleted: false, authenticated: false, hasDefaultClientId: false }),
+			checkGitEnv: async () => ({ installed: true, version: '2.47.1', meetsMinimum: true }),
+			installGitEnv: async () => ({}),
+			onInstallProgress: () => () => {},
+			checkGitConfig: async () => ({ configured: false, userName: '', userEmail: '', suggestedName: 'PC' }),
+			saveGitConfig: async () => { throw new Error('Please enter a valid email address for Git user.email.'); },
+			startDeviceFlow: async () => ({}),
+			pollDeviceFlow: async () => ({}),
+			loginWithPat: async () => { patCalled = true; return {}; },
+			continueOffline: async () => ({ onboardingCompleted: true }),
+			completeOnboarding: async () => ({})
+		});
+
+		await new Promise((r) => setTimeout(r, 20));
+		elements['ob-git-continue-btn'].click();
+
+		// Empty PAT should trigger banner without calling loginWithPat
+		elements['ob-gh-pat-input'].value = '   ';
+		elements['ob-gh-pat-submit'].click();
+		await new Promise((r) => setTimeout(r, 15));
+		assert.equal(patCalled, false);
+		assert.equal(elements['ga-central-banner'].hidden, false);
+		assert.match(elements['ga-central-banner-title'].textContent, /Token Required/);
+
+		// Move to identity step via Continue Offline; verify suggestedName pre-fill & error handling
+		elements['ob-gh-offline-btn'].click();
+		await new Promise((r) => setTimeout(r, 20));
+		assert.equal(elements['ob-id-name'].value, 'PC');
+
+		elements['ob-id-email'].value = 'bad-email';
+		elements['ob-id-save-btn'].click();
+		await new Promise((r) => setTimeout(r, 20));
+		assert.equal(elements['ga-central-banner'].hidden, false);
+		assert.match(elements['ga-central-banner-title'].textContent, /Invalid Git Identity/);
+		assert.equal(elements['ob-id-save-btn'].disabled, false);
+		assert.equal(elements['onboarding-overlay'].hidden, false);
+	});
+
+	it('respects non-dismissible central banner on Escape key', async () => {
+		const { sandbox, elements, docListeners } = bootOnboarding({
+			getAuthStatus: async () => ({ onboardingCompleted: true, authenticated: true, hasDefaultClientId: true }),
+			checkGitEnv: async () => ({ installed: true, version: '2.47.1', meetsMinimum: true }),
+			installGitEnv: async () => ({}),
+			onInstallProgress: () => () => {},
+			checkGitConfig: async () => ({}),
+			saveGitConfig: async () => ({})
+		});
+
+		await new Promise((r) => setTimeout(r, 20));
+		sandbox.GitAlphaBanner.show({
+			tone: 'danger',
+			title: 'Critical Error',
+			message: 'Must acknowledge',
+			dismissible: false
+		});
+		assert.equal(elements['ga-central-banner'].hidden, false);
+		(docListeners.keydown || []).forEach((fn) => fn({ key: 'Escape' }));
+		assert.equal(elements['ga-central-banner'].hidden, false);
+	});
+
+	it('generates SSH key, displays public key, and verifies GitHub SSH connection', async () => {
+		const { elements } = bootOnboarding({
+			getAuthStatus: async () => ({ onboardingCompleted: false, authenticated: false, hasDefaultClientId: false }),
+			checkGitEnv: async () => ({ installed: true, version: '2.47.1', meetsMinimum: true }),
+			installGitEnv: async () => ({}),
+			onInstallProgress: () => () => {},
+			checkGitConfig: async () => ({ configured: false, userName: '', userEmail: '' }),
+			saveGitConfig: async () => ({ configured: true }),
+			getSshStatus: async () => ({ exists: false, keyPath: '', publicKey: '' }),
+			generateSshKey: async () => ({ exists: true, keyPath: 'C:/Users/pc/.ssh/id_ed25519_gitalpha', publicKey: 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITest git-alpha@machine' }),
+			verifySshConnection: async () => ({ login: 'NomanRafique01', name: 'NomanRafique01', email: 'NomanRafique01@users.noreply.github.com', avatarUrl: '', authMode: 'ssh' }),
+			copyText: async () => {}
+		});
+
+		await new Promise((r) => setTimeout(r, 20));
+		elements['ob-git-continue-btn'].click();
+		elements['ob-gh-ssh-toggle'].click();
+		elements['ob-gh-ssh-generate'].click();
+		await new Promise((r) => setTimeout(r, 20));
+
+		assert.equal(elements['ob-gh-ssh-key-wrap'].hidden, false);
+		assert.match(elements['ob-gh-ssh-pubkey'].textContent, /^ssh-ed25519 /);
+
+		elements['ob-gh-ssh-verify'].click();
+		await new Promise((r) => setTimeout(r, 20));
+		assert.equal(elements['ob-step-identity'].hidden, false);
+		assert.equal(elements['ob-id-name'].value, 'NomanRafique01');
 	});
 });

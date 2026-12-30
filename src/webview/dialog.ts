@@ -371,32 +371,63 @@ class Dialog {
 			}
 			contentElem.appendChild(dialog);
 
-			const contentWidth = contentElem.clientWidth || document.body.clientWidth;
+			const scrollElem = document.getElementById('graph-scroll');
+			const contentWidth = contentElem.clientWidth || (scrollElem ? scrollElem.clientWidth : document.body.clientWidth);
 			const dialogWidth = dialog.offsetWidth;
 			const dialogHeight = dialog.offsetHeight;
-			const badgeLeft = badgeElem.offsetLeft;
-			const badgeTop = badgeElem.offsetTop;
-			const badgeWidth = badgeElem.offsetWidth;
+			const contentRect = contentElem.getBoundingClientRect();
+			const badgeRect = badgeElem.getBoundingClientRect();
+			const badgeLeft = badgeRect.left - contentRect.left;
+			const badgeRight = badgeRect.right - contentRect.left;
+			const badgeTop = badgeRect.top - contentRect.top;
+			const badgeHeight = badgeElem.offsetHeight;
 			const margin = 8;
+			const scrollMargin = 12;
+			const gap = 6;
 			const side = badgeElem.dataset.side === 'left' ? 'left' : 'right';
+			const rightMargin = scrollElem !== null && scrollElem.scrollHeight > scrollElem.clientHeight ? 50 : margin;
 
 			let left = side === 'left'
-				? (badgeLeft + badgeWidth - dialogWidth)
+				? (badgeRight - dialogWidth)
 				: badgeLeft;
-			left = Math.max(margin, Math.min(left, contentWidth - dialogWidth - margin));
-
-			const top = Math.max(margin, badgeTop - dialogHeight - 6);
+			left = Math.max(margin, Math.min(left, contentWidth - dialogWidth - rightMargin));
 			dialog.style.left = left + 'px';
+
+			const canFitAboveInContent = badgeTop - dialogHeight - gap >= margin;
+			let top = canFitAboveInContent
+				? (badgeTop - dialogHeight - gap)
+				: (badgeTop + badgeHeight + gap);
 			dialog.style.top = top + 'px';
 
-			const scrollElem = document.getElementById('graph-scroll');
 			if (scrollElem !== null) {
 				const viewRect = scrollElem.getBoundingClientRect();
 				const dlgRect = dialog.getBoundingClientRect();
-				if (dlgRect.top < viewRect.top + 8) {
-					const delta = dlgRect.top - (viewRect.top + 8);
-					const reduceMotion = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-					scrollElem.scrollBy({ top: delta, behavior: reduceMotion ? 'auto' : 'smooth' });
+				const reduceMotion = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+				let scrollDelta = 0;
+
+				if (canFitAboveInContent) {
+					const neededUp = Math.max(0, (viewRect.top + scrollMargin) - dlgRect.top);
+					const availableUp = Math.max(0, scrollElem.scrollTop);
+					const maxUpWithoutHidingBadge = Math.max(0, (viewRect.bottom - scrollMargin) - badgeRect.bottom);
+					if (neededUp > 0) {
+						scrollDelta = -Math.min(neededUp, availableUp, maxUpWithoutHidingBadge);
+					} else if (badgeRect.bottom > viewRect.bottom - scrollMargin) {
+						const neededDown = badgeRect.bottom - (viewRect.bottom - scrollMargin);
+						const availableDown = Math.max(0, scrollElem.scrollHeight - scrollElem.clientHeight - scrollElem.scrollTop);
+						const maxDownWithoutHidingDlg = Math.max(0, dlgRect.top - (viewRect.top + scrollMargin));
+						scrollDelta = Math.min(neededDown, availableDown, maxDownWithoutHidingDlg);
+					}
+				} else {
+					const neededDown = Math.max(0, dlgRect.bottom - (viewRect.bottom - scrollMargin));
+					const availableDown = Math.max(0, scrollElem.scrollHeight - scrollElem.clientHeight - scrollElem.scrollTop);
+					const maxDownWithoutHidingBadge = Math.max(0, badgeRect.top - (viewRect.top + scrollMargin));
+					if (neededDown > 0) {
+						scrollDelta = Math.min(neededDown, availableDown, maxDownWithoutHidingBadge);
+					}
+				}
+
+				if (Math.abs(scrollDelta) > 1 && typeof scrollElem.scrollBy === 'function') {
+					scrollElem.scrollBy({ top: scrollDelta, behavior: reduceMotion ? 'auto' : 'smooth' });
 				}
 			}
 
