@@ -23,6 +23,7 @@ pub struct GitCheckResult {
     pub version: Option<String>,
     pub meets_minimum: bool,
     pub executable_path: Option<String>,
+    pub on_path: bool,
     pub error: Option<String>,
 }
 
@@ -69,6 +70,53 @@ pub fn resolve_git_executable_windows_in(candidates: &[PathBuf]) -> Option<PathB
     candidates.iter().find(|p| p.is_file()).cloned()
 }
 
+pub fn parse_reg_query_value(stdout: &str, value_name: &str) -> Option<PathBuf> {
+    for line in stdout.lines() {
+        let trimmed = line.trim();
+        if let Some(rest) = trimmed.strip_prefix(value_name) {
+            // `reg query` prints: `<Name>    REG_SZ    <Value>`
+            if let Some(idx) = rest.find("REG_") {
+                let after_type = &rest[idx..];
+                if let Some(ws) = after_type.find(char::is_whitespace) {
+                    let val = after_type[ws..].trim().trim_matches('"');
+                    if !val.is_empty() {
+                        return Some(PathBuf::from(val));
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+#[cfg(target_os = "windows")]
+async fn query_windows_git_registry_roots() -> Vec<PathBuf> {
+    let queries = [
+        (r"HKLM\SOFTWARE\GitForWindows", "InstallPath"),
+        (r"HKCU\SOFTWARE\GitForWindows", "InstallPath"),
+        (r"HKLM\SOFTWARE\WOW6432Node\GitForWindows", "InstallPath"),
+        (
+            r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Git_is1",
+            "InstallLocation",
+        ),
+        (
+            r"HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Git_is1",
+            "InstallLocation",
+        ),
+    ];
+    let mut roots = Vec::new();
+    for (key, value_name) in queries {
+        if let Ok((0, stdout, _)) = run_headless_command("reg", &["query", key, "/v", value_name], &[]).await {
+            if let Some(root) = parse_reg_query_value(&stdout, value_name) {
+                if !roots.contains(&root) {
+                    roots.push(root);
+                }
+            }
+        }
+    }
+    roots
+}
+
 pub fn resolve_git_executable_windows() -> Option<PathBuf> {
     let mut candidates = vec![
         PathBuf::from(r"C:\Program Files\Git\cmd\git.exe"),
@@ -78,6 +126,85 @@ pub fn resolve_git_executable_windows() -> Option<PathBuf> {
         candidates.push(PathBuf::from(local_app_data).join(r"Programs\Git\cmd\git.exe"));
     }
     resolve_git_executable_windows_in(&candidates)
+}
+
+#[cfg(target_os = "windows")]
+async fn resolve_git_executable_windows_all() -> Option<PathBuf> {
+    let mut candidates = Vec::new();
+    for root in query_windows_git_registry_roots().await {
+        candidates.push(root.join("cmd").join("git.exe"));
+        candidates.push(root.join("bin").join("git.exe"));
+    }
+    if let Some(found) = resolve_git_executable_windows_in(&candidates) {
+        return Some(found);
+    }
+    resolve_git_executable_windows()
+}
+
+#[cfg(target_os = "linux")]
+fn resolve_git_executable_linux() -> Option<PathBuf> {
+    let mut candidates = vec![
+        PathBuf::from("/usr/bin/git"),
+        PathBuf::from("/usr/local/bin/git"),
+        PathBuf::from("/bin/git"),
+        PathBuf::from("/home/linuxbrew/.linuxbrew/bin/git"),
+        PathBuf::from("/snap/bin/git"),
+    ];
+    if let Ok(home) = std::env::var("HOME") {
+        candidates.push(PathBuf::from(home).join(".local/bin/git"));
+    }
+    resolve_git_executable_windows_in(&candidates)
+}
+
+/// Normalize a directory path string for PATH comparison.
+fn normalize_dir_for_compare(dir: &Path) -> String {
+    let s = dir.to_string_lossy().trim().trim_end_matches(['\\', '/']).to_string();
+    #[cfg(target_os = "windows")]
+    {
+        s.to_ascii_lowercase()
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        s
+    }
+}
+
+pub fn path_contains_dir(path_env: &str, dir: &Path) -> bool {
+    let target = normalize_dir_for_compare(dir);
+    if target.is_empty() {
+        return false;
+    }
+    std::env::split_paths(path_env).any(|entry| normalize_dir_for_compare(&entry) == target)
+}
+
+pub fn append_dir_to_path_string(current_path: &str, dir: &Path) -> String {
+    if path_contains_dir(current_path, dir) {
+        return current_path.to_string();
+    }
+    let dir_str = dir.to_string_lossy();
+    let trimmed = current_path.trim_end_matches([';', ':']);
+    if trimmed.is_empty() {
+        dir_str.to_string()
+    } else {
+        let sep = if cfg!(target_os = "windows") { ";" } else { ":" };
+        format!("{trimmed}{sep}{dir_str}")
+    }
+}
+
+pub fn upsert_shell_path_line(content: &str, dir: &Path) -> String {
+    let dir_str = dir.to_string_lossy();
+    let export_line = format!("export PATH=\"{dir_str}:$PATH\"");
+    if content.lines().any(|line| line.contains(dir_str.as_ref())) {
+        return content.to_string();
+    }
+    let mut out = content.to_string();
+    if !out.is_empty() && !out.ends_with('\n') {
+        out.push('\n');
+    }
+    out.push_str("# Added by Git Alpha\n");
+    out.push_str(&export_line);
+    out.push('\n');
+    out
 }
 
 /// Prepend a directory to the current process `PATH` so newly installed Git works without restart.
@@ -92,6 +219,35 @@ pub fn prepend_to_process_path(dir: &Path) {
     }
 }
 
+pub async fn validate_git_executable(exe: &Path, on_path: bool) -> Result<GitCheckResult, String> {
+    let exe_str = exe.to_string_lossy().to_string();
+    let (code, stdout, stderr) = run_headless_command(&exe_str, &["--version"], &[]).await?;
+    if code != 0 {
+        return Err(if stderr.trim().is_empty() {
+            "Selected file did not respond to `git --version`.".to_string()
+        } else {
+            stderr.trim().to_string()
+        });
+    }
+    let trimmed = stdout.trim();
+    let ver_str = trimmed.strip_prefix("git version ").unwrap_or(trimmed).to_string();
+    let meets = parse_git_version(trimmed).map(meets_minimum_version).unwrap_or(false);
+    if !meets {
+        return Err(format!("Git {ver_str} is below the minimum supported version (2.25.0)."));
+    }
+    if let Some(parent) = exe.parent() {
+        prepend_to_process_path(parent);
+    }
+    Ok(GitCheckResult {
+        installed: true,
+        version: Some(ver_str),
+        meets_minimum: meets,
+        executable_path: Some(exe_str),
+        on_path,
+        error: None,
+    })
+}
+
 /// Check if `git` is installed and meets the minimum version requirement.
 pub async fn check_git_environment() -> GitCheckResult {
     if let Ok((0, stdout, _)) = run_headless_command("git", &["--version"], &[]).await {
@@ -103,27 +259,30 @@ pub async fn check_git_environment() -> GitCheckResult {
             version: Some(ver_str),
             meets_minimum: meets,
             executable_path: Some("git".to_string()),
+            on_path: true,
             error: None,
         };
     }
 
     #[cfg(target_os = "windows")]
-    if let Some(exe) = resolve_git_executable_windows() {
-        if let Some(parent) = exe.parent() {
-            prepend_to_process_path(parent);
+    if let Some(exe) = resolve_git_executable_windows_all().await {
+        let on_path = exe
+            .parent()
+            .and_then(|dir| std::env::var("PATH").ok().map(|p| path_contains_dir(&p, dir)))
+            .unwrap_or(false);
+        if let Ok(res) = validate_git_executable(&exe, on_path).await {
+            return res;
         }
-        let exe_str = exe.to_string_lossy().to_string();
-        if let Ok((0, stdout, _)) = run_headless_command(&exe_str, &["--version"], &[]).await {
-            let trimmed = stdout.trim();
-            let ver_str = trimmed.strip_prefix("git version ").unwrap_or(trimmed).to_string();
-            let meets = parse_git_version(trimmed).map(meets_minimum_version).unwrap_or(false);
-            return GitCheckResult {
-                installed: true,
-                version: Some(ver_str),
-                meets_minimum: meets,
-                executable_path: Some(exe_str),
-                error: None,
-            };
+    }
+
+    #[cfg(target_os = "linux")]
+    if let Some(exe) = resolve_git_executable_linux() {
+        let on_path = exe
+            .parent()
+            .and_then(|dir| std::env::var("PATH").ok().map(|p| path_contains_dir(&p, dir)))
+            .unwrap_or(false);
+        if let Ok(res) = validate_git_executable(&exe, on_path).await {
+            return res;
         }
     }
 
@@ -132,8 +291,87 @@ pub async fn check_git_environment() -> GitCheckResult {
         version: None,
         meets_minimum: false,
         executable_path: None,
+        on_path: false,
         error: Some("Git is not installed or not found on PATH.".to_string()),
     }
+}
+
+pub async fn add_git_to_path(executable_path: Option<&str>) -> Result<GitCheckResult, String> {
+    let exe_path = match executable_path.map(str::trim).filter(|s| !s.is_empty() && *s != "git") {
+        Some(raw) => PathBuf::from(raw),
+        None => {
+            #[cfg(target_os = "windows")]
+            {
+                resolve_git_executable_windows_all()
+                    .await
+                    .ok_or_else(|| "Could not locate git.exe on your system.".to_string())?
+            }
+            #[cfg(target_os = "linux")]
+            {
+                resolve_git_executable_linux()
+                    .ok_or_else(|| "Could not locate git on your system.".to_string())?
+            }
+            #[cfg(not(any(target_os = "windows", target_os = "linux")))]
+            {
+                return Err("Adding Git to PATH is supported on Windows and Linux.".to_string());
+            }
+        }
+    };
+
+    let dir = exe_path
+        .parent()
+        .ok_or_else(|| "Invalid Git executable path.".to_string())?;
+
+    // Validate before mutating persistent PATH.
+    let mut result = validate_git_executable(&exe_path, true).await?;
+
+    #[cfg(target_os = "windows")]
+    {
+        let current_user_path = match run_headless_command("reg", &["query", r"HKCU\Environment", "/v", "Path"], &[]).await {
+            Ok((0, stdout, _)) => parse_reg_query_value(&stdout, "Path")
+                .map(|p| p.to_string_lossy().to_string())
+                .unwrap_or_default(),
+            _ => String::new(),
+        };
+        let updated = append_dir_to_path_string(&current_user_path, dir);
+        let ps_cmd = "[Environment]::SetEnvironmentVariable('Path', $env:GITALPHA_NEW_PATH, 'User')";
+        let (code, _, stderr) = run_headless_command(
+            "powershell",
+            &["-NoProfile", "-NonInteractive", "-Command", ps_cmd],
+            &[("GITALPHA_NEW_PATH", updated.as_str())],
+        )
+        .await?;
+        if code != 0 {
+            return Err(format!("Failed to update Windows User PATH: {}", stderr.trim()));
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        let home = std::env::var("HOME")
+            .map(PathBuf::from)
+            .map_err(|_| "HOME directory is not set.".to_string())?;
+        let mut updated_any = false;
+        for rc_name in [".profile", ".bashrc", ".zshrc"] {
+            let rc_path = home.join(rc_name);
+            if rc_name == ".profile" || rc_path.exists() {
+                let existing = std::fs::read_to_string(&rc_path).unwrap_or_default();
+                let next = upsert_shell_path_line(&existing, dir);
+                if next != existing {
+                    std::fs::write(&rc_path, next)
+                        .map_err(|e| format!("Failed to update {}: {e}", rc_path.display()))?;
+                }
+                updated_any = true;
+            }
+        }
+        if !updated_any {
+            return Err("No shell profile file could be updated.".to_string());
+        }
+    }
+
+    prepend_to_process_path(dir);
+    result.on_path = true;
+    Ok(result)
 }
 
 fn bytes_to_mb(bytes: u64) -> f64 {
@@ -448,19 +686,20 @@ pub async fn install_git_environment(app: AppHandle) -> Result<GitCheckResult, S
                     downloaded_mb: 0.0,
                     total_mb: 0.0,
                     remaining_seconds: None,
-                    message: "Installing Git silently...".to_string(),
+                    message: "Opening Git installation wizard...".to_string(),
                 },
             );
             let exe_str = temp_exe.to_string_lossy().to_string();
-            let (code, _, stderr) = run_headless_command(
-                &exe_str,
-                &["/VERYSILENT", "/NORESTART", "/NOCANCEL", "/SP-"],
-                &[],
-            )
-            .await?;
+            let status = Command::new(&exe_str)
+                .status()
+                .await
+                .map_err(|e| format!("Failed to launch Git installer wizard: {e}"))?;
             let _ = tokio::fs::remove_file(&temp_exe).await;
-            if code != 0 {
-                return Err(format!("Git installer exited with code {code}: {stderr}"));
+            if !status.success() {
+                return Err(format!(
+                    "Git installation wizard exited with code {:?}",
+                    status.code()
+                ));
             }
         }
 
@@ -569,6 +808,14 @@ mod tests {
         assert_eq!(parse_git_version("git version 2.39.5"), Some((2, 39, 5)));
         assert_eq!(parse_git_version("2.25.0"), Some((2, 25, 0)));
         assert_eq!(parse_git_version("not-a-version"), None);
+        assert_eq!(
+            parse_git_version("BUG (fork bomb): C:\\Program Files\\Git\\bin\\git.exe"),
+            None
+        );
+        assert_eq!(parse_git_version(""), None);
+
+        assert_eq!(compute_percent(0, 0), 0);
+        assert_eq!(compute_percent(9999, 100), 100);
 
         assert!(meets_minimum_version((2, 47, 1)));
         assert!(meets_minimum_version((2, 25, 0)));
@@ -600,6 +847,36 @@ mod tests {
         let headers = "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: 65536\r\n\r\n";
         assert_eq!(parse_content_length_from_headers(headers), 65536);
         assert_eq!(parse_content_length_from_headers("HTTP/1.1 200 OK\r\n\r\n"), 0);
+    }
+
+    #[test]
+    fn parses_reg_query_and_updates_path_idempotently() {
+        let reg_out = "\r\nHKEY_LOCAL_MACHINE\\SOFTWARE\\GitForWindows\r\n    InstallPath    REG_SZ    D:\\Tools\\Git\r\n";
+        assert_eq!(
+            parse_reg_query_value(reg_out, "InstallPath"),
+            Some(PathBuf::from(r"D:\Tools\Git"))
+        );
+        assert_eq!(parse_reg_query_value(reg_out, "MissingKey"), None);
+
+        let dir = Path::new(r"D:\Tools\Git\cmd");
+        let base_path = r"C:\Windows\System32;C:\Program Files\nodejs";
+        assert!(!path_contains_dir(base_path, dir));
+
+        let updated = append_dir_to_path_string(base_path, dir);
+        assert!(path_contains_dir(&updated, dir));
+        // Idempotent: appending again does not duplicate
+        assert_eq!(append_dir_to_path_string(&updated, dir), updated);
+
+        // Trailing slash / case-insensitive match on Windows
+        #[cfg(target_os = "windows")]
+        assert!(path_contains_dir(r"C:\Windows;d:\tools\git\cmd\", dir));
+
+        // Linux shell rc upsert is idempotent
+        let rc = "export FOO=bar\n";
+        let unix_dir = Path::new("/opt/git/bin");
+        let rc_updated = upsert_shell_path_line(rc, unix_dir);
+        assert!(rc_updated.contains("export PATH=\"/opt/git/bin:$PATH\""));
+        assert_eq!(upsert_shell_path_line(&rc_updated, unix_dir), rc_updated);
     }
 
     #[tokio::test]
