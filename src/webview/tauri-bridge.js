@@ -112,6 +112,10 @@
 		onOverlayWheel: function (callback) { return subscribe('overlay:wheel', callback); },
 		checkGitEnv: function () { return invoke('setup_check_git'); },
 		installGitEnv: function () { return invoke('setup_install_git'); },
+		addGitToPath: function (executablePath) {
+			return invoke('setup_add_git_to_path', { executablePath: executablePath || null });
+		},
+		locateGitExecutable: function () { return invoke('setup_locate_git'); },
 		onInstallProgress: function (callback) { return subscribe('setup:install-progress', callback); },
 		checkGitConfig: function () { return invoke('setup_check_git_config'); },
 		saveGitConfig: function (userName, userEmail, defaultBranch) {
@@ -123,7 +127,13 @@
 			return invoke('auth_poll_device_flow', { deviceCode: deviceCode, clientId: clientId || null });
 		},
 		loginWithPat: function (token) { return invoke('auth_login_pat', { token: token }); },
+		autoConnectGitHub: function () { return invoke('auth_auto_connect'); },
 		continueOffline: function () { return invoke('auth_continue_offline'); },
+		getSshStatus: function () { return invoke('auth_ssh_status'); },
+		generateSshKey: function (comment, forceRegenerate) {
+			return invoke('auth_ssh_generate', { comment: comment || null, forceRegenerate: Boolean(forceRegenerate) });
+		},
+		verifySshConnection: function () { return invoke('auth_ssh_verify'); },
 		logout: function () { return invoke('auth_logout'); },
 		completeOnboarding: function () { return invoke('setup_complete_onboarding'); },
 		getGGState: function () {
