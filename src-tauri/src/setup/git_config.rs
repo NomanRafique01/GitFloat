@@ -1,3 +1,4 @@
+use super::git_env::check_git_environment;
 use super::run_headless_command;
 use serde::Serialize;
 use std::path::Path;
@@ -9,6 +10,12 @@ pub struct GitConfigStatus {
     pub user_name: String,
     pub user_email: String,
     pub default_branch: String,
+    pub suggested_name: String,
+}
+
+async fn resolve_git_bin() -> String {
+    let check = check_git_environment().await;
+    check.executable_path.unwrap_or_else(|| "git".to_string())
 }
 
 async fn read_global_key(key: &str, config_override: Option<&Path>) -> String {
@@ -17,7 +24,8 @@ async fn read_global_key(key: &str, config_override: Option<&Path>) -> String {
         None => Vec::new(),
     };
     let env_refs: Vec<(&str, &str)> = env_storage.iter().map(|(k, v)| (*k, v.as_str())).collect();
-    match run_headless_command("git", &["config", "--global", "--get", key], &env_refs).await {
+    let git_bin = resolve_git_bin().await;
+    match run_headless_command(&git_bin, &["config", "--global", "--get", key], &env_refs).await {
         Ok((0, stdout, _)) => stdout.trim().to_string(),
         _ => String::new(),
     }
@@ -29,8 +37,9 @@ async fn write_global_key(key: &str, value: &str, config_override: Option<&Path>
         None => Vec::new(),
     };
     let env_refs: Vec<(&str, &str)> = env_storage.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    let git_bin = resolve_git_bin().await;
     let (code, _, stderr) =
-        run_headless_command("git", &["config", "--global", key, value], &env_refs).await?;
+        run_headless_command(&git_bin, &["config", "--global", key, value], &env_refs).await?;
     if code == 0 {
         Ok(())
     } else {
@@ -43,6 +52,14 @@ pub async fn check_git_config(config_override: Option<&Path>) -> GitConfigStatus
     let user_email = read_global_key("user.email", config_override).await;
     let default_branch = read_global_key("init.defaultBranch", config_override).await;
 
+    let suggested_name = if !user_name.is_empty() {
+        user_name.clone()
+    } else {
+        std::env::var("USERNAME")
+            .or_else(|_| std::env::var("USER"))
+            .unwrap_or_default()
+    };
+
     GitConfigStatus {
         configured: !user_name.is_empty() && !user_email.is_empty(),
         user_name,
@@ -52,6 +69,7 @@ pub async fn check_git_config(config_override: Option<&Path>) -> GitConfigStatus
         } else {
             default_branch
         },
+        suggested_name,
     }
 }
 
