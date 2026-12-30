@@ -1,5 +1,15 @@
 /* ─── Git Alpha Onboarding, Login & Central Blurred Banner System ─────────── */
 
+body:has(#onboarding-overlay:not([hidden])) .topbar-left {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+body:has(#onboarding-overlay:not([hidden])) .topbar {
+  background: var(--color-ground);
+  border-bottom-color: transparent;
+}
+
 .onboarding-overlay {
   position: fixed;
   top: var(--topbar-height);
@@ -8,11 +18,17 @@
   left: 0;
   z-index: 900;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
-  padding: clamp(1rem, 3vw, 2.5rem);
+  padding: clamp(0.75rem, 2.5vw, 2rem);
   background: var(--color-ground);
   overflow-y: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.onboarding-overlay::-webkit-scrollbar {
+  display: none;
 }
 
 .onboarding-overlay[hidden] {
@@ -20,18 +36,19 @@
 }
 
 .onboarding-shell {
-  width: min(460px, 100%);
+  width: min(clamp(300px, 90vw, 540px), 100%);
+  margin: auto 0;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 20px;
-  animation: ga-fade-up 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  align-items: stretch;
+  gap: clamp(14px, 2vh, 22px);
+  animation: ga-fade-up 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes ga-fade-up {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
@@ -39,92 +56,90 @@
   }
 }
 
-/* ─── Centered Large Logo Hero ───────────────────────────────────────────── */
+/* ─── Hero ───────────────────────────────────────────────────────────────── */
 .onboarding-hero {
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .onboarding-logo-wrap {
-  width: 76px;
-  height: 76px;
-  border-radius: 18px;
+  width: clamp(64px, 7vw, 88px);
+  height: clamp(64px, 7vw, 88px);
   display: grid;
   place-items: center;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border-strong);
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28);
+  margin-bottom: clamp(2px, 0.5vh, 6px);
 }
 
 .onboarding-logo {
-  width: 52px;
-  height: 52px;
+  width: clamp(56px, 6vw, 80px);
+  height: clamp(56px, 6vw, 80px);
   object-fit: contain;
   display: block;
 }
 
 .onboarding-title {
   margin: 0;
-  font-size: 1.5rem;
+  font-size: clamp(1.25rem, 1.05rem + 1vw, 1.75rem);
   font-weight: 700;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.025em;
   color: var(--color-ink);
 }
 
 .onboarding-subtitle {
   margin: 0;
-  font-size: 0.875rem;
+  font-size: clamp(0.8125rem, 0.78rem + 0.22vw, 0.9375rem);
   color: var(--color-ink-muted);
-  line-height: 1.45;
-  max-width: 38ch;
+  line-height: 1.5;
+  max-width: 40ch;
 }
 
 /* ─── Stepper Indicator ──────────────────────────────────────────────────── */
 .onboarding-steps {
-  display: flex;
-  align-items: center;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
   gap: 8px;
 }
 
 .onboarding-step-dot {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  border-radius: 999px;
-  font-size: 0.72rem;
+  justify-content: center;
+  padding: 0 4px 10px;
+  font-size: 0.78rem;
   font-weight: 600;
   color: var(--color-ink-subtle);
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+  border-bottom: 2px solid var(--color-border);
+  transition: color 150ms ease, border-color 150ms ease;
 }
 
 .onboarding-step-dot.is-active {
   color: var(--color-ink);
-  background: var(--color-surface-raised);
-  border-color: var(--color-border-strong);
+  border-bottom-color: var(--color-accent);
 }
 
 .onboarding-step-dot.is-done {
-  color: var(--color-success);
-  border-color: color-mix(in srgb, var(--color-success) 45%, var(--color-border));
+  color: var(--color-ink-muted);
+  border-bottom-color: var(--color-ink-muted);
 }
 
-/* ─── Card Container ─────────────────────────────────────────────────────── */
+/* ─── Surface Container ──────────────────────────────────────────────────── */
 .onboarding-card {
   width: 100%;
-  padding: 22px;
+  padding: clamp(18px, 3vw, 30px);
   border-radius: var(--radius-md);
   background: var(--color-surface);
-  border: 1px solid var(--color-border-strong);
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.28);
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: clamp(14px, 2vw, 20px);
+}
+
+.onboarding-step-pane {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(14px, 2vw, 18px);
 }
 
 .onboarding-step-pane[hidden] {
@@ -133,56 +148,46 @@
 
 .onboarding-card-header {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 8px 12px;
 }
 
 .onboarding-card-title {
   margin: 0;
-  font-size: 1rem;
+  font-size: clamp(0.95rem, 0.9rem + 0.25vw, 1.125rem);
   font-weight: 650;
+  letter-spacing: -0.015em;
   color: var(--color-ink);
 }
 
 .onboarding-card-desc {
   margin: 0;
-  font-size: 0.8125rem;
+  font-size: clamp(0.8rem, 0.77rem + 0.16vw, 0.875rem);
   color: var(--color-ink-muted);
-  line-height: 1.45;
+  line-height: 1.5;
 }
 
-/* ─── Status Badge ───────────────────────────────────────────────────────── */
+/* ─── Inline Status Label (No Green, No Pill Clutter) ───────────────────── */
 .ga-status-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 9px;
-  border-radius: 999px;
-  font-size: 0.72rem;
+  font-size: 0.78rem;
   font-weight: 600;
-  border: 1px solid var(--color-border-strong);
-  background: var(--color-surface-raised);
-  color: var(--color-ink-muted);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-ink-subtle);
   white-space: nowrap;
 }
 
 .ga-status-pill.is-ok {
-  color: var(--color-success);
-  border-color: color-mix(in srgb, var(--color-success) 45%, var(--color-border));
-  background: color-mix(in srgb, var(--color-success) 10%, var(--color-surface));
+  color: var(--color-ink);
 }
 
 .ga-status-pill.is-warn {
   color: var(--color-warning);
-  border-color: color-mix(in srgb, var(--color-warning) 45%, var(--color-border));
-  background: color-mix(in srgb, var(--color-warning) 10%, var(--color-surface));
 }
 
 .ga-status-pill.is-error {
   color: var(--color-danger);
-  border-color: color-mix(in srgb, var(--color-danger) 45%, var(--color-border));
-  background: color-mix(in srgb, var(--color-danger) 10%, var(--color-surface));
 }
 
 /* ─── Progress Bar (Git Installer) ───────────────────────────────────────── */
@@ -281,14 +286,14 @@
 
 .ga-input {
   width: 100%;
-  height: 36px;
-  padding: 0 10px;
+  height: 40px;
+  padding: 0 12px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--color-border-strong);
+  border: 1px solid var(--color-border);
   background: var(--color-surface-raised);
   color: var(--color-ink);
   font-family: inherit;
-  font-size: 0.84rem;
+  font-size: 0.85rem;
   outline: none;
   transition: border-color 140ms ease;
 }
@@ -300,37 +305,55 @@
 .ga-actions-row {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   flex-wrap: wrap;
   gap: 10px;
+  margin-top: 4px;
+}
+
+.ga-actions-footer {
+  justify-content: flex-start;
+  padding-top: 4px;
+}
+
+.ga-actions-start {
+  justify-content: flex-start;
 }
 
 .ga-actions-row .button-primary,
-.ga-actions-row .button-quiet {
+.ga-actions-row .button-quiet,
+.ga-auth-option-head .button-primary,
+.ga-auth-option-head .button-quiet {
   min-height: 36px;
   padding: 0 14px;
   font-size: 0.82rem;
   font-weight: 600;
   border-radius: var(--radius-sm);
   cursor: pointer;
+  white-space: nowrap;
 }
 
-.ga-actions-row .button-primary {
+.ga-actions-row .button-primary,
+.ga-auth-option-head .button-primary {
   background: var(--color-accent);
   color: var(--color-accent-ink);
-  border: 1px solid var(--color-accent-border);
+  border: 1px solid transparent;
 }
 
-.ga-actions-row .button-primary:hover:not(:disabled) {
-  background: var(--color-accent-hover);
+.ga-actions-row .button-primary:hover:not(:disabled),
+.ga-auth-option-head .button-primary:hover:not(:disabled) {
+  background: var(--color-accent-strong);
 }
 
-.ga-actions-row .button-quiet {
+.ga-actions-row .button-quiet,
+.ga-auth-option-head .button-quiet {
   background: var(--color-surface-raised);
   color: var(--color-ink);
-  border: 1px solid var(--color-border-strong);
+  border: 1px solid var(--color-border);
 }
 
-.ga-actions-row .button-quiet:hover:not(:disabled) {
+.ga-actions-row .button-quiet:hover:not(:disabled),
+.ga-auth-option-head .button-quiet:hover:not(:disabled) {
   background: var(--color-surface-hover);
 }
 
@@ -356,6 +379,16 @@
   color: var(--color-ink);
 }
 
+.ga-method-page {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(14px, 2vw, 18px);
+}
+
+.ga-method-page[hidden] {
+  display: none;
+}
+
 .ga-inline-panel[hidden] {
   display: none;
 }
@@ -363,11 +396,117 @@
 .ga-inline-panel {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 12px;
+  gap: 12px;
+}
+
+.ga-inline-notice[hidden] {
+  display: none;
+}
+
+.ga-inline-notice {
+  padding: 10px 12px;
   border-radius: var(--radius-sm);
   background: var(--color-surface-raised);
+  border-left: 3px solid var(--color-accent);
+  color: var(--color-ink);
+  font-size: 0.81rem;
+  line-height: 1.45;
+}
+
+.ga-inline-notice.is-warning {
+  border-left-color: var(--color-warning);
+}
+
+.ga-inline-notice.is-info {
+  border-left-color: var(--color-ink-muted);
+}
+
+.ga-method-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ga-method-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--color-surface-raised);
+  border: 1px solid transparent;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, transform 100ms ease;
+}
+
+.ga-method-item:hover:not(:disabled) {
+  background: var(--color-surface-hover);
+  border-color: var(--color-border-strong);
+}
+
+.ga-method-item:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.ga-method-item:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.ga-method-item:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.ga-method-chevron {
+  font-size: 1.1rem;
+  line-height: 1;
+  color: var(--color-ink-subtle);
+  flex-shrink: 0;
+  transition: color 140ms ease, transform 140ms ease;
+}
+
+.ga-method-item:hover:not(:disabled) .ga-method-chevron {
+  color: var(--color-ink);
+  transform: translateX(2px);
+}
+
+.ga-auth-option-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ga-auth-option-title {
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+.ga-auth-option-sub {
+  font-size: 0.76rem;
+  color: var(--color-ink-muted);
+}
+
+.ga-ssh-key-box {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--color-ground);
   border: 1px solid var(--color-border);
+  color: var(--color-ink);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.72rem;
+  line-height: 1.4;
+  word-break: break-all;
+  max-height: 82px;
+  overflow-y: auto;
+  user-select: all;
 }
 
 /* ─── Central Blurred Notification Banner ────────────────────────────────── */
@@ -431,8 +570,8 @@
 }
 
 .ga-central-banner-card[data-tone="success"] .ga-central-banner-icon {
-  background: color-mix(in srgb, var(--color-success) 16%, transparent);
-  color: var(--color-success);
+  background: var(--color-surface-hover);
+  color: var(--color-ink);
 }
 
 .ga-central-banner-card[data-tone="danger"] .ga-central-banner-icon {
@@ -479,6 +618,21 @@
 
 .ga-toast[hidden] {
   display: none;
+}
+
+@media (max-width: 480px) {
+  .onboarding-overlay {
+    align-items: flex-start;
+    padding: 16px;
+  }
+  .ga-auth-option-head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .ga-auth-option-head .button-primary,
+  .ga-auth-option-head .button-quiet {
+    width: 100%;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

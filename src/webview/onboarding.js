@@ -95,9 +95,13 @@
 
 	var gitStatusPill = document.getElementById('ob-git-pill');
 	var gitDesc = document.getElementById('ob-git-desc');
+	var gitNotice = document.getElementById('ob-git-notice');
 	var gitCheckBtn = document.getElementById('ob-git-check-btn');
+	var gitLocateBtn = document.getElementById('ob-git-locate-btn');
 	var gitInstallBtn = document.getElementById('ob-git-install-btn');
 	var gitContinueBtn = document.getElementById('ob-git-continue-btn');
+	var lastGitExecutablePath = null;
+	var gitNeedsPathAdd = false;
 	var progressBox = document.getElementById('ob-progress-box');
 	var progressLabel = document.getElementById('ob-progress-label');
 	var progressStats = document.getElementById('ob-progress-stats');
@@ -105,17 +109,33 @@
 
 	var ghStatusPill = document.getElementById('ob-gh-pill');
 	var ghConnectBtn = document.getElementById('ob-gh-connect-btn');
+	var ghMethodsView = document.getElementById('ob-gh-methods-view');
+	var ghPageOauth = document.getElementById('ob-gh-page-oauth');
+	var ghPagePat = document.getElementById('ob-gh-page-pat');
+	var ghPageSsh = document.getElementById('ob-gh-page-ssh');
+	var ghBackButtons = document.querySelectorAll('[data-gh-back]');
 	var ghOfflineBtn = document.getElementById('ob-gh-offline-btn');
+	var ghOauthToggleBtn = document.getElementById('ob-gh-oauth-toggle');
+	var ghOauthStartBtn = document.getElementById('ob-gh-oauth-start');
 	var ghPatToggleBtn = document.getElementById('ob-gh-pat-toggle');
 	var ghPatPanel = document.getElementById('ob-gh-pat-panel');
 	var ghPatInput = document.getElementById('ob-gh-pat-input');
 	var ghPatSubmitBtn = document.getElementById('ob-gh-pat-submit');
+	var ghSshToggleBtn = document.getElementById('ob-gh-ssh-toggle');
+	var ghSshPanel = document.getElementById('ob-gh-ssh-panel');
+	var ghSshGenerateBtn = document.getElementById('ob-gh-ssh-generate');
+	var ghSshOpenBtn = document.getElementById('ob-gh-ssh-open');
+	var ghSshKeyWrap = document.getElementById('ob-gh-ssh-key-wrap');
+	var ghSshPubKeyElem = document.getElementById('ob-gh-ssh-pubkey');
+	var ghSshCopyBtn = document.getElementById('ob-gh-ssh-copy');
+	var ghSshVerifyBtn = document.getElementById('ob-gh-ssh-verify');
 	var ghClientIdInput = document.getElementById('ob-gh-client-id');
 	var ghClientIdWrap = document.getElementById('ob-gh-client-id-wrap');
 	var ghDeviceBox = document.getElementById('ob-device-box');
 	var ghDeviceCodeElem = document.getElementById('ob-device-code');
 	var ghCopyCodeBtn = document.getElementById('ob-device-copy');
 	var ghDeviceHint = document.getElementById('ob-device-hint');
+	var hasDefaultClientId = false;
 
 	var idStatusPill = document.getElementById('ob-id-pill');
 	var idNameInput = document.getElementById('ob-id-name');
@@ -127,6 +147,17 @@
 	var pollTimer = null;
 	var unsubProgress = null;
 
+	function showGithubMethodPage(page) {
+		if (page === 'methods') stopDevicePolling();
+		if (ghMethodsView) ghMethodsView.hidden = page !== 'methods';
+		if (ghPageOauth) ghPageOauth.hidden = page !== 'oauth';
+		if (ghPagePat) ghPagePat.hidden = page !== 'pat';
+		if (ghPageSsh) ghPageSsh.hidden = page !== 'ssh';
+		if (page === 'ssh' && typeof gg.getSshStatus === 'function') {
+			gg.getSshStatus().then(renderSshKey).catch(function () {});
+		}
+	}
+
 	function setStep(activeStep) {
 		var order = ['git', 'github', 'identity'];
 		var activeIdx = order.indexOf(activeStep);
@@ -137,6 +168,9 @@
 				stepDots[name].classList.toggle('is-done', idx < activeIdx);
 			}
 		});
+		if (activeStep === 'github') {
+			showGithubMethodPage('methods');
+		}
 	}
 
 	function setPill(elem, toneClass, text) {
@@ -165,27 +199,63 @@
 	}
 
 	/* ─── Step 1: Git Check & Streaming Install ─────────────────────────── */
+	function formatGitVersion(ver) {
+		var raw = String(ver || '').trim();
+		var m = raw.match(/\d+\.\d+(?:\.\d+)?/);
+		return m ? 'v' + m[0] : (raw ? 'v' + raw : 'Ready');
+	}
+
+	function showGitNotice(tone, message) {
+		if (!gitNotice) return;
+		if (!message) {
+			gitNotice.hidden = true;
+			gitNotice.textContent = '';
+			gitNotice.className = 'ga-inline-notice';
+			return;
+		}
+		gitNotice.className = 'ga-inline-notice' + (tone ? ' is-' + tone : '');
+		gitNotice.textContent = message;
+		gitNotice.hidden = false;
+	}
+
+	function applyGitReadyState(res) {
+		lastGitExecutablePath = (res && res.executablePath) || null;
+		gitNeedsPathAdd = Boolean(res && res.onPath === false);
+		setPill(gitStatusPill, 'is-ok', formatGitVersion(res && res.version));
+		if (gitDesc) gitDesc.textContent = 'Git is already installed on your system.';
+		showGitNotice('', '');
+		if (gitCheckBtn) gitCheckBtn.hidden = true;
+		if (gitLocateBtn) gitLocateBtn.hidden = true;
+		if (gitInstallBtn) gitInstallBtn.hidden = true;
+		if (gitContinueBtn) {
+			gitContinueBtn.hidden = false;
+			gitContinueBtn.disabled = false;
+			gitContinueBtn.textContent = gitNeedsPathAdd ? 'Add to PATH & Continue' : 'Continue';
+		}
+		if (progressBox) progressBox.hidden = true;
+	}
+
 	function runGitCheck(showFailureBanner) {
 		setPill(gitStatusPill, '', 'Checking...');
+		showGitNotice('', '');
 		if (gitCheckBtn) gitCheckBtn.disabled = true;
 
 		return gg.checkGitEnv().then(function (res) {
 			if (gitCheckBtn) gitCheckBtn.disabled = false;
 			if (res && res.installed && res.meetsMinimum) {
-				setPill(gitStatusPill, 'is-ok', 'Installed · v' + (res.version || ''));
-				if (gitDesc) gitDesc.textContent = 'Git is ready on your system. You can proceed to connect GitHub.';
-				if (gitInstallBtn) gitInstallBtn.hidden = true;
-				if (gitContinueBtn) gitContinueBtn.hidden = false;
-				if (progressBox) progressBox.hidden = true;
+				applyGitReadyState(res);
 				return true;
 			}
+			gitNeedsPathAdd = false;
 			if (res && res.installed && !res.meetsMinimum) {
-				setPill(gitStatusPill, 'is-warn', 'Outdated · v' + (res.version || ''));
+				setPill(gitStatusPill, 'is-warn', 'Outdated ' + formatGitVersion(res.version));
 				if (gitDesc) gitDesc.textContent = 'Git 2.25+ is recommended for full compatibility. Update Git to continue.';
 			} else {
 				setPill(gitStatusPill, 'is-error', 'Not Installed');
 				if (gitDesc) gitDesc.textContent = 'Git was not detected on your system. Download and install Git automatically below.';
 			}
+			if (gitCheckBtn) gitCheckBtn.hidden = false;
+			if (gitLocateBtn) gitLocateBtn.hidden = true;
 			if (gitInstallBtn) {
 				gitInstallBtn.hidden = false;
 				gitInstallBtn.disabled = false;
@@ -245,9 +315,7 @@
 		gg.installGitEnv().then(function (res) {
 			if (gitCheckBtn) gitCheckBtn.disabled = false;
 			if (res && res.installed) {
-				setPill(gitStatusPill, 'is-ok', 'Installed · v' + (res.version || ''));
-				if (gitInstallBtn) gitInstallBtn.hidden = true;
-				if (gitContinueBtn) gitContinueBtn.hidden = false;
+				applyGitReadyState(res);
 				showToast('Git installed successfully');
 			} else {
 				gitInstallBtn.disabled = false;
@@ -277,24 +345,66 @@
 	}
 
 	if (gitCheckBtn) gitCheckBtn.addEventListener('click', function () { runGitCheck(false); });
+	if (gitLocateBtn && typeof gg.locateGitExecutable === 'function') {
+		gitLocateBtn.addEventListener('click', function () {
+			gitLocateBtn.disabled = true;
+			gg.locateGitExecutable().then(function (res) {
+				gitLocateBtn.disabled = false;
+				if (res && res.installed && res.meetsMinimum) {
+					applyGitReadyState(res);
+					showGitNotice('info', 'Git executable verified. Click ' + (res.onPath === false ? 'Add to PATH & Continue' : 'Continue') + ' to proceed.');
+				}
+			}).catch(function (err) {
+				gitLocateBtn.disabled = false;
+				showGitNotice('warning', String(err || 'The selected file is not a valid Git executable.'));
+			});
+		});
+	}
 	if (gitInstallBtn) gitInstallBtn.addEventListener('click', startGitInstall);
-	if (gitContinueBtn) gitContinueBtn.addEventListener('click', function () { setStep('github'); });
+	if (gitContinueBtn) {
+		gitContinueBtn.addEventListener('click', function () {
+			if (gitNeedsPathAdd && typeof gg.addGitToPath === 'function') {
+				gitContinueBtn.disabled = true;
+				gitContinueBtn.textContent = 'Adding to PATH...';
+				gg.addGitToPath(lastGitExecutablePath).then(function (res) {
+					gitContinueBtn.disabled = false;
+					gitNeedsPathAdd = false;
+					lastGitExecutablePath = (res && res.executablePath) || lastGitExecutablePath;
+					showGitNotice('info', 'Git has been added to your system PATH.');
+					setStep('github');
+				}).catch(function (err) {
+					gitContinueBtn.disabled = false;
+					gitNeedsPathAdd = false;
+					gitContinueBtn.textContent = 'Continue';
+					if (gitLocateBtn) gitLocateBtn.hidden = false;
+					var detail = String(err || '').trim();
+					var msg = detail
+						? 'Could not update your system PATH automatically (' + detail + '). You can locate Git manually or continue without updating PATH.'
+						: 'Could not update your system PATH automatically. You can locate Git manually or continue without updating PATH.';
+					showGitNotice('warning', msg);
+				});
+				return;
+			}
+			setStep('github');
+		});
+	}
 
-	/* ─── Step 2: GitHub OAuth Device Flow + PAT + Offline Fallback ──────── */
+	/* ─── Step 2: GitHub Auth (Auto-Connect / OAuth ID / PAT / Offline) ── */
 	function moveToIdentityStep(profile) {
 		currentProfile = profile || null;
 		setStep('identity');
 		gg.checkGitConfig().then(function (cfg) {
 			var hasName = cfg && cfg.userName;
 			var hasEmail = cfg && cfg.userEmail;
-			if (idNameInput) idNameInput.value = hasName ? cfg.userName : (profile && profile.name ? profile.name : '');
+			var fallbackName = (cfg && cfg.suggestedName) ? cfg.suggestedName : '';
+			if (idNameInput) idNameInput.value = hasName ? cfg.userName : (profile && profile.name ? profile.name : fallbackName);
 			if (idEmailInput) idEmailInput.value = hasEmail ? cfg.userEmail : (profile && profile.email ? profile.email : '');
 			if (cfg && cfg.configured) {
 				setPill(idStatusPill, 'is-ok', 'Configured');
 			} else if (profile && (profile.name || profile.email)) {
 				setPill(idStatusPill, 'is-warn', 'Auto-filled from GitHub');
 			} else {
-				setPill(idStatusPill, 'is-warn', 'Required');
+				setPill(idStatusPill, 'is-warn', 'Enter Name & Email');
 			}
 		}).catch(function () {});
 	}
@@ -305,7 +415,7 @@
 			gg.pollDeviceFlow(deviceCode, clientId).then(function (res) {
 				if (!res) return;
 				if (res.status === 'authorized') {
-					setPill(ghStatusPill, 'is-ok', 'Connected · @' + (res.profile && res.profile.login ? res.profile.login : 'GitHub'));
+					setPill(ghStatusPill, 'is-ok', 'Connected @' + (res.profile && res.profile.login ? res.profile.login : 'GitHub'));
 					if (ghDeviceBox) ghDeviceBox.hidden = true;
 					showToast('Connected to GitHub');
 					moveToIdentityStep(res.profile);
@@ -361,12 +471,51 @@
 	}
 
 	function beginDeviceFlow() {
-		var customClientId = ghClientIdInput ? ghClientIdInput.value.trim() : '';
 		if (ghConnectBtn) ghConnectBtn.disabled = true;
-		setPill(ghStatusPill, '', 'Connecting...');
+		setPill(ghStatusPill, '', 'Checking local session...');
 
-		gg.startDeviceFlow(customClientId || null).then(function (start) {
+		var tryAuto = (typeof gg.autoConnectGitHub === 'function')
+			? gg.autoConnectGitHub()
+			: Promise.resolve(null);
+
+		tryAuto.then(function (autoProfile) {
 			if (ghConnectBtn) ghConnectBtn.disabled = false;
+			if (autoProfile && autoProfile.login) {
+				setPill(ghStatusPill, 'is-ok', 'Connected @' + autoProfile.login);
+				showToast('Auto-connected to GitHub');
+				moveToIdentityStep(autoProfile);
+				return;
+			}
+			if (hasDefaultClientId) {
+				startOAuthDeviceFlow('');
+				return;
+			}
+			setPill(ghStatusPill, 'is-warn', 'No Local Session');
+			if (ghClientIdWrap) ghClientIdWrap.hidden = false;
+			showBanner({
+				tone: 'accent',
+				title: 'No Local GitHub Session Found',
+				message: 'No existing gh CLI or Git Credential session was found on this machine. Use Option 2 (OAuth Client ID), Option 3 (Personal Access Token), or Continue Offline.',
+				actions: [{ label: 'OK', primary: true }]
+			});
+		}).catch(function (err) {
+			if (ghConnectBtn) ghConnectBtn.disabled = false;
+			var msg = String(err || '');
+			if (msg.indexOf('offline:') !== -1) {
+				showOfflineLoginBanner(beginDeviceFlow);
+			} else {
+				setPill(ghStatusPill, 'is-warn', 'Choose Option 2 or 3');
+				if (ghClientIdWrap) ghClientIdWrap.hidden = false;
+			}
+		});
+	}
+
+	function startOAuthDeviceFlow(customClientId) {
+		var clientId = typeof customClientId === 'string' ? customClientId.trim() : (ghClientIdInput ? ghClientIdInput.value.trim() : '');
+		if (ghOauthStartBtn) ghOauthStartBtn.disabled = true;
+		setPill(ghStatusPill, '', 'Starting OAuth...');
+		gg.startDeviceFlow(clientId || null).then(function (start) {
+			if (ghOauthStartBtn) ghOauthStartBtn.disabled = false;
 			if (ghDeviceBox) ghDeviceBox.hidden = false;
 			if (ghDeviceCodeElem) ghDeviceCodeElem.textContent = start.userCode;
 			if (ghDeviceHint) ghDeviceHint.textContent = 'Enter this code on GitHub in your browser to authorize Git Alpha.';
@@ -376,9 +525,9 @@
 			if (typeof gg.openExternalUrl === 'function') {
 				gg.openExternalUrl(start.verificationUri).catch(function () {});
 			}
-			pollDevice(start.deviceCode, customClientId || null, start.interval || 5);
+			pollDevice(start.deviceCode, clientId || null, start.interval || 5);
 		}).catch(function (err) {
-			if (ghConnectBtn) ghConnectBtn.disabled = false;
+			if (ghOauthStartBtn) ghOauthStartBtn.disabled = false;
 			var msg = String(err || '');
 			if (msg.indexOf('missing_client_id') !== -1) {
 				if (ghClientIdWrap) ghClientIdWrap.hidden = false;
@@ -386,11 +535,11 @@
 				showBanner({
 					tone: 'accent',
 					title: 'GitHub OAuth Client ID Needed',
-					message: 'Enter your free GitHub OAuth App Client ID (with Device Flow enabled), or sign in using a Personal Access Token below.',
+					message: 'Paste your GitHub OAuth App Client ID in Option 2, or sign in using Option 3 (Personal Access Token).',
 					actions: [{ label: 'OK', primary: true }]
 				});
 			} else if (msg.indexOf('offline:') !== -1) {
-				showOfflineLoginBanner(beginDeviceFlow);
+				showOfflineLoginBanner(function () { startOAuthDeviceFlow(clientId); });
 			} else {
 				setPill(ghStatusPill, 'is-error', 'Error');
 				showBanner({
@@ -399,7 +548,7 @@
 					message: msg,
 					actions: [
 						{ label: 'Continue Offline', onClick: handleContinueOffline },
-						{ label: 'Retry', primary: true, onClick: beginDeviceFlow }
+						{ label: 'Retry', primary: true, onClick: function () { startOAuthDeviceFlow(clientId); } }
 					]
 				});
 			}
@@ -407,6 +556,12 @@
 	}
 
 	if (ghConnectBtn) ghConnectBtn.addEventListener('click', beginDeviceFlow);
+	if (ghOauthToggleBtn) {
+		ghOauthToggleBtn.addEventListener('click', function () {
+			showGithubMethodPage('oauth');
+		});
+	}
+	if (ghOauthStartBtn) ghOauthStartBtn.addEventListener('click', function () { startOAuthDeviceFlow(); });
 	if (ghOfflineBtn) ghOfflineBtn.addEventListener('click', handleContinueOffline);
 	if (ghCopyCodeBtn && ghDeviceCodeElem) {
 		ghCopyCodeBtn.addEventListener('click', function () {
@@ -417,11 +572,17 @@
 			}
 		});
 	}
-	if (ghPatToggleBtn && ghPatPanel) {
+	if (ghPatToggleBtn) {
 		ghPatToggleBtn.addEventListener('click', function () {
-			ghPatPanel.hidden = !ghPatPanel.hidden;
+			showGithubMethodPage('pat');
+			if (ghPatInput) ghPatInput.focus();
 		});
 	}
+	ghBackButtons.forEach(function (btn) {
+		btn.addEventListener('click', function () {
+			showGithubMethodPage('methods');
+		});
+	});
 	if (ghPatSubmitBtn && ghPatInput) {
 		ghPatSubmitBtn.addEventListener('click', function () {
 			var token = ghPatInput.value.trim();
@@ -432,7 +593,7 @@
 			ghPatSubmitBtn.disabled = true;
 			gg.loginWithPat(token).then(function (profile) {
 				ghPatSubmitBtn.disabled = false;
-				setPill(ghStatusPill, 'is-ok', 'Connected · @' + profile.login);
+				setPill(ghStatusPill, 'is-ok', 'Connected @' + profile.login);
 				showToast('Connected to GitHub');
 				moveToIdentityStep(profile);
 			}).catch(function (err) {
@@ -445,6 +606,92 @@
 						tone: 'danger',
 						title: 'Token Verification Failed',
 						message: msg || 'Please check your Personal Access Token and try again.'
+					});
+				}
+			});
+		});
+	}
+
+	/* ─── Option 4: SSH Key Generation & Verification ───────────────────── */
+	function renderSshKey(status) {
+		if (!status || !status.exists || !status.publicKey) return;
+		if (ghSshPubKeyElem) ghSshPubKeyElem.textContent = status.publicKey;
+		if (ghSshKeyWrap) ghSshKeyWrap.hidden = false;
+		if (ghSshGenerateBtn) ghSshGenerateBtn.textContent = 'Regenerate New Key';
+	}
+
+	if (ghSshToggleBtn) {
+		ghSshToggleBtn.addEventListener('click', function () {
+			showGithubMethodPage('ssh');
+		});
+	}
+
+	if (ghSshGenerateBtn) {
+		ghSshGenerateBtn.addEventListener('click', function () {
+			if (typeof gg.generateSshKey !== 'function') return;
+			var isRegenerate = ghSshKeyWrap && !ghSshKeyWrap.hidden;
+			ghSshGenerateBtn.disabled = true;
+			gg.generateSshKey('git-alpha@machine', isRegenerate).then(function (status) {
+				ghSshGenerateBtn.disabled = false;
+				renderSshKey(status);
+				if (status && status.publicKey && typeof gg.copyText === 'function') {
+					gg.copyText(status.publicKey).catch(function () {});
+				}
+				showToast('SSH key ready & copied');
+			}).catch(function (err) {
+				ghSshGenerateBtn.disabled = false;
+				showBanner({
+					tone: 'danger',
+					title: 'SSH Key Generation Failed',
+					message: String(err || 'Unable to generate Ed25519 SSH key.')
+				});
+			});
+		});
+	}
+
+	if (ghSshCopyBtn && ghSshPubKeyElem) {
+		ghSshCopyBtn.addEventListener('click', function () {
+			if (typeof gg.copyText === 'function') {
+				gg.copyText(ghSshPubKeyElem.textContent || '').then(function () {
+					showToast('Public SSH key copied');
+				}).catch(function () {});
+			}
+		});
+	}
+
+	if (ghSshOpenBtn) {
+		ghSshOpenBtn.addEventListener('click', function () {
+			if (typeof gg.openExternalUrl === 'function') {
+				gg.openExternalUrl('https://github.com/settings/ssh/new').catch(function () {});
+			}
+		});
+	}
+
+	if (ghSshVerifyBtn) {
+		ghSshVerifyBtn.addEventListener('click', function () {
+			if (typeof gg.verifySshConnection !== 'function') return;
+			ghSshVerifyBtn.disabled = true;
+			setPill(ghStatusPill, '', 'Verifying SSH...');
+			gg.verifySshConnection().then(function (profile) {
+				ghSshVerifyBtn.disabled = false;
+				setPill(ghStatusPill, 'is-ok', 'Connected @' + profile.login);
+				showToast('SSH verified with GitHub');
+				moveToIdentityStep(profile);
+			}).catch(function (err) {
+				ghSshVerifyBtn.disabled = false;
+				var msg = String(err || '');
+				if (msg.indexOf('offline:') !== -1) {
+					showOfflineLoginBanner(function () { ghSshVerifyBtn.click(); });
+				} else {
+					setPill(ghStatusPill, 'is-warn', 'SSH Key Not Added');
+					showBanner({
+						tone: 'warning',
+						title: 'SSH Verification Failed',
+						message: msg,
+						actions: [
+							{ label: 'Open GitHub SSH Settings', onClick: function () { if (ghSshOpenBtn) ghSshOpenBtn.click(); } },
+							{ label: 'Retry Verify', primary: true, onClick: function () { ghSshVerifyBtn.click(); } }
+						]
 					});
 				}
 			});
@@ -480,24 +727,23 @@
 		var auth = results[0] || {};
 		var git = results[1] || {};
 
-		if (auth.hasDefaultClientId && ghClientIdWrap) {
+		hasDefaultClientId = Boolean(auth.hasDefaultClientId);
+		if (hasDefaultClientId && ghClientIdWrap) {
 			ghClientIdWrap.hidden = true;
 		}
 
 		// Returning user with valid Git: never block startup (even when offline).
-		if (auth.onboardingCompleted && git.installed && git.meetsMinimum) {
+		if (!window.__GITALPHA_FORCE_LOGIN__ && auth.onboardingCompleted && git.installed && git.meetsMinimum) {
 			overlay.hidden = true;
 			return;
 		}
 
 		overlay.hidden = false;
-		setStep('git');
 		if (git.installed && git.meetsMinimum) {
-			setPill(gitStatusPill, 'is-ok', 'Installed · v' + (git.version || ''));
-			if (gitDesc) gitDesc.textContent = 'Git is ready on your system. You can proceed to connect GitHub.';
-			if (gitInstallBtn) gitInstallBtn.hidden = true;
-			if (gitContinueBtn) gitContinueBtn.hidden = false;
+			applyGitReadyState(git);
+			setStep(window.__GITALPHA_FORCE_LOGIN__ ? 'git' : 'github');
 		} else {
+			setStep('git');
 			runGitCheck(false);
 		}
 	}).catch(function () {
