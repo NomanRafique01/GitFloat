@@ -15,6 +15,7 @@ const DIST_TAURI = path.join(ROOT, 'dist-tauri');
 const PORT = 1420;
 const HOST = '127.0.0.1';
 const NPM_CMD = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+const FORCE_LOGIN = process.argv.includes('--login') || process.argv.includes('login');
 
 const MIME_TYPES = {
 	'.html': 'text/html; charset=utf-8',
@@ -123,7 +124,11 @@ const server = http.createServer((req, res) => {
 			'Cache-Control': 'no-store',
 		});
 		if (ext === '.html') {
-			const html = data.toString('utf8').replace('</body>', `${RELOAD_CLIENT_SCRIPT}</body>`);
+			let html = data.toString('utf8');
+			if (FORCE_LOGIN) {
+				html = html.replace('</head>', '<script>window.__GITALPHA_FORCE_LOGIN__ = true;</script></head>');
+			}
+			html = html.replace('</body>', `${RELOAD_CLIENT_SCRIPT}</body>`);
 			res.end(html);
 		} else {
 			res.end(data);
@@ -201,6 +206,9 @@ process.on('SIGTERM', () => shutdown(0));
 
 server.listen(PORT, HOST, () => {
 	console.log(`[dev-tauri] Dev server listening at http://${HOST}:${PORT}`);
+	if (FORCE_LOGIN) {
+		console.log('[dev-tauri] Force login page enabled');
+	}
 
 	watcher = fs.watch(SRC_DIR, { recursive: true }, (_eventType, filename) => {
 		if (!filename) return;

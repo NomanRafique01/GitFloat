@@ -6,6 +6,7 @@
   "main": "electron/main.cjs",
   "scripts": {
     "start": "npm run start:tauri",
+    "start:login": "node tools/dev-tauri.cjs --login",
     "start:electron": "npm run build:webview && electron .",
     "start:tauri": "node tools/dev-tauri.cjs",
     "sync:shim": "node tools/sync-shim.cjs",
