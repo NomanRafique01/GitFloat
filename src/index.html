@@ -222,15 +222,15 @@
         </div>
 
         <div class="onboarding-steps" aria-label="Setup steps">
-          <span id="ob-dot-git" class="onboarding-step-dot is-active">1. System Git</span>
-          <span id="ob-dot-github" class="onboarding-step-dot">2. GitHub</span>
-          <span id="ob-dot-identity" class="onboarding-step-dot">3. Identity</span>
+          <span id="ob-dot-git" class="onboarding-step-dot is-active">System Git</span>
+          <span id="ob-dot-github" class="onboarding-step-dot">GitHub</span>
+          <span id="ob-dot-identity" class="onboarding-step-dot">Identity</span>
         </div>
 
         <section class="onboarding-card">
           <div id="ob-step-git" class="onboarding-step-pane">
             <div class="onboarding-card-header">
-              <h2 class="onboarding-card-title">System Git Check</h2>
+              <h2 class="onboarding-card-title">System Git</h2>
               <span id="ob-git-pill" class="ga-status-pill">Checking...</span>
             </div>
             <p id="ob-git-desc" class="onboarding-card-desc">Checking whether Git is installed on your machine...</p>
@@ -243,64 +243,142 @@
                 <div id="ob-progress-fill" class="ga-progress-fill"></div>
               </div>
             </div>
+            <div id="ob-git-notice" class="ga-inline-notice" hidden role="status" aria-live="polite"></div>
             <div class="ga-actions-row">
-              <button id="ob-git-check-btn" class="button-quiet" type="button">Re-check Git</button>
+              <button id="ob-git-locate-btn" class="button-quiet" type="button" hidden>Locate Git</button>
               <button id="ob-git-install-btn" class="button-primary" type="button" hidden>Download Git</button>
               <button id="ob-git-continue-btn" class="button-primary" type="button" hidden>Continue</button>
             </div>
           </div>
 
           <div id="ob-step-github" class="onboarding-step-pane" hidden>
-            <div class="onboarding-card-header">
-              <h2 class="onboarding-card-title">Connect GitHub</h2>
-              <span id="ob-gh-pill" class="ga-status-pill">Optional</span>
-            </div>
-            <p class="onboarding-card-desc">Authorize Git Alpha with your GitHub account for seamless push, pull, and profile setup.</p>
+            <!-- Method Selection View -->
+            <div id="ob-gh-methods-view" class="ga-method-page">
+              <div class="onboarding-card-header">
+                <h2 class="onboarding-card-title">Connect GitHub</h2>
+                <button id="ob-gh-offline-btn" class="ga-link-btn" type="button">Continue offline</button>
+              </div>
+              <p class="onboarding-card-desc">Choose how you want to connect your GitHub account.</p>
 
-            <div id="ob-gh-client-id-wrap" class="ga-field-group" hidden>
-              <label class="ga-field-label" for="ob-gh-client-id">GitHub OAuth Client ID (Device Flow)</label>
-              <input id="ob-gh-client-id" class="ga-input" type="text" placeholder="Ov23li..." autocomplete="off" />
+              <div class="ga-method-list">
+                <button id="ob-gh-connect-btn" class="ga-method-item" type="button">
+                  <span class="ga-auth-option-info">
+                    <span class="ga-auth-option-title">Auto-Connect</span>
+                    <span class="ga-auth-option-sub">Use your existing Git or gh CLI session</span>
+                  </span>
+                  <span class="ga-method-chevron" aria-hidden="true">›</span>
+                </button>
+
+                <button id="ob-gh-oauth-toggle" class="ga-method-item" type="button">
+                  <span class="ga-auth-option-info">
+                    <span class="ga-auth-option-title">GitHub OAuth</span>
+                    <span class="ga-auth-option-sub">Browser login via OAuth Device Flow</span>
+                  </span>
+                  <span class="ga-method-chevron" aria-hidden="true">›</span>
+                </button>
+
+                <button id="ob-gh-pat-toggle" class="ga-method-item" type="button">
+                  <span class="ga-auth-option-info">
+                    <span class="ga-auth-option-title">Personal Access Token</span>
+                    <span class="ga-auth-option-sub">Sign in with a GitHub PAT (ghp_ or github_pat_)</span>
+                  </span>
+                  <span class="ga-method-chevron" aria-hidden="true">›</span>
+                </button>
+
+                <button id="ob-gh-ssh-toggle" class="ga-method-item" type="button">
+                  <span class="ga-auth-option-info">
+                    <span class="ga-auth-option-title">SSH Key (Ed25519)</span>
+                    <span class="ga-auth-option-sub">Generate an SSH key, add to GitHub, and verify</span>
+                  </span>
+                  <span class="ga-method-chevron" aria-hidden="true">›</span>
+                </button>
+              </div>
             </div>
 
-            <div id="ob-device-box" class="ga-device-box" hidden>
-              <span class="ga-field-label">One-time verification code</span>
-              <div id="ob-device-code" class="ga-device-code">----</div>
-              <p id="ob-device-hint" class="onboarding-card-desc"></p>
-              <button id="ob-device-copy" class="button-quiet" type="button">Copy Code</button>
-            </div>
-
-            <div class="ga-actions-row">
-              <button id="ob-gh-connect-btn" class="button-primary" type="button">Connect with GitHub</button>
-              <button id="ob-gh-offline-btn" class="button-quiet" type="button">Continue Offline</button>
-            </div>
-
-            <button id="ob-gh-pat-toggle" class="ga-link-btn" type="button">Or sign in with a Personal Access Token (PAT)</button>
-            <div id="ob-gh-pat-panel" class="ga-inline-panel" hidden>
-              <label class="ga-field-label" for="ob-gh-pat-input">Personal Access Token</label>
-              <input id="ob-gh-pat-input" class="ga-input" type="password" placeholder="ghp_... or github_pat_..." autocomplete="off" />
+            <!-- Dedicated Page: GitHub OAuth -->
+            <div id="ob-gh-page-oauth" class="ga-method-page" hidden>
+              <div class="onboarding-card-header">
+                <h2 class="onboarding-card-title">GitHub OAuth</h2>
+                <span class="ga-status-pill">Device Flow</span>
+              </div>
+              <p class="onboarding-card-desc">Authorize Git Alpha in your browser using an OAuth Client ID.</p>
+              <div id="ob-gh-client-id-wrap" class="ga-inline-panel">
+                <label class="ga-field-label" for="ob-gh-client-id">GitHub OAuth Client ID</label>
+                <input id="ob-gh-client-id" class="ga-input" type="text" placeholder="Ov23li..." autocomplete="off" />
+                <div id="ob-device-box" class="ga-device-box" hidden>
+                  <span class="ga-field-label">One-time verification code</span>
+                  <div id="ob-device-code" class="ga-device-code">----</div>
+                  <p id="ob-device-hint" class="onboarding-card-desc"></p>
+                  <button id="ob-device-copy" class="button-quiet" type="button">Copy Code</button>
+                </div>
+              </div>
               <div class="ga-actions-row">
+                <button class="button-quiet" type="button" data-gh-back>Back</button>
+                <button id="ob-gh-oauth-start" class="button-primary" type="button">Authorize in Browser</button>
+              </div>
+            </div>
+
+            <!-- Dedicated Page: Personal Access Token -->
+            <div id="ob-gh-page-pat" class="ga-method-page" hidden>
+              <div class="onboarding-card-header">
+                <h2 class="onboarding-card-title">Personal Access Token</h2>
+                <span class="ga-status-pill">PAT</span>
+              </div>
+              <p class="onboarding-card-desc">Sign in directly with a GitHub Personal Access Token.</p>
+              <div id="ob-gh-pat-panel" class="ga-inline-panel">
+                <label class="ga-field-label" for="ob-gh-pat-input">Personal Access Token</label>
+                <input id="ob-gh-pat-input" class="ga-input" type="password" placeholder="ghp_... or github_pat_..." autocomplete="off" />
+              </div>
+              <div class="ga-actions-row">
+                <button class="button-quiet" type="button" data-gh-back>Back</button>
                 <button id="ob-gh-pat-submit" class="button-primary" type="button">Verify &amp; Connect</button>
+              </div>
+            </div>
+
+            <!-- Dedicated Page: SSH Key -->
+            <div id="ob-gh-page-ssh" class="ga-method-page" hidden>
+              <div class="onboarding-card-header">
+                <h2 class="onboarding-card-title">SSH Key (Ed25519)</h2>
+                <span class="ga-status-pill">SSH</span>
+              </div>
+              <p class="onboarding-card-desc">Generate an SSH key, add it to your GitHub account, and verify.</p>
+              <div id="ob-gh-ssh-panel" class="ga-inline-panel">
+                <div class="ga-actions-row ga-actions-start">
+                  <button id="ob-gh-ssh-generate" class="button-primary" type="button">Generate SSH Key</button>
+                  <button id="ob-gh-ssh-open" class="button-quiet" type="button">Open GitHub SSH Settings</button>
+                </div>
+                <div id="ob-gh-ssh-key-wrap" class="ga-field-group" hidden>
+                  <label class="ga-field-label">Public Key (add this to GitHub)</label>
+                  <div id="ob-gh-ssh-pubkey" class="ga-ssh-key-box"></div>
+                  <div class="ga-actions-row">
+                    <button id="ob-gh-ssh-copy" class="button-quiet" type="button">Copy Public Key</button>
+                    <button id="ob-gh-ssh-verify" class="button-primary" type="button">Verify SSH Connection</button>
+                  </div>
+                </div>
+              </div>
+              <div class="ga-actions-row ga-actions-footer">
+                <button class="button-quiet" type="button" data-gh-back>Back</button>
               </div>
             </div>
           </div>
 
           <div id="ob-step-identity" class="onboarding-step-pane" hidden>
             <div class="onboarding-card-header">
-              <h2 class="onboarding-card-title">Git Commit Identity</h2>
+              <h2 class="onboarding-card-title">Commit Identity</h2>
               <span id="ob-id-pill" class="ga-status-pill">Checking...</span>
             </div>
-            <p class="onboarding-card-desc">Git uses your name and email for every commit you create.</p>
+            <p class="onboarding-card-desc">Git records your name and email on every commit.</p>
             <div class="ga-field-group">
-              <label class="ga-field-label" for="ob-id-name">Author Name (user.name)</label>
+              <label class="ga-field-label" for="ob-id-name">Name</label>
               <input id="ob-id-name" class="ga-input" type="text" placeholder="Your Name" />
             </div>
             <div class="ga-field-group">
-              <label class="ga-field-label" for="ob-id-email">Author Email (user.email)</label>
+              <label class="ga-field-label" for="ob-id-email">Email</label>
               <input id="ob-id-email" class="ga-input" type="email" placeholder="you@example.com" />
             </div>
             <div class="ga-actions-row">
               <button id="ob-id-back-btn" class="button-quiet" type="button">Back</button>
-              <button id="ob-id-save-btn" class="button-primary" type="button">Finish &amp; Open Git Alpha</button>
+              <button id="ob-id-save-btn" class="button-primary" type="button">Finish</button>
             </div>
           </div>
         </section>
