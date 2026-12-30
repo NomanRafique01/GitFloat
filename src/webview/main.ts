@@ -71,6 +71,7 @@ class GitGraphView {
 	private badgeDetailsElem: HTMLElement | null = null;
 	private badgeDetailsAnchorElem: HTMLElement | null = null;
 	private badgeDetailsCommitIndex: number | null = null;
+	private badgeDetailsRefKey: string | null = null;
 	private badgeDetailsContentElem: HTMLElement | null = null;
 	private badgeDetailsPreviousPaddingBottom = '';
 	private selectedBadgeId: number = -1;
@@ -2704,14 +2705,6 @@ class GitGraphView {
 			const eventTarget = <Element>e.target;
 			if (isUrlElem(eventTarget)) return;
 
-			if (eventTarget.closest('.gitRef') !== null) {
-				e.stopPropagation();
-				if (contextMenu.isOpen()) {
-					contextMenu.close();
-				}
-				return;
-			}
-
 			const badgeElem = <HTMLElement | null>eventTarget.closest('.commitBadge');
 			if (badgeElem === null) return;
 
@@ -2733,7 +2726,56 @@ class GitGraphView {
 				this.closeCommitDetails(true);
 			}
 
-			if (this.selectedBadgeId === id && this.badgeDetailsElem !== null) {
+			const refElem = <HTMLElement | null>eventTarget.closest('.gitRef');
+			if (refElem !== null) {
+				e.stopPropagation();
+				if (dialog.isOpen()) dialog.close();
+				if (commitElem === null) return;
+				const commit = this.getCommitOfElem(commitElem);
+				if (commit === null) return;
+
+				const target: ContextMenuTarget & DialogTarget & RefTarget = {
+					type: TargetType.Ref,
+					hash: commit.hash,
+					index: parseInt(commitElem.dataset.id!),
+					ref: unescapeHtml(refElem.dataset.name!),
+					elem: <HTMLElement>refElem.children[1]
+				};
+
+				let actions: ContextMenuActions;
+				let refKind = 'Branch';
+				if (refElem.classList.contains(CLASS_REF_STASH)) {
+					refKind = 'Stash';
+					actions = this.getStashContextMenuActions(target);
+				} else if (refElem.classList.contains(CLASS_REF_TAG)) {
+					refKind = 'Tag';
+					actions = this.getTagContextMenuActions(refElem.dataset.tagtype === 'annotated', target);
+				} else {
+					let isHead = refElem.classList.contains(CLASS_REF_HEAD), isRemoteCombinedWithHead = eventTarget.classList.contains('gitRefHeadRemote');
+					if (isHead && isRemoteCombinedWithHead) {
+						target.ref = unescapeHtml((<HTMLElement>eventTarget).dataset.fullref!);
+						target.elem = <HTMLElement>eventTarget;
+						isHead = false;
+					}
+					if (isHead) {
+						actions = this.getBranchContextMenuActions(target);
+					} else {
+						refKind = 'Remote';
+						const remote = unescapeHtml((isRemoteCombinedWithHead ? <HTMLElement>eventTarget : refElem).dataset.remote!);
+						actions = this.getRemoteBranchContextMenuActions(remote, target);
+					}
+				}
+
+				const refKey = refKind + ':' + target.ref;
+				if (this.selectedBadgeId === id && this.badgeDetailsElem !== null && this.badgeDetailsRefKey === refKey) {
+					this.closeBadgeDetailsPopover(false);
+				} else {
+					this.openBadgeDetailsPopover(id, badgeElem, { kind: refKind, key: refKey, label: target.ref, actions });
+				}
+				return;
+			}
+
+			if (this.selectedBadgeId === id && this.badgeDetailsElem !== null && this.badgeDetailsRefKey === null) {
 				this.closeBadgeDetailsPopover(false);
 			} else {
 				this.openBadgeDetailsPopover(id, badgeElem);
@@ -2780,6 +2822,7 @@ class GitGraphView {
 			if ((eventElem = eventTarget.closest('.gitRef')) !== null) {
 				// .gitRef was double clicked
 				e.stopPropagation();
+				this.closeBadgeDetailsPopover(false);
 				closeDialogAndContextMenu();
 				const commitElem = resolveCommitElem(eventElem);
 				if (commitElem === null) return;
@@ -2899,7 +2942,7 @@ class GitGraphView {
 		this.requestCommitDetails(commit.hash, false);
 	}
 
-	private openBadgeDetailsPopover(commitIndex: number, anchorElem: HTMLElement) {
+	private openBadgeDetailsPopover(commitIndex: number, anchorElem: HTMLElement, refContext?: { kind: string; key: string; label: string; actions: ContextMenuActions }) {
 		if (commitIndex < 0 || commitIndex >= this.commits.length) return;
 		const commit = this.commits[commitIndex];
 		if (contextMenu.isOpen()) contextMenu.close();
@@ -2985,31 +3028,86 @@ class GitGraphView {
 			'</div>';
 		}
 
+		const flatRefActions: ContextMenuAction[] = [];
+		const visibleGroups: ContextMenuAction[][] = [];
+		if (refContext) {
+			refContext.actions.forEach((group) => {
+				const visibleInGroup: ContextMenuAction[] = [];
+				group.forEach((action) => {
+					if (action !== null && action.visible) {
+						visibleInGroup.push(action);
+					}
+				});
+				if (visibleInGroup.length > 0) {
+					visibleGroups.push(visibleInGroup);
+				}
+			});
+		}
+
 		const popover = document.createElement('div');
 		popover.id = 'commitBadgeDetails';
 		popover.setAttribute('role', 'dialog');
-		popover.setAttribute('aria-label', 'Commit details');
 		popover.setAttribute('tabindex', '-1');
 		popover.style.setProperty('--popover-branch-colour', branchColour);
-		popover.innerHTML =
-			'<div class="commitBadgeDetailsHeader">' +
-				'<span class="commitBadgeDetailsDot" style="background-color:' + branchColour + ';"></span>' +
-				'<div class="commitBadgeDetailsSubject">' + textFormatter.format(commit.message) + '</div>' +
-				'<button type="button" id="commitBadgeDetailsClose" aria-label="Close commit details" title="Close (Esc)">&times;</button>' +
-			'</div>' +
-			'<div class="commitBadgeDetailsMeta">' + cardsHtml + '</div>' +
-			'<div class="commitBadgeDetailsActions">' +
-				'<button type="button" id="commitBadgeDetailsInspect" class="commitBadgeDetailsBtn">View Details</button>' +
-			'</div>';
+
+		if (refContext) {
+			popover.classList.add('is-ref-actions-only');
+			popover.setAttribute('aria-label', refContext.kind + ' actions');
+			const groupsHtml = visibleGroups.map((group) => {
+				const itemsHtml = group.map((a) => {
+					const idx = flatRefActions.length;
+					flatRefActions.push(a);
+					return '<button type="button" class="commitBadgeDetailsRefActionBtn" data-ref-action-idx="' + idx + '">' + a.title + '</button>';
+				}).join('');
+				return '<div class="commitBadgeDetailsRefGroup">' + itemsHtml + '</div>';
+			}).join('<div class="commitBadgeDetailsRefDivider" role="separator"></div>');
+
+			popover.innerHTML =
+				'<div class="commitBadgeDetailsRefHeader">' +
+					'<div class="commitBadgeDetailsRefHeaderInfo">' +
+						'<span class="commitBadgeDetailsRefTitle">' + escapeHtml(refContext.kind) + ' Actions</span>' +
+						'<span class="commitBadgeDetailsRefName" title="' + escapeHtml(refContext.label) + '">' + escapeHtml(refContext.label) + '</span>' +
+					'</div>' +
+					'<button type="button" id="commitBadgeDetailsClose" aria-label="Close actions" title="Close (Esc)">&times;</button>' +
+				'</div>' +
+				'<div class="commitBadgeDetailsRefActions">' +
+					(flatRefActions.length > 0 ? groupsHtml : '<div class="commitBadgeDetailsRefEmpty">No actions available</div>') +
+				'</div>';
+		} else {
+			popover.setAttribute('aria-label', 'Commit details');
+			popover.innerHTML =
+				'<div class="commitBadgeDetailsHeader">' +
+					'<span class="commitBadgeDetailsDot" style="background-color:' + branchColour + ';"></span>' +
+					'<div class="commitBadgeDetailsSubject">' + textFormatter.format(commit.message) + '</div>' +
+					'<button type="button" id="commitBadgeDetailsClose" aria-label="Close commit details" title="Close (Esc)">&times;</button>' +
+				'</div>' +
+				'<div class="commitBadgeDetailsMeta">' + cardsHtml + '</div>' +
+				'<div class="commitBadgeDetailsActions">' +
+					'<button type="button" id="commitBadgeDetailsInspect" class="commitBadgeDetailsBtn">View Details</button>' +
+				'</div>';
+		}
 
 		const contentElem = this.badgesElem.parentElement!;
 		contentElem.appendChild(popover);
 		this.badgeDetailsElem = popover;
 		this.badgeDetailsAnchorElem = anchorElem;
 		this.badgeDetailsCommitIndex = commitIndex;
+		this.badgeDetailsRefKey = refContext ? refContext.key : null;
 		this.badgeDetailsContentElem = contentElem;
 		this.badgeDetailsPreviousPaddingBottom = contentElem.style.paddingBottom;
 		this.positionBadgeDetailsPopover();
+
+		if (flatRefActions.length > 0) {
+			const actionBtns = popover.querySelectorAll('.commitBadgeDetailsRefActionBtn');
+			for (let i = 0; i < actionBtns.length; i++) {
+				actionBtns[i].addEventListener('click', () => {
+					const idx = parseInt((<HTMLElement>actionBtns[i]).dataset.refActionIdx || '-1', 10);
+					const action = flatRefActions[idx];
+					this.closeBadgeDetailsPopover(false);
+					if (action) action.onClick();
+				});
+			}
+		}
 
 		const copyBtn = document.getElementById('commitBadgeDetailsCopyHash');
 		if (copyBtn !== null) {
@@ -3041,16 +3139,17 @@ class GitGraphView {
 		const popover = this.badgeDetailsElem, anchorElem = this.badgeDetailsAnchorElem, contentElem = this.badgeDetailsContentElem;
 		if (popover === null || anchorElem === null || contentElem === null || !popover.isConnected || !anchorElem.isConnected) return;
 
-		const scrollMargin = 12, gap = 4;
+		const scrollMargin = 12, gap = 6;
 		contentElem.style.paddingBottom = (popover.offsetHeight + scrollMargin) + 'px';
 
 		const contentWidth = contentElem.clientWidth || this.scrollElem.clientWidth;
 		const popWidth = popover.offsetWidth;
+		const popHeight = popover.offsetHeight;
 		const contentRect = contentElem.getBoundingClientRect();
 		const anchorRect = anchorElem.getBoundingClientRect();
 		const badgeLeft = anchorRect.left - contentRect.left;
 		const badgeRight = anchorRect.right - contentRect.left;
-		const badgeTop = anchorElem.offsetTop;
+		const badgeTop = anchorRect.top - contentRect.top;
 		const badgeHeight = anchorElem.offsetHeight;
 		const margin = 8;
 		const side = anchorElem.dataset.side === 'left' ? 'left' : 'right';
@@ -3062,45 +3161,40 @@ class GitGraphView {
 			: badgeLeft;
 		left = Math.max(margin, Math.min(left, contentWidth - popWidth - rightMargin));
 
+		const isRefActionsOnly = popover.classList.contains('is-ref-actions-only');
+		const canFitAboveInContent = badgeTop - popHeight - gap >= margin;
+		const placeAbove = isRefActionsOnly && canFitAboveInContent;
 		popover.style.left = left + 'px';
-		popover.style.top = (badgeTop + badgeHeight + gap) + 'px';
+		popover.style.top = (placeAbove ? (badgeTop - popHeight - gap) : (badgeTop + badgeHeight + gap)) + 'px';
 
 		const viewRect = this.scrollElem.getBoundingClientRect();
 		const popRect = popover.getBoundingClientRect();
-		const availableDown = Math.max(0, this.scrollElem.scrollHeight - this.scrollElem.clientHeight - this.scrollElem.scrollTop);
-		const maxDownWithoutHidingBadge = Math.max(0, anchorRect.top - (viewRect.top + scrollMargin));
-		const neededDown = Math.max(0, popRect.bottom - (viewRect.bottom - scrollMargin));
-		let shouldOpenAbove = false;
+		const reduceMotion = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+		let scrollDelta = 0;
 
-		if (neededDown > 0) {
-			const scrollDelta = Math.min(neededDown, availableDown, maxDownWithoutHidingBadge);
-			if (neededDown <= scrollDelta + 1) {
-				if (allowScroll && scrollDelta > 1 && typeof this.scrollElem.scrollBy === 'function') {
-					const reduceMotion = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-					this.scrollElem.scrollBy({ top: scrollDelta, behavior: reduceMotion ? 'auto' : 'smooth' });
-				}
-			} else {
-				shouldOpenAbove = true;
+		if (placeAbove) {
+			const neededUp = Math.max(0, (viewRect.top + scrollMargin) - popRect.top);
+			const availableUp = Math.max(0, this.scrollElem.scrollTop);
+			const maxUpWithoutHidingBadge = Math.max(0, (viewRect.bottom - scrollMargin) - anchorRect.bottom);
+			if (neededUp > 0) {
+				scrollDelta = -Math.min(neededUp, availableUp, maxUpWithoutHidingBadge);
+			} else if (anchorRect.bottom > viewRect.bottom - scrollMargin) {
+				const neededDown = anchorRect.bottom - (viewRect.bottom - scrollMargin);
+				const availableDown = Math.max(0, this.scrollElem.scrollHeight - this.scrollElem.clientHeight - this.scrollElem.scrollTop);
+				const maxDownWithoutHidingPop = Math.max(0, popRect.top - (viewRect.top + scrollMargin));
+				scrollDelta = Math.min(neededDown, availableDown, maxDownWithoutHidingPop);
 			}
-		} else if (allowScroll && anchorRect.top < viewRect.top + scrollMargin && typeof this.scrollElem.scrollBy === 'function') {
-			const scrollDelta = anchorRect.top - (viewRect.top + scrollMargin);
-			if (Math.abs(scrollDelta) > 1) {
-				const reduceMotion = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-				this.scrollElem.scrollBy({ top: scrollDelta, behavior: reduceMotion ? 'auto' : 'smooth' });
+		} else {
+			const neededDown = Math.max(0, popRect.bottom - (viewRect.bottom - scrollMargin));
+			const availableDown = Math.max(0, this.scrollElem.scrollHeight - this.scrollElem.clientHeight - this.scrollElem.scrollTop);
+			const maxDownWithoutHidingBadge = Math.max(0, anchorRect.top - (viewRect.top + scrollMargin));
+			if (neededDown > 0) {
+				scrollDelta = Math.min(neededDown, availableDown, maxDownWithoutHidingBadge);
 			}
 		}
 
-		if (shouldOpenAbove) {
-			popover.style.top = Math.max(0, badgeTop - popover.offsetHeight - gap) + 'px';
-			const aboveRect = popover.getBoundingClientRect();
-			const neededUp = Math.max(0, (viewRect.top + scrollMargin) - aboveRect.top);
-			const availableUp = Math.max(0, this.scrollElem.scrollTop);
-			const maxUpWithoutHidingBadge = Math.max(0, (viewRect.bottom - scrollMargin) - anchorRect.bottom);
-			const scrollDelta = -Math.min(neededUp, availableUp, maxUpWithoutHidingBadge);
-			if (allowScroll && Math.abs(scrollDelta) > 1 && typeof this.scrollElem.scrollBy === 'function') {
-				const reduceMotion = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-				this.scrollElem.scrollBy({ top: scrollDelta, behavior: reduceMotion ? 'auto' : 'smooth' });
-			}
+		if (allowScroll && Math.abs(scrollDelta) > 1 && typeof this.scrollElem.scrollBy === 'function') {
+			this.scrollElem.scrollBy({ top: scrollDelta, behavior: reduceMotion ? 'auto' : 'smooth' });
 		}
 	}
 
@@ -3173,6 +3267,7 @@ class GitGraphView {
 		}
 		this.badgeDetailsAnchorElem = null;
 		this.badgeDetailsCommitIndex = null;
+		this.badgeDetailsRefKey = null;
 		this.badgeDetailsContentElem = null;
 		this.badgeDetailsPreviousPaddingBottom = '';
 		this.selectedBadgeId = -1;

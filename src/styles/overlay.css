@@ -322,8 +322,26 @@ html[data-mode="overlay"][data-theme="light"] .commitBadgeDetailsCardLabel {
 
 /* ── Section dividers ── */
 html[data-mode="overlay"] .commitBadgeDetailsMeta,
-html[data-mode="overlay"] .commitBadgeDetailsActions {
+html[data-mode="overlay"] .commitBadgeDetailsActions,
+html[data-mode="overlay"] .commitBadgeDetailsRefHeader {
   border-color: #23232b !important;
+}
+
+html[data-mode="overlay"] .commitBadgeDetailsRefDivider {
+  background-color: #23232b !important;
+}
+
+html[data-mode="overlay"] .commitBadgeDetailsRefTitle {
+  color: #a1a1aa !important;
+}
+
+html[data-mode="overlay"] .commitBadgeDetailsRefName,
+html[data-mode="overlay"] .commitBadgeDetailsRefActionBtn {
+  color: #f4f4f6 !important;
+}
+
+html[data-mode="overlay"] .commitBadgeDetailsRefActionBtn:hover {
+  background: #1a1a21 !important;
 }
 
 /* ── Copy hash button ── */
