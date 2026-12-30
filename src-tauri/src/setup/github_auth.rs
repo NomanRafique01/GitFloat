@@ -123,7 +123,8 @@ pub fn build_auth_status(state_dir: &Path) -> AuthStatusResponse {
     } else {
         persisted.auth_mode.clone()
     };
-    let authenticated = has_token && (mode == "oauth" || mode == "pat");
+    let authenticated = (has_token && (mode == "oauth" || mode == "pat" || mode == "local-auto"))
+        || (mode == "ssh" && persisted.profile.is_some());
     AuthStatusResponse {
         onboarding_completed: persisted.onboarding_completed,
         authenticated,
@@ -482,6 +483,110 @@ pub async fn poll_device_flow(
     }
 }
 
+pub fn parse_git_credential_output(raw: &str) -> Option<String> {
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        if let Some(pw) = trimmed.strip_prefix("password=") {
+            let token = pw.trim();
+            if !token.is_empty() {
+                return Some(token.to_string());
+            }
+        }
+    }
+    None
+}
+
+async fn run_git_credential_fill(git_bin: &str) -> Option<String> {
+    use std::process::Stdio;
+    use tokio::io::AsyncWriteExt;
+    use tokio::process::Command;
+
+    let mut cmd = Command::new(git_bin);
+    cmd.args(["credential", "fill"]);
+    cmd.env("GIT_TERMINAL_PROMPT", "0");
+    cmd.env("GCM_INTERACTIVE", "never");
+    cmd.stdin(Stdio::piped());
+    cmd.stdout(Stdio::piped());
+    cmd.stderr(Stdio::null());
+    #[cfg(target_os = "windows")]
+    cmd.creation_flags(super::CREATE_NO_WINDOW);
+
+    let mut child = cmd.spawn().ok()?;
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = stdin.write_all(b"protocol=https\nhost=github.com\n\n").await;
+        drop(stdin);
+    }
+
+    // Allow up to 10s for first-time cold start of Windows Credential Manager / Linux keyring.
+    let out = tokio::time::timeout(
+        std::time::Duration::from_secs(10),
+        child.wait_with_output(),
+    )
+    .await
+    .ok()?
+    .ok()?;
+
+    if !out.status.success() {
+        return None;
+    }
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    parse_git_credential_output(&stdout)
+}
+
+async fn try_detect_local_github_token() -> Option<String> {
+    // 1. Try GitHub CLI (`gh auth token`) on Windows & Linux (including standard install paths).
+    let mut gh_candidates = vec!["gh".to_string()];
+    #[cfg(target_os = "windows")]
+    {
+        gh_candidates.push(r"C:\Program Files\GitHub CLI\gh.exe".to_string());
+        gh_candidates.push(r"C:\Program Files (x86)\GitHub CLI\gh.exe".to_string());
+        if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
+            gh_candidates.push(format!(r"{local_app_data}\Programs\GitHub CLI\gh.exe"));
+        }
+    }
+    for gh_bin in &gh_candidates {
+        if let Ok((0, stdout, _)) = run_headless_command(gh_bin, &["auth", "token"], &[]).await {
+            let token = stdout.trim();
+            if !token.is_empty() {
+                return Some(token.to_string());
+            }
+        }
+    }
+
+    // 2. Try Git Credential Manager / libsecret / store (`git credential fill`) non-interactively.
+    let git_bin = super::git_env::check_git_environment()
+        .await
+        .executable_path
+        .unwrap_or_else(|| "git".to_string());
+
+    if let Some(token) = run_git_credential_fill(&git_bin).await {
+        return Some(token);
+    }
+
+    // Cold-start safety: retry once briefly in case credential helper just initialized.
+    tokio::time::sleep(std::time::Duration::from_millis(350)).await;
+    run_git_credential_fill(&git_bin).await
+}
+
+pub async fn auto_connect_local(state_dir: &Path) -> Result<Option<GitHubProfile>, String> {
+    let Some(token) = try_detect_local_github_token().await else {
+        return Ok(None);
+    };
+
+    match fetch_github_profile(&token, "local-auto").await {
+        Ok(profile) => {
+            store_token(state_dir, &token)?;
+            let mut persisted = load_onboarding_state(state_dir);
+            persisted.auth_mode = "local-auto".to_string();
+            persisted.profile = Some(profile.clone());
+            save_onboarding_state(state_dir, &persisted);
+            Ok(Some(profile))
+        }
+        Err(e) if e.starts_with("offline:") => Err(e),
+        Err(_) => Ok(None),
+    }
+}
+
 pub async fn login_with_pat(state_dir: &Path, token: &str) -> Result<GitHubProfile, String> {
     let clean = token.trim();
     if clean.is_empty() {
@@ -593,6 +698,47 @@ mod tests {
         assert!(!logged_out.has_token);
         assert_eq!(load_token(&dir), None);
 
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn parses_git_credential_fill_password() {
+        let sample = "protocol=https\r\nhost=github.com\r\nusername=octocat\r\npassword=  gho_abc123  \r\n";
+        assert_eq!(
+            parse_git_credential_output(sample),
+            Some("gho_abc123".to_string())
+        );
+        assert_eq!(
+            parse_git_credential_output("protocol=https\nhost=github.com\npassword=\n"),
+            None
+        );
+        assert_eq!(parse_git_credential_output(""), None);
+    }
+
+    #[test]
+    fn handles_malformed_github_responses_and_corrupt_state() {
+        assert!(parse_device_code_response("<html>502 Bad Gateway</html>").is_err());
+        assert!(parse_device_code_response(r#"{"error":"bad_verification_code","error_description":"Invalid client"}"#).is_err());
+        assert!(matches!(
+            parse_token_poll_response("not-json"),
+            TokenPollOutcome::Error(_)
+        ));
+
+        let user = json!({ "id": 99, "login": "dev", "email": "pub@example.com" });
+        let emails = json!([
+            { "email": "unverified@example.com", "primary": true, "verified": false },
+            { "email": "verified@example.com", "primary": false, "verified": true }
+        ]);
+        assert_eq!(resolve_best_github_email(&user, Some(&emails)), "verified@example.com");
+
+        let dir = std::env::temp_dir().join("gitalpha_test_corrupt_auth");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("auth-state.json"), "{corrupt-json").unwrap();
+        let status = build_auth_status(&dir);
+        assert!(!status.authenticated);
+        assert!(!status.onboarding_completed);
+        assert_eq!(status.auth_mode, "none");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
