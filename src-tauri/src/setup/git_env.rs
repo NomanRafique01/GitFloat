@@ -177,6 +177,47 @@ pub fn path_contains_dir(path_env: &str, dir: &Path) -> bool {
     std::env::split_paths(path_env).any(|entry| normalize_dir_for_compare(&entry) == target)
 }
 
+pub fn is_dir_in_any_path(path_lists: &[&str], dir: &Path) -> bool {
+    path_lists.iter().any(|p| path_contains_dir(p, dir))
+}
+
+#[cfg(target_os = "windows")]
+async fn query_windows_persistent_paths() -> (String, String) {
+    let user_path = match run_headless_command("reg", &["query", r"HKCU\Environment", "/v", "Path"], &[]).await {
+        Ok((0, stdout, _)) => parse_reg_query_value(&stdout, "Path")
+            .map(|p| p.to_string_lossy().to_string())
+            .unwrap_or_default(),
+        _ => String::new(),
+    };
+    let sys_path = match run_headless_command(
+        "reg",
+        &[
+            "query",
+            r"HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment",
+            "/v",
+            "Path",
+        ],
+        &[],
+    )
+    .await
+    {
+        Ok((0, stdout, _)) => parse_reg_query_value(&stdout, "Path")
+            .map(|p| p.to_string_lossy().to_string())
+            .unwrap_or_default(),
+        _ => String::new(),
+    };
+    (user_path, sys_path)
+}
+
+#[cfg(target_os = "windows")]
+async fn is_exe_on_persistent_windows_path(exe: &Path) -> bool {
+    let Some(dir) = exe.parent() else {
+        return false;
+    };
+    let (user_path, sys_path) = query_windows_persistent_paths().await;
+    is_dir_in_any_path(&[&user_path, &sys_path], dir)
+}
+
 pub fn append_dir_to_path_string(current_path: &str, dir: &Path) -> String {
     if path_contains_dir(current_path, dir) {
         return current_path.to_string();
@@ -254,22 +295,38 @@ pub async fn check_git_environment() -> GitCheckResult {
         let trimmed = stdout.trim();
         let ver_str = trimmed.strip_prefix("git version ").unwrap_or(trimmed).to_string();
         let meets = parse_git_version(trimmed).map(meets_minimum_version).unwrap_or(false);
+
+        #[cfg(target_os = "windows")]
+        let (exe_path, on_path) = {
+            if let Ok((0, where_out, _)) = run_headless_command("where", &["git"], &[]).await {
+                if let Some(first_line) = where_out.lines().map(str::trim).find(|l| !l.is_empty()) {
+                    let p = PathBuf::from(first_line);
+                    let persistent = is_exe_on_persistent_windows_path(&p).await;
+                    (first_line.to_string(), persistent)
+                } else {
+                    ("git".to_string(), true)
+                }
+            } else {
+                ("git".to_string(), true)
+            }
+        };
+
+        #[cfg(not(target_os = "windows"))]
+        let (exe_path, on_path) = ("git".to_string(), true);
+
         return GitCheckResult {
             installed: true,
             version: Some(ver_str),
             meets_minimum: meets,
-            executable_path: Some("git".to_string()),
-            on_path: true,
+            executable_path: Some(exe_path),
+            on_path,
             error: None,
         };
     }
 
     #[cfg(target_os = "windows")]
     if let Some(exe) = resolve_git_executable_windows_all().await {
-        let on_path = exe
-            .parent()
-            .and_then(|dir| std::env::var("PATH").ok().map(|p| path_contains_dir(&p, dir)))
-            .unwrap_or(false);
+        let on_path = is_exe_on_persistent_windows_path(&exe).await;
         if let Ok(res) = validate_git_executable(&exe, on_path).await {
             return res;
         }
@@ -870,6 +927,10 @@ mod tests {
         // Trailing slash / case-insensitive match on Windows
         #[cfg(target_os = "windows")]
         assert!(path_contains_dir(r"C:\Windows;d:\tools\git\cmd\", dir));
+
+        // Persistent multi-scope PATH check (User + System)
+        assert!(is_dir_in_any_path(&[r"C:\Users\pc\bin", r"D:\Tools\Git\cmd"], dir));
+        assert!(!is_dir_in_any_path(&[r"C:\Users\pc\bin", r"C:\Windows\System32"], dir));
 
         // Linux shell rc upsert is idempotent
         let rc = "export FOO=bar\n";

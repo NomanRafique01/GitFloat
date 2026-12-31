@@ -95,6 +95,7 @@
 		openExternalUrl: function (url) { return invoke('shell_open_external', { url: url }); },
 		openTerminal: function () { return invoke('shell_open_terminal'); },
 		copyText: function (text) { return invoke('clipboard_write', { text: text }); },
+		readText: function () { return invoke('clipboard_read'); },
 		minimize: function () { return invoke('window_minimize'); },
 		toggleMaximize: function () { return invoke('window_toggle_maximize'); },
 		close: function () { return invoke('window_close'); },
@@ -134,6 +135,9 @@
 			return invoke('auth_ssh_generate', { comment: comment || null, forceRegenerate: Boolean(forceRegenerate) });
 		},
 		verifySshConnection: function () { return invoke('auth_ssh_verify'); },
+		cleanupSshKey: function (keyPath) {
+			return invoke('auth_ssh_cleanup', { keyPath: keyPath });
+		},
 		logout: function () { return invoke('auth_logout'); },
 		completeOnboarding: function () { return invoke('setup_complete_onboarding'); },
 		getGGState: function () {

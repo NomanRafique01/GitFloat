@@ -304,6 +304,7 @@ body #gg-root #view {
 
 #gg-root #controls.is-toolbar-skeleton #repoControl,
 #gg-root #controls.is-toolbar-skeleton #fetchBtn,
+#gg-root #controls.is-toolbar-skeleton #tempPushBtn,
 #gg-root #controls.is-toolbar-skeleton .topbar-project-badge {
   display: none !important;
 }
@@ -1232,6 +1233,41 @@ html[data-theme="light"] #gg-root #settingsBtn svg {
 
 #gg-root #controls.fetchSupported #fetchBtn {
   display: inline-flex;
+}
+
+#gg-root #tempPushBtn {
+  position: static;
+  inset: auto;
+  margin-top: 0;
+  padding: 0;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--icon-button-size);
+  height: var(--icon-button-size);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-accent-border);
+  background: var(--color-accent-tint);
+  color: var(--color-ink);
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+#gg-root #tempPushBtn svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  fill: currentColor;
+  pointer-events: none;
+}
+
+@media (hover: hover) {
+  #gg-root #tempPushBtn:hover {
+    background: var(--color-surface-hover);
+    border-color: var(--color-accent);
+    color: var(--color-accent);
+  }
 }
 
 #gg-root #refreshBtn {

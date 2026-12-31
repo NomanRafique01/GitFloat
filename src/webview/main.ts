@@ -237,6 +237,10 @@ class GitGraphView {
 		fetchBtn.title = 'Fetch' + (this.config.fetchAndPrune ? ' & Prune' : '') + ' from Remote(s)';
 		fetchBtn.innerHTML = SVG_ICONS.fetchBranch;
 		fetchBtn.addEventListener('click', () => this.fetchFromRemotesAction());
+		const tempPushBtn = document.getElementById('tempPushBtn');
+		if (tempPushBtn) {
+			tempPushBtn.addEventListener('click', () => this.tempPushCurrentBranchAction());
+		}
 		settingsBtn.innerHTML = SVG_ICONS.gear;
 		settingsBtn.addEventListener('click', () => this.settingsWidget.show(this.currentRepo));
 		terminalBtn.innerHTML = SVG_ICONS.terminal;
@@ -1979,6 +1983,35 @@ class GitGraphView {
 
 	private fetchFromRemotesAction() {
 		runAction({ command: 'fetch', repo: this.currentRepo, name: null, prune: this.config.fetchAndPrune, pruneTags: this.config.fetchAndPruneTags }, 'Fetching from Remote(s)');
+	}
+
+	private tempPushCurrentBranchAction() {
+		if (!this.currentRepo || typeof this.gitRepos[this.currentRepo] === 'undefined') {
+			dialog.showError('Unable to Push Branch', 'No repository is currently loaded.', null, null);
+			return;
+		}
+		if (this.gitRemotes.length === 0) {
+			dialog.showError('Unable to Push Branch', 'No Git remotes are configured for this repository.', null, null);
+			return;
+		}
+		if (this.gitBranchHead === null) {
+			dialog.showError('Unable to Push Branch', 'Cannot push: HEAD is detached (no branch is currently checked out).', null, null);
+			return;
+		}
+		const branchName = this.gitBranchHead;
+		const remote = this.getPushRemote(branchName);
+		const willUpdateBranchConfig = this.gitConfig === null
+			|| typeof this.gitConfig.branches[branchName] === 'undefined'
+			|| this.gitConfig.branches[branchName].remote !== remote;
+		runAction({
+			command: 'pushBranch',
+			repo: this.currentRepo,
+			branchName: branchName,
+			remotes: [remote],
+			setUpstream: true,
+			mode: GG.GitPushBranchMode.Normal,
+			willUpdateBranchConfig: willUpdateBranchConfig
+		}, 'Pushing ' + branchName + ' to ' + remote);
 	}
 
 	private mergeAction(obj: string, name: string, actionOn: GG.MergeActionOn, target: DialogTarget & (CommitTarget | RefTarget)) {

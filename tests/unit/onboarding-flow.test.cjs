@@ -54,13 +54,16 @@ function bootOnboarding(gitalphaMock) {
 		'ga-central-banner-actions', 'ga-toast',
 		'ob-dot-git', 'ob-dot-github', 'ob-dot-identity',
 		'ob-step-git', 'ob-step-github', 'ob-step-identity',
-		'ob-git-pill', 'ob-git-desc', 'ob-git-check-btn', 'ob-git-install-btn', 'ob-git-continue-btn',
+		'ob-git-pill', 'ob-git-desc', 'ob-git-notice', 'ob-git-check-btn', 'ob-git-locate-btn', 'ob-git-install-btn', 'ob-git-continue-btn',
 		'ob-progress-box', 'ob-progress-label', 'ob-progress-stats', 'ob-progress-fill',
-		'ob-gh-pill', 'ob-gh-connect-btn', 'ob-gh-offline-btn', 'ob-gh-oauth-toggle', 'ob-gh-oauth-start', 'ob-gh-pat-toggle',
+		'ob-gh-pill', 'ob-gh-auto-toggle', 'ob-gh-connect-btn', 'ob-gh-auto-back', 'ob-gh-auto-continue',
+		'ob-gh-methods-view', 'ob-gh-page-auto', 'ob-gh-auto-notice',
+		'ob-gh-page-oauth', 'ob-gh-oauth-howto', 'ob-gh-oauth-guide', 'ob-gh-oauth-back', 'ob-gh-page-pat', 'ob-gh-pat-howto', 'ob-gh-pat-paste', 'ob-gh-pat-back', 'ob-gh-page-ssh', 'ob-gh-ssh-howto', 'ob-gh-ssh-guide', 'ob-gh-ssh-back',
+		'ob-gh-offline-btn', 'ob-gh-oauth-toggle', 'ob-gh-oauth-start', 'ob-gh-pat-toggle',
 		'ob-gh-pat-panel', 'ob-gh-pat-input', 'ob-gh-pat-submit',
 		'ob-gh-ssh-toggle', 'ob-gh-ssh-panel', 'ob-gh-ssh-generate', 'ob-gh-ssh-open',
-		'ob-gh-ssh-key-wrap', 'ob-gh-ssh-pubkey', 'ob-gh-ssh-copy', 'ob-gh-ssh-verify',
-		'ob-gh-client-id', 'ob-gh-client-id-wrap',
+		'ob-gh-ssh-key-wrap', 'ob-gh-ssh-pubkey', 'ob-gh-ssh-copy', 'ob-gh-ssh-secret-wrap', 'ob-gh-ssh-secret-input', 'ob-gh-ssh-secret-paste', 'ob-gh-ssh-verify',
+		'ob-gh-client-id', 'ob-gh-client-id-paste', 'ob-gh-client-id-wrap',
 		'ob-device-box', 'ob-device-code', 'ob-device-copy', 'ob-device-hint',
 		'ob-id-pill', 'ob-id-name', 'ob-id-email', 'ob-id-save-btn', 'ob-id-back-btn'
 	];
@@ -72,6 +75,10 @@ function bootOnboarding(gitalphaMock) {
 		window: null,
 		document: {
 			getElementById(id) { return elements[id] || null; },
+			querySelectorAll(sel) {
+				if (sel === '[data-gh-back]') return [elements['ob-gh-auto-back']];
+				return [];
+			},
 			createElement(tag) { return createMockElement(tag); },
 			addEventListener(type, fn) {
 				docListeners[type] = docListeners[type] || [];
@@ -162,7 +169,15 @@ describe('Onboarding & Login Flow', () => {
 
 		await new Promise((r) => setTimeout(r, 20));
 		elements['ob-git-continue-btn'].click();
-		elements['ob-gh-connect-btn'].click();
+		elements['ob-gh-oauth-toggle'].click();
+
+		// Clicking "How to create OAuth App" opens step-by-step guide banner
+		elements['ob-gh-oauth-howto'].click();
+		assert.equal(elements['ga-central-banner'].hidden, false);
+		assert.match(elements['ga-central-banner-title'].textContent, /Create a GitHub OAuth App/);
+		assert.match(elements['ga-central-banner-msg'].textContent, /Register application/);
+		elements['ga-central-banner'].hidden = true;
+		elements['ob-gh-oauth-start'].click();
 		await new Promise((r) => setTimeout(r, 20));
 
 		assert.equal(elements['ga-central-banner'].hidden, false);
@@ -204,7 +219,12 @@ describe('Onboarding & Login Flow', () => {
 
 		await new Promise((r) => setTimeout(r, 20));
 		elements['ob-git-continue-btn'].click();
+		elements['ob-gh-auto-toggle'].click();
 		elements['ob-gh-connect-btn'].click();
+		await new Promise((r) => setTimeout(r, 20));
+		assert.equal(elements['ob-gh-auto-back'].hidden, true);
+		assert.equal(elements['ob-gh-auto-continue'].hidden, false);
+		elements['ob-gh-auto-continue'].click();
 		await new Promise((r) => setTimeout(r, 20));
 
 		assert.equal(elements['ob-step-identity'].hidden, false);
@@ -253,13 +273,14 @@ describe('Onboarding & Login Flow', () => {
 		await new Promise((r) => setTimeout(r, 20));
 		elements['ob-git-continue-btn'].click();
 
-		// Empty PAT should trigger banner without calling loginWithPat
+		// Empty PAT should trigger error toast without calling loginWithPat
 		elements['ob-gh-pat-input'].value = '   ';
 		elements['ob-gh-pat-submit'].click();
 		await new Promise((r) => setTimeout(r, 15));
 		assert.equal(patCalled, false);
-		assert.equal(elements['ga-central-banner'].hidden, false);
-		assert.match(elements['ga-central-banner-title'].textContent, /Token Required/);
+		assert.equal(elements['ga-toast'].hidden, false);
+		assert.match(elements['ga-toast'].className, /is-error/);
+		assert.match(elements['ga-toast'].textContent, /Personal Access Token/);
 
 		// Move to identity step via Continue Offline; verify suggestedName pre-fill & error handling
 		elements['ob-gh-offline-btn'].click();
@@ -319,10 +340,147 @@ describe('Onboarding & Login Flow', () => {
 
 		assert.equal(elements['ob-gh-ssh-key-wrap'].hidden, false);
 		assert.match(elements['ob-gh-ssh-pubkey'].textContent, /^ssh-ed25519 /);
+		assert.equal(elements['ob-gh-ssh-open'].hidden, false);
+		assert.equal(elements['ob-gh-ssh-verify'].hidden, true);
+
+		elements['ob-gh-ssh-open'].click();
+		assert.equal(elements['ob-gh-ssh-secret-wrap'].hidden, false);
+		assert.equal(elements['ob-gh-ssh-verify'].hidden, false);
 
 		elements['ob-gh-ssh-verify'].click();
 		await new Promise((r) => setTimeout(r, 20));
 		assert.equal(elements['ob-step-identity'].hidden, false);
 		assert.equal(elements['ob-id-name'].value, 'NomanRafique01');
+	});
+
+	it('shows only Continue when Git is already on PATH and skips addGitToPath', async () => {
+		let addPathCalled = false;
+		const { elements } = bootOnboarding({
+			getAuthStatus: async () => ({ onboardingCompleted: false, authenticated: false, hasDefaultClientId: true }),
+			checkGitEnv: async () => ({
+				installed: true,
+				version: '2.56.1.windows.2',
+				meetsMinimum: true,
+				executablePath: 'C:\\Program Files\\Git\\cmd\\git.exe',
+				onPath: true
+			}),
+			addGitToPath: async () => { addPathCalled = true; return {}; },
+			installGitEnv: async () => ({}),
+			onInstallProgress: () => () => {},
+			checkGitConfig: async () => ({}),
+			saveGitConfig: async () => ({})
+		});
+
+		await new Promise((r) => setTimeout(r, 20));
+		assert.equal(elements['ob-git-continue-btn'].hidden, false);
+		assert.equal(elements['ob-git-continue-btn'].textContent, 'Continue');
+		assert.equal(elements['ob-git-locate-btn'].hidden, true);
+
+		elements['ob-git-continue-btn'].click();
+		await new Promise((r) => setTimeout(r, 20));
+		assert.equal(addPathCalled, false);
+		assert.equal(elements['ob-step-github'].hidden, false);
+	});
+
+	it('shows Add to PATH & Continue when Git is not on PATH, and falls back to Locate Git on failure', async () => {
+		let addPathArg = null;
+		const { elements } = bootOnboarding({
+			getAuthStatus: async () => ({ onboardingCompleted: false, authenticated: false, hasDefaultClientId: true }),
+			checkGitEnv: async () => ({
+				installed: true,
+				version: '2.56.1',
+				meetsMinimum: true,
+				executablePath: 'D:\\Custom\\Git\\cmd\\git.exe',
+				onPath: false
+			}),
+			addGitToPath: async (exe) => { addPathArg = exe; return { installed: true, onPath: true }; },
+			installGitEnv: async () => ({}),
+			onInstallProgress: () => () => {},
+			checkGitConfig: async () => ({}),
+			saveGitConfig: async () => ({})
+		});
+
+		await new Promise((r) => setTimeout(r, 20));
+		assert.equal(elements['ob-git-continue-btn'].textContent, 'Add to PATH & Continue');
+
+		elements['ob-git-continue-btn'].click();
+		await new Promise((r) => setTimeout(r, 20));
+		assert.equal(addPathArg, 'D:\\Custom\\Git\\cmd\\git.exe');
+		assert.equal(elements['ob-step-github'].hidden, false);
+
+		// Verify failure path reveals Locate Git + Continue with inline message
+		const failRun = bootOnboarding({
+			getAuthStatus: async () => ({ onboardingCompleted: false, authenticated: false, hasDefaultClientId: true }),
+			checkGitEnv: async () => ({
+				installed: true,
+				version: '2.56.1',
+				meetsMinimum: true,
+				executablePath: 'D:\\Custom\\Git\\cmd\\git.exe',
+				onPath: false
+			}),
+			addGitToPath: async () => { throw new Error('Registry write denied'); },
+			installGitEnv: async () => ({}),
+			onInstallProgress: () => () => {},
+			checkGitConfig: async () => ({}),
+			saveGitConfig: async () => ({})
+		});
+
+		await new Promise((r) => setTimeout(r, 20));
+		failRun.elements['ob-git-continue-btn'].click();
+		await new Promise((r) => setTimeout(r, 20));
+		assert.equal(failRun.elements['ob-git-notice'].hidden, false);
+		assert.match(failRun.elements['ob-git-notice'].textContent, /Registry write denied/);
+		assert.equal(failRun.elements['ob-git-continue-btn'].textContent, 'Continue');
+		assert.equal(failRun.elements['ob-git-locate-btn'].hidden, false);
+	});
+
+	it('shows error toast for invalid OAuth Client ID, then generates code and hides Back button', async () => {
+		const { elements } = bootOnboarding({
+			getAuthStatus: async () => ({ onboardingCompleted: false, authenticated: false, hasDefaultClientId: false }),
+			checkGitEnv: async () => ({ installed: true, version: '2.56.1', meetsMinimum: true, onPath: true }),
+			installGitEnv: async () => ({}),
+			onInstallProgress: () => () => {},
+			checkGitConfig: async () => ({}),
+			saveGitConfig: async () => ({}),
+			startDeviceFlow: async (cid) => {
+				if (cid === 'bad-id') throw new Error('Not Found');
+				return { deviceCode: 'dc_1', userCode: 'ABCD-1234', verificationUri: 'https://github.com/login/device', interval: 5 };
+			},
+			pollDeviceFlow: async () => ({ status: 'pending' }),
+			copyText: async () => {},
+			openExternalUrl: async () => {}
+		});
+
+		await new Promise((r) => setTimeout(r, 20));
+		elements['ob-git-continue-btn'].click();
+		elements['ob-gh-oauth-toggle'].click();
+
+		// Clicking "How to create OAuth App" opens step-by-step guide banner
+		elements['ob-gh-oauth-howto'].click();
+		assert.equal(elements['ga-central-banner'].hidden, false);
+		assert.match(elements['ga-central-banner-title'].textContent, /Create a GitHub OAuth App/);
+		assert.match(elements['ga-central-banner-msg'].textContent, /Register application/);
+		elements['ga-central-banner'].hidden = true;
+
+		// Invalid Client ID shows top-right error toast without generating code
+		elements['ob-gh-client-id'].value = 'bad-id';
+		elements['ob-gh-oauth-start'].click();
+		await new Promise((r) => setTimeout(r, 20));
+		assert.equal(elements['ga-toast'].hidden, false);
+		assert.match(elements['ga-toast'].className, /is-error/);
+		assert.match(elements['ga-toast'].textContent, /Invalid GitHub OAuth Client ID/);
+		assert.equal(elements['ob-device-box'].hidden, true);
+		assert.equal(elements['ob-gh-oauth-back'].hidden, false);
+
+		// Valid Client ID shows code, hides guide/input/Back
+		elements['ob-gh-client-id'].value = 'Ov23liValidClientId';
+		elements['ob-gh-oauth-start'].click();
+		await new Promise((r) => setTimeout(r, 20));
+		assert.equal(elements['ob-device-box'].hidden, false);
+		assert.equal(elements['ob-device-code'].getAttribute('data-code'), 'ABCD-1234');
+		assert.equal(elements['ob-device-code'].children.length, 9);
+		assert.equal(elements['ob-gh-oauth-guide'].hidden, true);
+		assert.equal(elements['ob-gh-client-id-wrap'].hidden, true);
+		assert.equal(elements['ob-gh-oauth-back'].hidden, false);
 	});
 });

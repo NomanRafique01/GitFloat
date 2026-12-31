@@ -1,7 +1,11 @@
-use super::run_headless_command;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+const TOKEN_MAGIC: &[u8] = b"GAENC1";
+#[cfg(target_os = "windows")]
+const DPAPI_ENTROPY: &[u8] = b"GitAlpha-Token-v1";
 
 /// Public GitHub OAuth App Client ID (override at compile time via GITALPHA_GITHUB_CLIENT_ID
 /// or pass a custom client_id from the UI/config).
@@ -88,31 +92,185 @@ fn token_file_path(state_dir: &Path) -> PathBuf {
     state_dir.join(".gh-token")
 }
 
+pub fn validate_github_token(token: &str) -> Result<String, String> {
+    if token.chars().any(|c| c == '\r' || c == '\n' || c == '\0') {
+        return Err("Invalid GitHub token format.".to_string());
+    }
+    let clean = token.trim();
+    if clean.is_empty() {
+        return Err("Please enter a GitHub Personal Access Token.".to_string());
+    }
+    if clean.len() > 512 || clean.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return Err("Invalid GitHub token format.".to_string());
+    }
+    Ok(clean.to_string())
+}
+
+pub fn validate_client_id(client_id: &str) -> Result<String, String> {
+    if client_id.chars().any(|c| c == '\r' || c == '\n' || c == '\0') {
+        return Err("Invalid GitHub OAuth Client ID.".to_string());
+    }
+    let clean = client_id.trim();
+    if clean.is_empty()
+        || clean.len() > 128
+        || clean
+            .chars()
+            .any(|c| c.is_control() || c.is_whitespace() || c == '&' || c == '=')
+    {
+        return Err("Invalid GitHub OAuth Client ID.".to_string());
+    }
+    Ok(clean.to_string())
+}
+
+#[cfg(target_os = "windows")]
+fn dpapi_protect(plaintext: &[u8]) -> Result<Vec<u8>, String> {
+    use windows_sys::Win32::Foundation::LocalFree;
+    use windows_sys::Win32::Security::Cryptography::{
+        CryptProtectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB,
+    };
+
+    let mut in_blob = CRYPT_INTEGER_BLOB {
+        cbData: plaintext.len() as u32,
+        pbData: plaintext.as_ptr() as *mut u8,
+    };
+    let mut entropy_blob = CRYPT_INTEGER_BLOB {
+        cbData: DPAPI_ENTROPY.len() as u32,
+        pbData: DPAPI_ENTROPY.as_ptr() as *mut u8,
+    };
+    let mut out_blob = CRYPT_INTEGER_BLOB {
+        cbData: 0,
+        pbData: std::ptr::null_mut(),
+    };
+
+    let ok = unsafe {
+        CryptProtectData(
+            &mut in_blob,
+            std::ptr::null(),
+            &mut entropy_blob,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            CRYPTPROTECT_UI_FORBIDDEN,
+            &mut out_blob,
+        )
+    };
+    if ok == 0 {
+        return Err("Failed to encrypt token with Windows DPAPI.".to_string());
+    }
+    let slice = unsafe { std::slice::from_raw_parts(out_blob.pbData, out_blob.cbData as usize) };
+    let mut out = Vec::with_capacity(TOKEN_MAGIC.len() + slice.len());
+    out.extend_from_slice(TOKEN_MAGIC);
+    out.extend_from_slice(slice);
+    unsafe {
+        LocalFree(out_blob.pbData as _);
+    }
+    Ok(out)
+}
+
+#[cfg(target_os = "windows")]
+fn dpapi_unprotect(ciphertext: &[u8]) -> Option<String> {
+    use windows_sys::Win32::Foundation::LocalFree;
+    use windows_sys::Win32::Security::Cryptography::{
+        CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB,
+    };
+
+    let payload = ciphertext.strip_prefix(TOKEN_MAGIC)?;
+    let mut in_blob = CRYPT_INTEGER_BLOB {
+        cbData: payload.len() as u32,
+        pbData: payload.as_ptr() as *mut u8,
+    };
+    let mut entropy_blob = CRYPT_INTEGER_BLOB {
+        cbData: DPAPI_ENTROPY.len() as u32,
+        pbData: DPAPI_ENTROPY.as_ptr() as *mut u8,
+    };
+    let mut out_blob = CRYPT_INTEGER_BLOB {
+        cbData: 0,
+        pbData: std::ptr::null_mut(),
+    };
+
+    let ok = unsafe {
+        CryptUnprotectData(
+            &mut in_blob,
+            std::ptr::null_mut(),
+            &mut entropy_blob,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            CRYPTPROTECT_UI_FORBIDDEN,
+            &mut out_blob,
+        )
+    };
+    if ok == 0 {
+        return None;
+    }
+    let slice = unsafe { std::slice::from_raw_parts(out_blob.pbData, out_blob.cbData as usize) };
+    let result = String::from_utf8(slice.to_vec())
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    unsafe {
+        LocalFree(out_blob.pbData as _);
+    }
+    result
+}
+
 pub fn store_token(state_dir: &Path, token: &str) -> Result<(), String> {
+    let clean = validate_github_token(token)?;
     let _ = std::fs::create_dir_all(state_dir);
-    let path = token_file_path(state_dir);
-    std::fs::write(&path, token.trim()).map_err(|e| format!("Failed to save token: {e}"))?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
+        let _ = std::fs::set_permissions(state_dir, std::fs::Permissions::from_mode(0o700));
     }
+
+    let path = token_file_path(state_dir);
+    let tmp = state_dir.join(".gh-token.tmp");
+
+    #[cfg(target_os = "windows")]
+    let bytes = dpapi_protect(clean.as_bytes())?;
+    #[cfg(not(target_os = "windows"))]
+    let bytes = clean.as_bytes().to_vec();
+
+    std::fs::write(&tmp, &bytes).map_err(|e| format!("Failed to save token: {e}"))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600));
+    }
+    std::fs::rename(&tmp, &path).map_err(|e| format!("Failed to finalize token: {e}"))?;
     Ok(())
 }
 
 pub fn load_token(state_dir: &Path) -> Option<String> {
     let path = token_file_path(state_dir);
-    let raw = std::fs::read_to_string(path).ok()?;
-    let trimmed = raw.trim().to_string();
-    if trimmed.is_empty() {
-        None
-    } else {
-        Some(trimmed)
+    let raw = std::fs::read(&path).ok()?;
+
+    #[cfg(target_os = "windows")]
+    {
+        if raw.starts_with(TOKEN_MAGIC) {
+            return dpapi_unprotect(&raw);
+        }
+        // Migrate legacy plaintext token once to DPAPI-encrypted storage.
+        let legacy = String::from_utf8(raw).ok()?;
+        let clean = validate_github_token(&legacy).ok()?;
+        let _ = store_token(state_dir, &clean);
+        return Some(clean);
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let text = String::from_utf8(raw).ok()?;
+        let trimmed = text.trim().to_string();
+        if trimmed.is_empty() {
+            None
+        } else {
+            Some(trimmed)
+        }
     }
 }
 
 pub fn clear_token(state_dir: &Path) {
     let _ = std::fs::remove_file(token_file_path(state_dir));
+    let _ = std::fs::remove_file(state_dir.join(".gh-token.tmp"));
+    let _ = std::fs::remove_file(state_dir.join("auth-state.json.tmp"));
 }
 
 pub fn build_auth_status(state_dir: &Path) -> AuthStatusResponse {
@@ -226,80 +384,80 @@ pub fn resolve_best_github_email(user_json: &Value, emails_json: Option<&Value>)
     }
 }
 
-fn is_network_error(stderr: &str) -> bool {
-    let lower = stderr.to_ascii_lowercase();
-    lower.contains("could not resolve")
-        || lower.contains("failed to connect")
-        || lower.contains("timed out")
-        || lower.contains("network is unreachable")
-        || lower.contains("couldn't connect")
+fn build_github_http_client() -> Result<reqwest::Client, String> {
+    reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(8))
+        .timeout(Duration::from_secs(12))
+        .user_agent("GitAlpha")
+        .build()
+        .map_err(|e| format!("Failed to initialize HTTPS client: {e}"))
+}
+
+fn is_reqwest_network_error(err: &reqwest::Error) -> bool {
+    err.is_connect() || err.is_timeout() || err.is_request()
 }
 
 pub async fn start_device_flow(client_id_override: Option<&str>) -> Result<DeviceFlowStart, String> {
-    let client_id = client_id_override
+    let raw_id = client_id_override
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .or(DEFAULT_GITHUB_CLIENT_ID)
         .ok_or_else(|| "missing_client_id: GitHub OAuth Client ID is not configured.".to_string())?;
+    let client_id = validate_client_id(raw_id)?;
 
-    let body = format!("client_id={client_id}&scope=repo%20read%3Auser%20user%3Aemail");
-    let (code, stdout, stderr) = run_headless_command(
-        "curl",
-        &[
-            "-fsSL",
-            "--connect-timeout",
-            "8",
-            "-X",
-            "POST",
-            "-H",
-            "Accept: application/json",
-            "-H",
-            "User-Agent: GitAlpha",
-            "-d",
-            &body,
-            "https://github.com/login/device/code",
-        ],
-        &[],
-    )
-    .await?;
+    let client = build_github_http_client()?;
+    let resp = client
+        .post("https://github.com/login/device/code")
+        .header("Accept", "application/json")
+        .form(&[("client_id", client_id.as_str()), ("scope", "repo read:user user:email")])
+        .send()
+        .await
+        .map_err(|e| {
+            if is_reqwest_network_error(&e) {
+                "offline: Unable to reach GitHub. Check your internet connection.".to_string()
+            } else {
+                format!("GitHub request failed: {e}")
+            }
+        })?;
 
-    if code != 0 {
-        if is_network_error(&stderr) {
-            return Err("offline: Unable to reach GitHub. Check your internet connection.".to_string());
-        }
-        return Err(format!("GitHub request failed: {}", stderr.trim()));
+    let status = resp.status();
+    let stdout = resp
+        .text()
+        .await
+        .map_err(|e| format!("Failed to read GitHub response: {e}"))?;
+    if !status.is_success() {
+        return Err(format!("GitHub request failed (HTTP {status})."));
     }
 
     parse_device_code_response(&stdout)
 }
 
 async fn fetch_github_profile(token: &str, auth_mode: &str) -> Result<GitHubProfile, String> {
-    let auth_header = format!("Authorization: Bearer {token}");
-    let (code, user_raw, stderr) = run_headless_command(
-        "curl",
-        &[
-            "-fsSL",
-            "--connect-timeout",
-            "8",
-            "-H",
-            "Accept: application/vnd.github+json",
-            "-H",
-            "User-Agent: GitAlpha",
-            "-H",
-            &auth_header,
-            "https://api.github.com/user",
-        ],
-        &[],
-    )
-    .await?;
+    let clean_token = validate_github_token(token)?;
+    let client = build_github_http_client()?;
 
-    if code != 0 {
-        if is_network_error(&stderr) {
-            return Err("offline: Unable to reach GitHub API.".to_string());
-        }
+    let user_resp = client
+        .get("https://api.github.com/user")
+        .header("Accept", "application/vnd.github+json")
+        .bearer_auth(&clean_token)
+        .send()
+        .await
+        .map_err(|e| {
+            if is_reqwest_network_error(&e) {
+                "offline: Unable to reach GitHub API.".to_string()
+            } else {
+                "Invalid or unauthorized GitHub token.".to_string()
+            }
+        })?;
+
+    if !user_resp.status().is_success() {
         return Err("Invalid or unauthorized GitHub token.".to_string());
     }
 
+    let user_raw = user_resp
+        .text()
+        .await
+        .map_err(|e| format!("Failed to read GitHub user response: {e}"))?;
     let user_json: Value =
         serde_json::from_str(&user_raw).map_err(|e| format!("Invalid GitHub user JSON: {e}"))?;
     let login = user_json
@@ -319,25 +477,14 @@ async fn fetch_github_profile(token: &str, auth_mode: &str) -> Result<GitHubProf
         .unwrap_or("")
         .to_string();
 
-    let emails_json = match run_headless_command(
-        "curl",
-        &[
-            "-fsSL",
-            "--connect-timeout",
-            "6",
-            "-H",
-            "Accept: application/vnd.github+json",
-            "-H",
-            "User-Agent: GitAlpha",
-            "-H",
-            &auth_header,
-            "https://api.github.com/user/emails",
-        ],
-        &[],
-    )
-    .await
+    let emails_json = match client
+        .get("https://api.github.com/user/emails")
+        .header("Accept", "application/vnd.github+json")
+        .bearer_auth(&clean_token)
+        .send()
+        .await
     {
-        Ok((0, emails_raw, _)) => serde_json::from_str::<Value>(&emails_raw).ok(),
+        Ok(resp) if resp.status().is_success() => resp.text().await.ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()),
         _ => None,
     };
 
@@ -357,7 +504,7 @@ pub async fn poll_device_flow(
     device_code: &str,
     client_id_override: Option<&str>,
 ) -> DeviceFlowPollResponse {
-    let client_id = match client_id_override
+    let raw_id = match client_id_override
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .or(DEFAULT_GITHUB_CLIENT_ID)
@@ -372,48 +519,75 @@ pub async fn poll_device_flow(
             };
         }
     };
-
-    let body = format!(
-        "client_id={client_id}&device_code={device_code}&grant_type=urn:ietf:params:oauth:grant-type:device_code"
-    );
-    let Ok((code, stdout, stderr)) = run_headless_command(
-        "curl",
-        &[
-            "-fsSL",
-            "--connect-timeout",
-            "8",
-            "-X",
-            "POST",
-            "-H",
-            "Accept: application/json",
-            "-H",
-            "User-Agent: GitAlpha",
-            "-d",
-            &body,
-            "https://github.com/login/oauth/access_token",
-        ],
-        &[],
-    )
-    .await
-    else {
-        return DeviceFlowPollResponse {
-            status: "offline".to_string(),
-            interval: None,
-            profile: None,
-            message: Some("Failed to run network check.".to_string()),
-        };
+    let client_id = match validate_client_id(raw_id) {
+        Ok(id) => id,
+        Err(msg) => {
+            return DeviceFlowPollResponse {
+                status: "error".to_string(),
+                interval: None,
+                profile: None,
+                message: Some(msg),
+            };
+        }
     };
 
-    if code != 0 {
+    let client = match build_github_http_client() {
+        Ok(c) => c,
+        Err(msg) => {
+            return DeviceFlowPollResponse {
+                status: "error".to_string(),
+                interval: None,
+                profile: None,
+                message: Some(msg),
+            };
+        }
+    };
+
+    let resp = match client
+        .post("https://github.com/login/oauth/access_token")
+        .header("Accept", "application/json")
+        .form(&[
+            ("client_id", client_id.as_str()),
+            ("device_code", device_code.trim()),
+            ("grant_type", "urn:ietf:params:oauth:grant-type:device_code"),
+        ])
+        .send()
+        .await
+    {
+        Ok(r) => r,
+        Err(e) => {
+            return DeviceFlowPollResponse {
+                status: if is_reqwest_network_error(&e) {
+                    "offline".to_string()
+                } else {
+                    "error".to_string()
+                },
+                interval: None,
+                profile: None,
+                message: Some(e.to_string()),
+            };
+        }
+    };
+
+    let status = resp.status();
+    let stdout = match resp.text().await {
+        Ok(t) => t,
+        Err(e) => {
+            return DeviceFlowPollResponse {
+                status: "error".to_string(),
+                interval: None,
+                profile: None,
+                message: Some(e.to_string()),
+            };
+        }
+    };
+
+    if !status.is_success() {
         return DeviceFlowPollResponse {
-            status: if is_network_error(&stderr) {
-                "offline".to_string()
-            } else {
-                "error".to_string()
-            },
+            status: "error".to_string(),
             interval: None,
             profile: None,
-            message: Some(stderr.trim().to_string()),
+            message: Some(format!("GitHub OAuth failed (HTTP {status}).")),
         };
     }
 
@@ -545,7 +719,7 @@ async fn try_detect_local_github_token() -> Option<String> {
         }
     }
     for gh_bin in &gh_candidates {
-        if let Ok((0, stdout, _)) = run_headless_command(gh_bin, &["auth", "token"], &[]).await {
+        if let Ok((0, stdout, _)) = super::run_headless_command(gh_bin, &["auth", "token"], &[]).await {
             let token = stdout.trim();
             if !token.is_empty() {
                 return Some(token.to_string());
@@ -588,12 +762,9 @@ pub async fn auto_connect_local(state_dir: &Path) -> Result<Option<GitHubProfile
 }
 
 pub async fn login_with_pat(state_dir: &Path, token: &str) -> Result<GitHubProfile, String> {
-    let clean = token.trim();
-    if clean.is_empty() {
-        return Err("Please enter a GitHub Personal Access Token.".to_string());
-    }
-    let profile = fetch_github_profile(clean, "pat").await?;
-    store_token(state_dir, clean)?;
+    let clean = validate_github_token(token)?;
+    let profile = fetch_github_profile(&clean, "pat").await?;
+    store_token(state_dir, &clean)?;
     let mut persisted = load_onboarding_state(state_dir);
     persisted.auth_mode = "pat".to_string();
     persisted.profile = Some(profile.clone());
@@ -739,6 +910,46 @@ mod tests {
         assert!(!status.authenticated);
         assert!(!status.onboarding_completed);
         assert_eq!(status.auth_mode, "none");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rejects_malformed_tokens_and_header_injection() {
+        assert!(validate_github_token("").is_err());
+        assert!(validate_github_token("   ").is_err());
+        assert!(validate_github_token("ghp_abc\r\nX-Evil: 1").is_err());
+        assert!(validate_github_token("ghp_abc\ndef").is_err());
+        assert!(validate_github_token("ghp_abc def").is_err());
+        assert!(validate_github_token(&"a".repeat(600)).is_err());
+        assert_eq!(validate_github_token("  ghp_validToken123  ").unwrap(), "ghp_validToken123");
+
+        assert!(validate_client_id("Iv1.abc&evil=1").is_err());
+        assert!(validate_client_id("Iv1.abc\n").is_err());
+        assert_eq!(validate_client_id(" Iv1.1234567890abcdef ").unwrap(), "Iv1.1234567890abcdef");
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn encrypts_token_at_rest_and_rejects_tampered_ciphertext() {
+        let dir = std::env::temp_dir().join("gitalpha_test_dpapi_token");
+        let _ = std::fs::remove_dir_all(&dir);
+
+        let secret = "ghp_SuperSecretTokenValue987654";
+        store_token(&dir, secret).unwrap();
+
+        let raw = std::fs::read(dir.join(".gh-token")).unwrap();
+        assert!(raw.starts_with(TOKEN_MAGIC), "token must be stored with GAENC1 encrypted envelope");
+        assert!(!String::from_utf8_lossy(&raw).contains(secret), "plaintext token must never appear on disk");
+
+        assert_eq!(load_token(&dir), Some(secret.to_string()));
+
+        // Tamper with ciphertext -> must fail cleanly
+        let mut tampered = raw.clone();
+        let last = tampered.len() - 1;
+        tampered[last] ^= 0xFF;
+        std::fs::write(dir.join(".gh-token"), tampered).unwrap();
+        assert_eq!(load_token(&dir), None);
+
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

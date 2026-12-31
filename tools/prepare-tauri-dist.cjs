@@ -39,3 +39,18 @@ for (const asset of ['icon.png', 'icon.ico', 'wolfdark.png', 'wolfwhite.png']) {
 		fs.copyFileSync(srcAsset, path.join(outDir, 'assets', asset));
 	}
 }
+
+// Security packaging guard: ensure no user credentials, env files, or private keys ever enter dist-tauri/
+const forbiddenPattern = /^(\.env(\..*)?|\.gh-token|auth-state\.json|id_ed25519.*|.*\.(pem|key))$/i;
+function assertNoSecretsInDist(dir) {
+	for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+		const fullPath = path.join(dir, entry.name);
+		if (entry.isDirectory()) {
+			assertNoSecretsInDist(fullPath);
+		} else if (forbiddenPattern.test(entry.name)) {
+			fs.rmSync(fullPath, { force: true });
+			throw new Error(`Security guard blocked forbidden file in dist-tauri: ${fullPath}`);
+		}
+	}
+}
+assertNoSecretsInDist(outDir);

@@ -176,6 +176,11 @@ async fn auth_ssh_verify(
 }
 
 #[tauri::command]
+fn auth_ssh_cleanup(key_path: String) -> Result<(), String> {
+    setup::ssh_auth::cleanup_ssh_key(&key_path)
+}
+
+#[tauri::command]
 async fn gg_initial_state(state: tauri::State<'_, AppRuntime>) -> Result<Value, String> {
     let (available, _, _) = detect_git().await;
     Ok(state.build_gg_payload(available))
@@ -328,6 +333,29 @@ fn clipboard_write(app: tauri::AppHandle, text: String) -> bool {
 }
 
 #[tauri::command]
+fn clipboard_read(app: tauri::AppHandle) -> Result<String, String> {
+    if let Ok(text) = app.clipboard().read_text() {
+        return Ok(text);
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let mut cmd = std::process::Command::new("powershell");
+        cmd.args(["-NoProfile", "-NonInteractive", "-Command", "Get-Clipboard -Raw"]);
+        #[cfg(target_os = "windows")]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x08000000);
+        }
+        if let Ok(out) = cmd.output() {
+            if out.status.success() {
+                return Ok(String::from_utf8_lossy(&out.stdout).to_string());
+            }
+        }
+    }
+    Err("Clipboard is empty".to_string())
+}
+
+#[tauri::command]
 fn shell_open_external(app: tauri::AppHandle, url: String) -> bool {
     open_external_url_impl(&app, &url).is_ok()
 }
@@ -472,6 +500,7 @@ pub fn run() {
             auth_ssh_status,
             auth_ssh_generate,
             auth_ssh_verify,
+            auth_ssh_cleanup,
             setup_complete_onboarding,
             gg_initial_state,
             project_choose,
@@ -485,6 +514,7 @@ pub fn run() {
             overlay_set_ignore_mouse,
             overlay_set_wheel_capture,
             clipboard_write,
+            clipboard_read,
             shell_open_external,
             shell_open_path,
             shell_open_terminal,

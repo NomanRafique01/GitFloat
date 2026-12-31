@@ -125,6 +125,9 @@
                 <div id="settingsBtn" title="Repository Settings"></div>
                 <button type="button" id="statsBtn" title="Commit Statistics" aria-label="Commit Statistics" aria-expanded="false"></button>
                 <div id="fetchBtn"></div>
+                <button type="button" id="tempPushBtn" title="Temp Push: Push current branch to remote" aria-label="Temp Push">
+                  <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" fill-rule="evenodd" d="M8 1.5a.75.75 0 0 1 .53.22l3.75 3.75a.75.75 0 1 1-1.06 1.06L8.75 4.06v7.19a.75.75 0 0 1-1.5 0V4.06L4.78 6.53a.75.75 0 0 1-1.06-1.06l3.75-3.75A.75.75 0 0 1 8 1.5zM2.75 13a.75.75 0 0 0 0 1.5h10.5a.75.75 0 0 0 0-1.5H2.75z"/></svg>
+                </button>
                 <div id="terminalBtn" title="Open a Terminal for this Repository"></div>
                 <div id="showRemoteBranchesControl" class="toolbar-remote-control" title="Include remote tracking branches in the graph and branch list">
                   <button type="button" id="remoteToggleBtn" class="toolbar-icon-toggle" title="Remote Branches" aria-label="Remote Branches" aria-expanded="false">
@@ -261,7 +264,7 @@
               <p class="onboarding-card-desc">Choose how you want to connect your GitHub account.</p>
 
               <div class="ga-method-list">
-                <button id="ob-gh-connect-btn" class="ga-method-item" type="button">
+                <button id="ob-gh-auto-toggle" class="ga-method-item" type="button">
                   <span class="ga-auth-option-info">
                     <span class="ga-auth-option-title">Auto-Connect</span>
                     <span class="ga-auth-option-sub">Use your existing Git or gh CLI session</span>
@@ -295,26 +298,54 @@
               </div>
             </div>
 
+            <!-- Dedicated Page: Auto-Connect -->
+            <div id="ob-gh-page-auto" class="ga-method-page" hidden>
+              <div class="onboarding-card-header">
+                <h2 class="onboarding-card-title">Auto-Connect</h2>
+                <span class="ga-status-pill">Local Session</span>
+              </div>
+              <p class="onboarding-card-desc">Detects an existing GitHub CLI (<code>gh</code>) or system Git credential session on your machine and connects your account automatically.</p>
+              <ul class="ga-method-notes">
+                <li>No browser login, tokens, or manual key setup required.</li>
+                <li>Uses your existing local credentials without storing new secrets.</li>
+              </ul>
+              <div id="ob-gh-auto-notice" class="ga-inline-notice" hidden role="status" aria-live="polite"></div>
+              <div class="ga-actions-row">
+                <button id="ob-gh-auto-test-banner" class="button-quiet" type="button">Test Failed Banner</button>
+                <button id="ob-gh-auto-back" class="button-quiet" type="button" data-gh-back>Back</button>
+                <button id="ob-gh-connect-btn" class="button-primary" type="button">Auto-Connect</button>
+                <button id="ob-gh-auto-continue" class="button-primary" type="button" hidden>Continue</button>
+              </div>
+            </div>
+
             <!-- Dedicated Page: GitHub OAuth -->
             <div id="ob-gh-page-oauth" class="ga-method-page" hidden>
               <div class="onboarding-card-header">
                 <h2 class="onboarding-card-title">GitHub OAuth</h2>
-                <span class="ga-status-pill">Device Flow</span>
+                <button id="ob-gh-oauth-howto" class="ga-link-btn" type="button">How to create OAuth App</button>
               </div>
-              <p class="onboarding-card-desc">Authorize Git Alpha in your browser using an OAuth Client ID.</p>
+              <p class="onboarding-card-desc">Authorize Git Alpha in your browser using a GitHub OAuth Client ID.</p>
+              <ul id="ob-gh-oauth-guide" class="ga-method-notes">
+                <li>Copy the <strong>Client ID</strong> from your GitHub OAuth App (with Device Flow enabled).</li>
+                <li>Paste it below and click <strong>Authorize</strong> to generate a one-time code.</li>
+                <li>Enter the code in your browser to finish connecting GitHub.</li>
+              </ul>
               <div id="ob-gh-client-id-wrap" class="ga-inline-panel">
                 <label class="ga-field-label" for="ob-gh-client-id">GitHub OAuth Client ID</label>
-                <input id="ob-gh-client-id" class="ga-input" type="text" placeholder="Ov23li..." autocomplete="off" />
-                <div id="ob-device-box" class="ga-device-box" hidden>
-                  <span class="ga-field-label">One-time verification code</span>
-                  <div id="ob-device-code" class="ga-device-code">----</div>
-                  <p id="ob-device-hint" class="onboarding-card-desc"></p>
-                  <button id="ob-device-copy" class="button-quiet" type="button">Copy Code</button>
+                <div class="ga-input-group">
+                  <input id="ob-gh-client-id" class="ga-input" type="text" placeholder="Ov23li..." autocomplete="off" />
+                  <button id="ob-gh-client-id-paste" class="ga-input-action-btn" type="button">Paste</button>
                 </div>
               </div>
+              <div id="ob-device-box" class="ga-device-box" hidden>
+                <span class="ga-field-label">One-time verification code</span>
+                <div id="ob-device-code" class="ga-device-code">----</div>
+                <p id="ob-device-hint" class="onboarding-card-desc"></p>
+                <button id="ob-device-copy" class="ga-device-copy-btn" type="button">Copy Code</button>
+              </div>
               <div class="ga-actions-row">
-                <button class="button-quiet" type="button" data-gh-back>Back</button>
-                <button id="ob-gh-oauth-start" class="button-primary" type="button">Authorize in Browser</button>
+                <button id="ob-gh-oauth-back" class="button-quiet" type="button" data-gh-back>Back</button>
+                <button id="ob-gh-oauth-start" class="button-primary" type="button">Authorize</button>
               </div>
             </div>
 
@@ -322,15 +353,23 @@
             <div id="ob-gh-page-pat" class="ga-method-page" hidden>
               <div class="onboarding-card-header">
                 <h2 class="onboarding-card-title">Personal Access Token</h2>
-                <span class="ga-status-pill">PAT</span>
+                <button id="ob-gh-pat-howto" class="ga-link-btn" type="button">How to generate token</button>
               </div>
               <p class="onboarding-card-desc">Sign in directly with a GitHub Personal Access Token.</p>
+              <ul id="ob-gh-pat-guide" class="ga-method-notes">
+                <li>Generate a token on GitHub with <strong>repo</strong>, <strong>read:user</strong>, and <strong>user:email</strong> scopes.</li>
+                <li>Paste your token (<code>ghp_</code> or <code>github_pat_</code>) into the field below.</li>
+                <li>Click <strong>Verify &amp; Connect</strong> to authenticate with GitHub.</li>
+              </ul>
               <div id="ob-gh-pat-panel" class="ga-inline-panel">
                 <label class="ga-field-label" for="ob-gh-pat-input">Personal Access Token</label>
-                <input id="ob-gh-pat-input" class="ga-input" type="password" placeholder="ghp_... or github_pat_..." autocomplete="off" />
+                <div class="ga-input-group">
+                  <input id="ob-gh-pat-input" class="ga-input" type="password" placeholder="ghp_... or github_pat_..." autocomplete="off" />
+                  <button id="ob-gh-pat-paste" class="ga-input-action-btn" type="button">Paste</button>
+                </div>
               </div>
               <div class="ga-actions-row">
-                <button class="button-quiet" type="button" data-gh-back>Back</button>
+                <button id="ob-gh-pat-back" class="button-quiet" type="button" data-gh-back>Back</button>
                 <button id="ob-gh-pat-submit" class="button-primary" type="button">Verify &amp; Connect</button>
               </div>
             </div>
@@ -339,25 +378,33 @@
             <div id="ob-gh-page-ssh" class="ga-method-page" hidden>
               <div class="onboarding-card-header">
                 <h2 class="onboarding-card-title">SSH Key (Ed25519)</h2>
-                <span class="ga-status-pill">SSH</span>
+                <button id="ob-gh-ssh-howto" class="ga-link-btn" type="button">How to add SSH key</button>
               </div>
-              <p class="onboarding-card-desc">Generate an SSH key, add it to your GitHub account, and verify.</p>
+              <p id="ob-gh-ssh-desc" class="onboarding-card-desc">Generate an Ed25519 SSH key, add it to GitHub, and verify your connection.</p>
+              <ul id="ob-gh-ssh-guide" class="ga-method-notes">
+                <li>Click <strong>Generate Key</strong> to create an Ed25519 key on this machine.</li>
+                <li>Copy the public key and click <strong>Add Key</strong> to add it on GitHub.</li>
+                <li>Click <strong>Verify</strong> to connect your GitHub account.</li>
+              </ul>
               <div id="ob-gh-ssh-panel" class="ga-inline-panel">
-                <div class="ga-actions-row ga-actions-start">
-                  <button id="ob-gh-ssh-generate" class="button-primary" type="button">Generate SSH Key</button>
-                  <button id="ob-gh-ssh-open" class="button-quiet" type="button">Open GitHub SSH Settings</button>
-                </div>
                 <div id="ob-gh-ssh-key-wrap" class="ga-field-group" hidden>
                   <label class="ga-field-label">Public Key (add this to GitHub)</label>
-                  <div id="ob-gh-ssh-pubkey" class="ga-ssh-key-box"></div>
-                  <div class="ga-actions-row">
-                    <button id="ob-gh-ssh-copy" class="button-quiet" type="button">Copy Public Key</button>
-                    <button id="ob-gh-ssh-verify" class="button-primary" type="button">Verify SSH Connection</button>
+                  <div class="ga-input-group">
+                    <div id="ob-gh-ssh-pubkey" class="ga-ssh-key-box"></div>
+                    <button id="ob-gh-ssh-copy" class="ga-input-action-btn" type="button">Copy</button>
                   </div>
+                  <ul class="ga-method-notes">
+                    <li><strong>1.</strong> Click <strong>Copy</strong> to copy your generated public key.</li>
+                    <li><strong>2.</strong> Click <strong>Add Key</strong> to open GitHub SSH Settings, paste the key, and click <strong>Add SSH key</strong>.</li>
+                    <li><strong>3.</strong> Return here and click <strong>Verify</strong> to connect.</li>
+                  </ul>
                 </div>
-              </div>
-              <div class="ga-actions-row ga-actions-footer">
-                <button class="button-quiet" type="button" data-gh-back>Back</button>
+                <div class="ga-actions-row">
+                  <button id="ob-gh-ssh-back" class="button-quiet" type="button" data-gh-back>Back</button>
+                  <button id="ob-gh-ssh-generate" class="button-primary" type="button">Generate Key</button>
+                  <button id="ob-gh-ssh-open" class="button-primary" type="button" hidden>Add Key</button>
+                  <button id="ob-gh-ssh-verify" class="button-primary" type="button" hidden>Verify</button>
+                </div>
               </div>
             </div>
           </div>
